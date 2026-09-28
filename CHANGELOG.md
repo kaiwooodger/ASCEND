@@ -10,6 +10,7 @@ All notable ASCEND changes are recorded here. Releases follow immutable Git tags
 - Add source-hash, study, frame-of-reference, CT-plane, write/read, and mask round-trip validation gates that fail closed.
 - Export a structured manifest and validation record with field identity, model provenance, thresholds, ROI mapping, geometry metrics, and research-use limitations.
 - Validate axial and oblique geometry, source-tamper rejection, Layer 3.1 deferred field materialisation, Layer 3.2 non-local consequence export, and the complete DICOM-to-Layer-3.1-to-RTSTRUCT workflow.
+- Correct the anisotropic release harness to accept its coarse-grid two-edge fixture as an expected fail-closed Layer 2.2 outcome without weakening the frozen three-edge scientific criterion.
 
 ## [1.8.9] - 2026-09-25
 

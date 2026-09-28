@@ -91,7 +91,7 @@ Release-gate results:
 | Gate | Result |
 |---|---:|
 | Exporter, GUI, workflow, release contract, and source integrity | 75 passed; 13 subtests passed |
-| Repository suite without two sandbox-incompatible native VTK/PyVista rendering cases | 352 passed; 2 deselected; 40 subtests passed |
+| Repository suite without two sandbox-incompatible native VTK/PyVista rendering cases | 353 passed; 2 deselected; 40 subtests passed |
 | Ruff and Python compilation | PASS |
 
 The two deselected cases abort inside the sandbox's native rendering runtime.

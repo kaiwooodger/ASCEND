@@ -26,6 +26,14 @@ ANISOTROPIC_GRIDS = (
     GridSpec("D_2x2x3", (2.0, 2.0, 3.0)),
 )
 
+# The C grid retains only two edge-local valley samples that satisfy the frozen
+# 0.056 cc support rule.  Layer 2.2 must therefore block its plan endpoint
+# instead of weakening the three-edge scientific acceptance criterion.  That
+# fail-closed result is the validated outcome for this fixture.
+_EXPECTED_LAYER22_BLOCKS = {
+    "C_1x2x2.5": "Only 2 valid edges were available; at least 3 are required.",
+}
+
 
 def _area_functions() -> dict[str, Callable[[float], float]]:
     def sphere(radius: float, multiplier: float = 1.0) -> Callable[[float], float]:
@@ -220,11 +228,11 @@ def validate_complete_dicom_pipeline(grid: GridSpec) -> dict[str, Any]:
         }
         anisotropic = len({round(value, 9) for value in grid.spacing_zyx_mm}) > 1
         within_layer22_extension = all(value <= 2.0 + 1.0e-4 for value in grid.spacing_zyx_mm)
-        expected_layer22 = {"completed", "completed_with_warnings"}
+        expected_error = _EXPECTED_LAYER22_BLOCKS.get(grid.name)
+        expected_layer22 = {"blocked"} if expected_error else {"completed", "completed_with_warnings"}
         layer22_pass = (
-            layer22.calculation_status == expected_layer22
-            if isinstance(expected_layer22, str)
-            else layer22.calculation_status in expected_layer22
+            layer22.calculation_status in expected_layer22
+            and (expected_error is None or layer22.error == expected_error)
         )
         passed = (
             layer1.calculation_status in {"completed", "completed_with_warnings"}
@@ -240,9 +248,8 @@ def validate_complete_dicom_pipeline(grid: GridSpec) -> dict[str, Any]:
             "layer2_1_error": layer21.error,
             "layer2_2_calculation_status": layer22.calculation_status,
             "layer2_2_error": layer22.error,
-            "layer2_2_expected_status": (
-                expected_layer22 if isinstance(expected_layer22, str) else sorted(expected_layer22)
-            ),
+            "layer2_2_expected_status": sorted(expected_layer22),
+            "layer2_2_expected_error": expected_error,
             "layer2_1_metrics": metrics,
         }
 

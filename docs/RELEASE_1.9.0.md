@@ -52,7 +52,7 @@ replace an institutional Eclipse import acceptance test.
 - Focused exporter, GUI, workflow, release-contract, and source-integrity gate:
   `75 passed`, `13 subtests passed`.
 - Repository suite excluding the two native VTK/PyVista rendering tests that
-  abort in the sandbox graphics runtime: `352 passed`, `2 deselected`,
+  abort in the sandbox graphics runtime: `353 passed`, `2 deselected`,
   `40 subtests passed`.
 - Ruff, Python compilation, source-diff whitespace validation, wheel/sdist
   construction, and isolated wheel validation completed before tagging.
@@ -60,3 +60,8 @@ replace an institutional Eclipse import acceptance test.
 The two excluded native-rendering cases are pre-existing display-path tests;
 they do not execute the DICOM RTSTRUCT exporter. They remain part of GitHub's
 Linux/Xvfb release workflow.
+
+The release harness also verifies that its 1 × 2 × 2.5 mm synthetic grid
+blocks the Layer 2.2 plan endpoint when only two edge-local valley samples meet
+the frozen support rule. The harness treats this explicit evidence-insufficiency
+block as the expected safe result; the three-valid-edge criterion is unchanged.
