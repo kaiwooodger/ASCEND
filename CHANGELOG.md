@@ -2,6 +2,15 @@
 
 All notable ASCEND changes are recorded here. Releases follow immutable Git tags; retrospective analyses must record the exact tag and commit.
 
+## [1.9.0] - 2026-09-28
+
+- Add a separate Biological RTSTRUCT workstation page for thresholding current Layer 3.1 and Layer 3.2 voxel fields.
+- Export a new unapproved research RTSTRUCT without modifying the source clinical structure set.
+- Sample authoritative biological fields directly on the original CT planes in DICOM patient LPS coordinates and reference the exact source CT SOP Instance UID for every contour.
+- Add source-hash, study, frame-of-reference, CT-plane, write/read, and mask round-trip validation gates that fail closed.
+- Export a structured manifest and validation record with field identity, model provenance, thresholds, ROI mapping, geometry metrics, and research-use limitations.
+- Validate axial and oblique geometry, source-tamper rejection, Layer 3.1 deferred field materialisation, Layer 3.2 non-local consequence export, and the complete DICOM-to-Layer-3.1-to-RTSTRUCT workflow.
+
 ## [1.8.9] - 2026-09-25
 
 - Continue Layer 2.2 calculation on regular native RTDOSE grids with an axis above 2 mm instead of returning `outside_validated_scope`.

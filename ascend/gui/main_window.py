@@ -41,6 +41,7 @@ from ascend.gui.workstation_output_pages import WorkstationOutputPagesMixin
 from ascend.gui.workstation_page_builders import WorkstationPageBuilderMixin
 from ascend.gui.workstation_physical_pages import WorkstationPhysicalPagesMixin
 from ascend.gui.workstation_refresh import WorkstationRefreshMixin
+from ascend.gui.workstation_rtstruct_page import WorkstationRTStructPageMixin
 from ascend.gui.workstation_widgets import (
     GraphCanvas,
     VerticesQACanvas,
@@ -95,8 +96,9 @@ STAGES = (
     ("PHYSICAL", "7. Individual vertex QA"),
     ("BIOLOGICAL", "8. Layer 3.1 Radiobiology"),
     ("BIOLOGICAL", "9. Layer 3.2 Biological modelling"),
-    ("OUTPUT", "10. Review"),
-    ("OUTPUT", "11. Export"),
+    ("OUTPUT", "10. Biological RTSTRUCT"),
+    ("OUTPUT", "11. Review"),
+    ("OUTPUT", "12. Export"),
 )
 
 
@@ -129,6 +131,7 @@ class MainWindow(
     WorkstationCasePagesMixin,
     WorkstationPhysicalPagesMixin,
     WorkstationBiologyPagesMixin,
+    WorkstationRTStructPageMixin,
     WorkstationOutputPagesMixin,
     WorkstationConfigurationMixin,
     WorkstationLayer31Mixin,

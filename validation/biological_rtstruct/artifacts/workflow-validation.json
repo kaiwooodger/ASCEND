@@ -1,0 +1,82 @@
+{
+  "ascend_version": "1.9.0",
+  "generated_utc": "2026-09-28T09:08:09.236583+00:00",
+  "known_roi_identity_qa": {
+    "acceptance": {
+      "centroid_distance_mm_maximum": 1.0,
+      "dice_minimum": 0.99,
+      "symmetric_difference_voxels_maximum": 22
+    },
+    "centroid_distance_mm": 0.0,
+    "dice": 1.0,
+    "maximum_surface_distance_mm": 0.0,
+    "mean_surface_distance_mm": 0.0,
+    "roundtrip_volume_cc": 4.224,
+    "roundtrip_voxels": 4224,
+    "source": "Layer 1 GTV rasterised from the synthetic source RTSTRUCT",
+    "source_volume_cc": 4.224,
+    "source_voxels": 4224,
+    "status": "PASS",
+    "symmetric_difference_voxels": 0,
+    "threshold": "layer31_mlq_survival <= 1.0 inside GTV"
+  },
+  "limitations": [
+    "synthetic DICOM validation",
+    "research use only",
+    "not clinically validated",
+    "institutional Eclipse import acceptance remains external"
+  ],
+  "output": {
+    "all_contours_reference_one_ct_image": true,
+    "approval_status": "UNAPPROVED",
+    "contour_count": 24,
+    "modality": "RTSTRUCT",
+    "roi_count": 1,
+    "separate_sop_instance_uid": true
+  },
+  "roundtrip_qa": {
+    "acceptance": {
+      "centroid_distance_mm_maximum": 1.0,
+      "dice_minimum": 0.99,
+      "symmetric_difference_voxels_maximum": 21
+    },
+    "centroid_distance_mm": 0.0,
+    "dice": 1.0,
+    "maximum_surface_distance_mm": 0.0,
+    "mean_surface_distance_mm": 0.0,
+    "roundtrip_volume_cc": 4.16,
+    "roundtrip_voxels": 4160,
+    "source_volume_cc": 4.16,
+    "source_voxels": 4160,
+    "status": "PASS",
+    "symmetric_difference_voxels": 0
+  },
+  "schema_version": "ASCEND-1.9.0-biological-rtstruct-validation-v1",
+  "source": {
+    "ct_slice_count": 48,
+    "grid": "reference_1x1x1",
+    "source_rtstruct_unchanged": true
+  },
+  "status": "PASS",
+  "threshold": {
+    "domain": "gtv",
+    "field": "layer31_mlq_effect",
+    "operator": "ge",
+    "value": 5.5746541023254395
+  },
+  "validation_checks": {
+    "ct_plane_references_verified": true,
+    "dicom_write_readback_verified": true,
+    "frame_of_reference_verified": true,
+    "roi_roundtrip_geometry_verified": true,
+    "source_dicom_geometry_verified": true,
+    "source_hashes_verified": true
+  },
+  "workflow": {
+    "layer1": "completed_with_warnings",
+    "layer2_2": "completed",
+    "layer3_1": "completed_with_warnings",
+    "layer3_1_fields_after_export": "materialised_on_request",
+    "layer3_1_fields_before_export": "not_materialised"
+  }
+}

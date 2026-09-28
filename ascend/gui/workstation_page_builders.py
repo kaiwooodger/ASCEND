@@ -14,5 +14,6 @@ class WorkstationPageBuilderMixin:
         self._build_individual_vertex_qa_page()
         self._build_layer31_page()
         self._build_layer32_page()
+        self._build_biological_rtstruct_page()
         self._build_review_page()
         self._build_export_page()

@@ -64,8 +64,9 @@ class WorkstationRefreshMixin:
             6: case.layer2_2.calculation_status if case.layer2_2.result else case.layer2_1.calculation_status,
             7: case.layer3_1.calculation_status,
             8: case.layer3_2.calculation_status if case.configuration.layer32_enabled else "not_applicable",
-            9: "provisional" if case.layer2_1.result or case.layer2_2.result else "not_run",
-            10: "pass" if case.layer2_1.result or case.layer2_2.result or case.layer3_1.result or case.layer3_2.result else "not_run",
+            9: "provisional" if case.layer3_1.result or case.layer3_2.result else "not_run",
+            10: "provisional" if case.layer2_1.result or case.layer2_2.result else "not_run",
+            11: "pass" if case.layer2_1.result or case.layer2_2.result or case.layer3_1.result or case.layer3_2.result else "not_run",
         }
         for index, status in statuses.items():
             self._set_navigation_status(index, status)
@@ -134,6 +135,7 @@ class WorkstationRefreshMixin:
             self.sidebar_case.setText("No case open\nImport or open an ASCEND case")
             self.footer_run.setText("Run —")
             self._refresh_navigation(None)
+            self._refresh_biological_rtstruct(None)
             return
         interpretations = (case.layer2_1.interpretation_status, case.layer2_2.interpretation_status)
         interpretation = (
@@ -274,6 +276,7 @@ class WorkstationRefreshMixin:
         self._refresh_layer22(case)
         self._refresh_layer31(case)
         self._refresh_layer32(case)
+        self._refresh_biological_rtstruct(case)
         self.review_text.setPlainText(json.dumps(case.to_dict(include_results=False), indent=2))
         self.export_path.setText(str(case.root / "exports"))
 

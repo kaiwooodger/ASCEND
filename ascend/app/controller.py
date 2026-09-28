@@ -8,10 +8,11 @@ import shutil
 import stat
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pydicom
 
+from ascend.dicom.biological_rtstruct import BiologicalRTStructExport, export_biological_rtstruct
 from ascend.dicom.discovery import discover_case, write_inventory
 from ascend.dicom.relationships import select_chain
 from ascend.dicom.roi import resolve_name
@@ -600,6 +601,21 @@ class ApplicationController:
     ) -> list[Path]:
         """Export the current Layer 3.1 result and optional authoritative field maps."""
         return self.layer31_service.export(self.require_case(), destination, full_maps)
+
+    def export_biological_rtstruct(
+        self,
+        destination: str | Path,
+        field_id: str,
+        thresholds: list[float],
+        *,
+        operator: Literal["ge", "le"],
+        domain: Literal["gtv", "field"],
+    ) -> BiologicalRTStructExport:
+        """Export CT-plane biological threshold ROIs without mutating source DICOM."""
+        return export_biological_rtstruct(
+            self.require_case(), destination, field_id, thresholds,
+            operator=operator, domain=domain,
+        )
 
     def run_physical_analysis(self) -> tuple[LayerRun, LayerRun]:
         """Execute physical analysis and return its explicit calculation state and evidence."""

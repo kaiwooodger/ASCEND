@@ -73,7 +73,7 @@ class QtGuiTests(unittest.TestCase):
             window.reset_button.click()
             self.assertIsNone(window.controller.case)
             self.assertIsNot(window.pages, old_pages)
-            self.assertEqual(window.pages.count(), 11)
+            self.assertEqual(window.pages.count(), 12)
             self.assertEqual(window.pages.currentIndex(), 0)
             self.assertEqual(window.source_path.text(), "")
             self.assertEqual(window.tps_csv.text(), "")
@@ -139,6 +139,17 @@ class QtGuiTests(unittest.TestCase):
         self.assertTrue(all(checkbox.isChecked() for checkbox in window.pdf_report_checks.values()))
         window.close()
 
+    def test_biological_rtstruct_has_separate_fail_closed_workflow_page(self) -> None:
+        window = MainWindow()
+        self.assertEqual(window.navigation_labels[9], "10. Biological RTSTRUCT")
+        self.assertEqual(window.rtstruct_field.objectName(), "biologicalRTStructField")
+        self.assertEqual(window.rtstruct_thresholds.objectName(), "biologicalRTStructThresholds")
+        self.assertFalse(window.rtstruct_export_button.isEnabled())
+        self.assertEqual(window._parse_rtstruct_thresholds("1, 2.5, 10"), [1.0, 2.5, 10.0])
+        with self.assertRaises(ValueError):
+            window._parse_rtstruct_thresholds("not-a-number")
+        window.close()
+
     def test_tumour_alpha_beta_sensitivity_toggle_gates_site_range_controls(self) -> None:
         window = MainWindow()
         self.assertFalse(window.layer31_ab_sensitivity_enabled.isChecked())
@@ -187,9 +198,9 @@ class QtGuiTests(unittest.TestCase):
 
     def test_qt_workstation_has_complete_workflow(self) -> None:
         window = MainWindow()
-        self.assertEqual(window.pages.count(), 11)
-        self.assertIn("ASCEND 1.8.9", window.windowTitle())
-        self.assertEqual(window.navigation.count(), 15)
+        self.assertEqual(window.pages.count(), 12)
+        self.assertIn("ASCEND 1.9.0", window.windowTitle())
+        self.assertEqual(window.navigation.count(), 16)
         buttons = [item.text() for item in window.pages.widget(5).findChildren(QPushButton)]
         self.assertIn("Run Layer 2.2", buttons)
         vertex_buttons = [item.text() for item in window.pages.widget(6).findChildren(QPushButton)]
@@ -292,10 +303,10 @@ class QtGuiTests(unittest.TestCase):
         ))
         window.close()
 
-    def test_release_identity_is_the_189_regular_coarse_grid_continuity(self) -> None:
-        self.assertEqual(__version__, "1.8.9")
-        self.assertEqual(__release_series__, "ASCEND 1.8.x")
-        self.assertEqual(__release_name__, "Regular coarse-grid continuity")
+    def test_release_identity_is_the_190_biological_rtstruct_interoperability(self) -> None:
+        self.assertEqual(__version__, "1.9.0")
+        self.assertEqual(__release_series__, "ASCEND 1.9.x")
+        self.assertEqual(__release_name__, "Biological RTSTRUCT interoperability")
         self.assertIn("not clinically validated", __validation_scope__)
 
     def test_layer31_presets_support_explicit_tumour_override_and_delivery_source(self) -> None:
