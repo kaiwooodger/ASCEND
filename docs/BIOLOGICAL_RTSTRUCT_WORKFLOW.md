@@ -34,6 +34,24 @@ ASCEND_BIO_RTSTRUCT_manifest.json
 ASCEND_BIO_RTSTRUCT_validation.json
 ```
 
+The DICOM identity is field-specific so several ASCEND exports remain
+distinguishable in Eclipse. For a Layer 3.1 effect export at thresholds 1, 2,
+and 3 over the GTV, the structure set is identified as:
+
+```text
+StructureSetLabel:       AS_EFF_GE_1T3_G
+StructureSetName:        ASCEND L3.1 MLQ effect >= 1,2,3 [GTV]
+SeriesDescription:       ASCEND L3.1 MLQ effect >= 1,2,3 [GTV]
+StructureSetDescription: RESEARCH MODELLED - NOT CLINICALLY VALIDATED; field=...; thresholds=...; units=...; domain=...
+```
+
+Each contained ROI retains its individual threshold name, such as
+`AS_EFF_GE_1`, `AS_EFF_GE_2`, and `AS_EFF_GE_3`. In the compact
+`StructureSetLabel`, `T` denotes the threshold range and the final `G` or `F`
+denotes the GTV or complete-field domain. When the full range cannot fit the
+16-character DICOM field, the label records the number of levels while the
+complete thresholds remain visible in `StructureSetName` and the manifest.
+
 ## Available fields
 
 | ASCEND field | Default rule | Interpretation boundary |

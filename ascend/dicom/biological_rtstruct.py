@@ -95,6 +95,26 @@ FIELD_DEFINITIONS: dict[str, BiologicalFieldDefinition] = {
     ),
 }
 
+_FIELD_CODES = {
+    "layer31_mlq_survival": "AS_SF",
+    "layer31_mlq_effect": "AS_EFF",
+    "layer32_final_survival": "AS_TSF",
+    "layer32_final_effect_equivalent": "AS_BEQD",
+    "layer32_additional_reduction": "AS_NLR",
+    "layer32_scaled_nonlocal_effect": "AS_SH",
+    "layer32_nonlocal_exposure": "AS_H",
+}
+
+_FIELD_SHORT_LABELS = {
+    "layer31_mlq_survival": "L3.1 MLQ survival",
+    "layer31_mlq_effect": "L3.1 MLQ effect",
+    "layer32_final_survival": "L3.2 final survival",
+    "layer32_final_effect_equivalent": "L3.2 effect-equivalent",
+    "layer32_additional_reduction": "L3.2 addl survival reduction",
+    "layer32_scaled_nonlocal_effect": "L3.2 scaled nonlocal effect",
+    "layer32_nonlocal_exposure": "L3.2 nonlocal exposure",
+}
+
 
 @dataclass(frozen=True)
 class LoadedBiologicalField:
@@ -354,16 +374,50 @@ def _threshold_token(value: float) -> str:
 
 
 def _roi_name(field_id: str, operator: str, threshold: float) -> str:
-    prefix = {
-        "layer31_mlq_survival": "AS_SF", "layer31_mlq_effect": "AS_EFF",
-        "layer32_final_survival": "AS_TSF", "layer32_final_effect_equivalent": "AS_BEQD",
-        "layer32_additional_reduction": "AS_NLR", "layer32_scaled_nonlocal_effect": "AS_SH",
-        "layer32_nonlocal_exposure": "AS_H",
-    }[field_id]
+    prefix = _FIELD_CODES[field_id]
     return f"{prefix}_{'GE' if operator == 'ge' else 'LE'}_{_threshold_token(threshold)}"[:64]
 
 
-def _new_rtstruct(source: Dataset, images: list[Dataset], sop_uid: str, series_uid: str, now: datetime) -> FileDataset:
+def _structure_set_identity(
+    field: BiologicalFieldDefinition,
+    thresholds: list[float],
+    operator: Literal["ge", "le"],
+    domain: Literal["gtv", "field"],
+) -> dict[str, str]:
+    direction_code = "GE" if operator == "ge" else "LE"
+    direction_symbol = ">=" if operator == "ge" else "<="
+    domain_code = "G" if domain == "gtv" else "F"
+    compact_tokens = [_threshold_token(item).removeprefix("0P") for item in thresholds]
+    if len(thresholds) == 1:
+        label_suffix = compact_tokens[0]
+    else:
+        label_suffix = f"{compact_tokens[0]}T{compact_tokens[-1]}"
+    label = f"{_FIELD_CODES[field.field_id]}_{direction_code}_{label_suffix}_{domain_code}"
+    if len(label) > 16:
+        label = f"{_FIELD_CODES[field.field_id]}_{direction_code}_{len(thresholds)}L_{domain_code}"
+    threshold_text = ",".join(f"{item:g}" for item in thresholds)
+    name_prefix = f"ASCEND {_FIELD_SHORT_LABELS[field.field_id]} {direction_symbol} "
+    name_suffix = f" [{domain.upper()}]"
+    available = 64 - len(name_prefix) - len(name_suffix)
+    if len(threshold_text) > available:
+        threshold_text = f"{thresholds[0]:g}..{thresholds[-1]:g} ({len(thresholds)} levels)"
+    name = f"{name_prefix}{threshold_text}{name_suffix}"[:64]
+    description = (
+        "RESEARCH MODELLED - NOT CLINICALLY VALIDATED; "
+        f"field={field.label}; rule={direction_symbol}; thresholds={','.join(f'{item:g}' for item in thresholds)}; "
+        f"units={field.units}; domain={domain.upper()}; ASCEND={__version__}"
+    )
+    return {"label": label, "name": name, "series_description": name, "description": description}
+
+
+def _new_rtstruct(
+    source: Dataset,
+    images: list[Dataset],
+    sop_uid: str,
+    series_uid: str,
+    now: datetime,
+    identity: dict[str, str],
+) -> FileDataset:
     meta = FileMetaDataset()
     meta.FileMetaInformationVersion = b"\x00\x01"
     meta.MediaStorageSOPClassUID = RTStructureSetStorage
@@ -379,9 +433,10 @@ def _new_rtstruct(source: Dataset, images: list[Dataset], sop_uid: str, series_u
     dataset.FrameOfReferenceUID = str(images[0].FrameOfReferenceUID)
     dataset.SeriesNumber = 9100
     dataset.InstanceNumber = 1
-    dataset.StructureSetLabel = "ASCEND_BIO"
-    dataset.StructureSetName = "ASCEND biological contours"
-    dataset.StructureSetDescription = "RESEARCH MODELLED BIOLOGICAL CONTOURS - NOT CLINICALLY VALIDATED"
+    dataset.SeriesDescription = identity["series_description"]
+    dataset.StructureSetLabel = identity["label"]
+    dataset.StructureSetName = identity["name"]
+    dataset.StructureSetDescription = identity["description"]
     dataset.StructureSetDate = now.strftime("%Y%m%d")
     dataset.StructureSetTime = now.strftime("%H%M%S.%f")[:13]
     dataset.InstanceCreationDate = now.strftime("%Y%m%d")
@@ -561,7 +616,12 @@ def export_biological_rtstruct(
             raise FileExistsError(f"BIOLOGICAL_RTSTRUCT_DESTINATION_NOT_EMPTY: {output}")
     now = datetime.now(timezone.utc)
     sop_uid, series_uid = generate_uid(), generate_uid()
-    dataset = _new_rtstruct(source_structure, images, sop_uid, series_uid, now)
+    structure_set_identity = _structure_set_identity(
+        field.definition, values, selected_operator, domain,
+    )
+    dataset = _new_rtstruct(
+        source_structure, images, sop_uid, series_uid, now, structure_set_identity,
+    )
     plane_geometry = validate_classic_image_series(images)
     slice_spacing = float(plane_geometry["slice_spacing_mm"])
     row_spacing, column_spacing = map(float, plane_geometry["pixel_spacing_mm"])
@@ -672,6 +732,10 @@ def export_biological_rtstruct(
             "rtstruct_path": str(path), "rtstruct_sha256": "",
             "sop_instance_uid": sop_uid, "series_instance_uid": series_uid,
             "approval_status": "UNAPPROVED", "source_rtstruct_modified": False,
+            "structure_set_label": structure_set_identity["label"],
+            "structure_set_name": structure_set_identity["name"],
+            "series_description": structure_set_identity["series_description"],
+            "structure_set_description": structure_set_identity["description"],
         },
         "field": {
             "field_id": field.definition.field_id, "label": field.definition.label,

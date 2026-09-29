@@ -10,6 +10,8 @@ import pytest
 
 from ascend.app.controller import ApplicationController
 from ascend.dicom.biological_rtstruct import (
+    FIELD_DEFINITIONS,
+    _structure_set_identity,
     available_biological_rtstruct_fields,
     export_biological_rtstruct,
     load_biological_rtstruct_field,
@@ -112,6 +114,10 @@ def test_ct_plane_rtstruct_export_is_separate_referenced_and_roundtrip_verified(
         assert exported.SOPInstanceUID != source.SOPInstanceUID
         assert exported.SeriesInstanceUID != source.SeriesInstanceUID
         assert exported.ApprovalStatus == "UNAPPROVED"
+        assert str(exported.StructureSetLabel) == "AS_EFF_GE_10_G"
+        assert str(exported.StructureSetName) == "ASCEND L3.1 MLQ effect >= 10 [GTV]"
+        assert str(exported.SeriesDescription) == str(exported.StructureSetName)
+        assert "field=Layer 3.1 accumulated MLQ effect" in str(exported.StructureSetDescription)
         assert str(exported.StructureSetROISequence[0].ROIName) == "AS_EFF_GE_10"
         assert len(exported.ROIContourSequence[0].ContourSequence) > 0
         assert all(
@@ -119,10 +125,38 @@ def test_ct_plane_rtstruct_export_is_separate_referenced_and_roundtrip_verified(
             for contour in exported.ROIContourSequence[0].ContourSequence
         )
         assert manifest["output"]["source_rtstruct_modified"] is False
+        assert manifest["output"]["structure_set_label"] == "AS_EFF_GE_10_G"
+        assert manifest["output"]["structure_set_name"] == "ASCEND L3.1 MLQ effect >= 10 [GTV]"
         assert manifest["validation_status"] == "PASS"
         assert validation["status"] == "PASS"
         assert validation["roi_results"][0]["dice"] >= 0.99
         assert validation["roi_results"][0]["symmetric_difference_voxels"] <= 1
+
+
+def test_multiple_thresholds_are_identifiable_at_structure_set_level() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        case, _source = _prepared_case(root)
+        result = export_biological_rtstruct(
+            case, root / "export", "layer31_mlq_effect", [1.0, 2.0, 3.0], domain="gtv",
+        )
+        exported = pydicom.dcmread(result.rtstruct_path, stop_before_pixels=True)
+        assert str(exported.StructureSetLabel) == "AS_EFF_GE_1T3_G"
+        assert str(exported.StructureSetName) == "ASCEND L3.1 MLQ effect >= 1,2,3 [GTV]"
+        assert [str(item.ROIName) for item in exported.StructureSetROISequence] == [
+            "AS_EFF_GE_1", "AS_EFF_GE_2", "AS_EFF_GE_3",
+        ]
+
+
+def test_structure_set_identity_obeys_dicom_lengths_for_every_field() -> None:
+    thresholds = [0.000123, 0.000456, 0.00123, 0.00456, 0.0123, 0.0456, 0.123, 0.456, 1.23, 4.56, 12.3, 45.6]
+    for definition in FIELD_DEFINITIONS.values():
+        identity = _structure_set_identity(definition, thresholds, definition.default_operator, "field")
+        assert len(identity["label"]) <= 16
+        assert len(identity["name"]) <= 64
+        assert len(identity["series_description"]) <= 64
+        assert definition.label in identity["description"]
+        assert "domain=FIELD" in identity["description"]
 
 
 def test_oblique_patient_space_export_preserves_ct_plane_references() -> None:

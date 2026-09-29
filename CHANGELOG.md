@@ -2,6 +2,10 @@
 
 All notable ASCEND changes are recorded here. Releases follow immutable Git tags; retrospective analyses must record the exact tag and commit.
 
+## [Unreleased]
+
+- Make biological RTSTRUCT structure-set labels, names, series descriptions, and descriptions identify the exported biological field, threshold rule, threshold range, and GTV or complete-field domain.
+
 ## [1.9.0] - 2026-09-28
 
 - Add a separate Biological RTSTRUCT workstation page for thresholding current Layer 3.1 and Layer 3.2 voxel fields.
