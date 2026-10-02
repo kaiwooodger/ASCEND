@@ -4,6 +4,12 @@ All notable ASCEND changes are recorded here. Releases follow immutable Git tags
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-10-02
+
+- Replace the internal layer taxonomy throughout the Qt and browser interfaces with a purpose-led three-module workflow: Module 1 Validation, Module 2 Dosimetry, and Module 3 Radiobiology.
+- Clarify navigation, page titles, action labels, prerequisites, viewer guidance, status summaries, and empty states without changing scientific service keys or stored result schemas.
+- Apply a deterministic Qt 6 Fusion dark palette and refined component styling across macOS, Windows, and Linux.
+- Add production installation, launch, operating, verification, and release instructions.
 - Make biological RTSTRUCT structure-set labels, names, series descriptions, and descriptions identify the exported biological field, threshold rule, threshold range, and GTV or complete-field domain.
 
 ## [1.9.0] - 2026-09-28

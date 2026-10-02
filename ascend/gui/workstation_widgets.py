@@ -26,6 +26,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ascend.gui.theme import public_text
+
 
 class WorkstationToolBox(QToolBox):
     """QToolBox with stable, unclipped section headers on macOS Qt styles."""
@@ -48,7 +50,7 @@ class WorkstationToolBox(QToolBox):
 
 
 class GraphCanvas(QWidget):
-    """Read-only 2-D projection of a stored Layer 2.2 graph result."""
+    """Read-only 2-D projection of a stored Spatial PVDR analysis graph result."""
 
     nodeSelected = Signal(str)
     edgeSelected = Signal(int)
@@ -295,7 +297,7 @@ class GraphCanvas(QWidget):
         edges = (self.result or {}).get("edges", [])
         if not nodes:
             painter.setPen(muted)
-            painter.drawText(self.rect(), Qt.AlignCenter, "Run Layer 2.2 to inspect centroids and edges")
+            painter.drawText(self.rect(), Qt.AlignCenter, "Run Spatial PVDR analysis to inspect centroids and edges")
             return
         painter.save()
         center = QPointF(self.rect().center())
@@ -424,7 +426,7 @@ class GraphCanvas(QWidget):
 
 
 class VerticesQACanvas(GraphCanvas):
-    """Interactive Layer 2.1 vertex layout over stored QA evidence."""
+    """Interactive Physical dose metrics vertex layout over stored QA evidence."""
 
     vertexSelected = Signal(str)
 
@@ -437,7 +439,7 @@ class VerticesQACanvas(GraphCanvas):
         self.selected_vertex_id: str | None = None
         self._hover_targets: list[tuple[dict[str, Any], QPointF, float]] = []
         self.setMouseTracking(True)
-        self.setAccessibleName("Layer 2.1 interactive vertices QA layout")
+        self.setAccessibleName("Physical dose metrics interactive vertices QA layout")
 
     def set_vertex_qa(
         self,
@@ -559,7 +561,7 @@ class VerticesQACanvas(GraphCanvas):
             painter.setPen(muted)
             painter.drawText(
                 self.rect(), Qt.AlignCenter,
-                "Run Layer 2.1 with per-vertex QA enabled to inspect the vertices layout",
+                "Run Physical dose metrics with per-vertex QA enabled to inspect the vertices layout",
             )
             self._hover_targets = []
             return
@@ -712,7 +714,7 @@ def set_table(widget: QTableWidget, rows: list[list[Any]], empty_message: str = 
     widget.clearSpans()
     if not rows:
         widget.setRowCount(1)
-        item = QTableWidgetItem(empty_message)
+        item = QTableWidgetItem(public_text(empty_message))
         item.setTextAlignment(Qt.AlignCenter)
         item.setForeground(QColor("#6b7785"))
         widget.setItem(0, 0, item)
@@ -724,7 +726,7 @@ def set_table(widget: QTableWidget, rows: list[list[Any]], empty_message: str = 
     for row_index, row in enumerate(rows):
         for column_index, value in enumerate(row):
             text = "" if value is None else str(value)
-            widget.setItem(row_index, column_index, QTableWidgetItem(text))
+            widget.setItem(row_index, column_index, QTableWidgetItem(public_text(text)))
     widget.resizeRowsToContents()
 
 

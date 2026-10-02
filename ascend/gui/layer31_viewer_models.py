@@ -1,4 +1,4 @@
-"""Display contracts for the Layer 3.1 viewer.
+"""Display contracts for the Radiobiological response modelling viewer.
 
 The records bind stored upstream fields and validated geometry to presentation.
 They contain no radiobiological calculations.

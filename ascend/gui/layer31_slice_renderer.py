@@ -1,4 +1,4 @@
-"""Two-dimensional rendering of validated Layer 3.1 display fields."""
+"""Two-dimensional rendering of validated Radiobiological response modelling display fields."""
 
 from __future__ import annotations
 
@@ -120,7 +120,7 @@ class BiologicalSliceCanvas(QWidget):
     def paintEvent(self, _event: Any) -> None:
         painter = QPainter(self); painter.fillRect(self.rect(), QColor("#071a38"))
         if self.data is None or not self.field:
-            painter.setPen(QColor("#d6e2ef")); painter.drawText(self.rect(), Qt.AlignCenter, "No Layer 3.1 field")
+            painter.setPen(QColor("#d6e2ef")); painter.drawText(self.rect(), Qt.AlignCenter, "No Radiobiological response modelling field")
             return
         field = self.data.fields[self.field]; plane = np.asarray(_slice(field, self.orientation, self.index))
         low, high = self.scalar_range or tuple(self.data.field_metadata[self.field]["display_range"])

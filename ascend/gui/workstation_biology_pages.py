@@ -38,20 +38,20 @@ from ascend.models.config import CaseConfiguration
 
 
 class WorkstationBiologyPagesMixin:
-    """Build Layer 3 biological-analysis pages."""
+    """Build Radiobiology biological-analysis pages."""
 
     def _build_layer32_page(self) -> None:
-        """Build structured controls and read-only views for stored Layer 3.2 evidence."""
+        """Build structured controls and read-only views for stored Non-local biological modelling evidence."""
         _, layout = self._new_page(
-            "Layer 3.2 — Non-local biological reinterpretation",
-            "Research-only downstream reinterpretation using current Layer 1, Layer 2.2, and Layer 3.1 evidence.",
+            "Module 3 — Radiobiology: Non-local biological model",
+            "Optional research-only reinterpretation using current validation, spatial PVDR, and local radiobiological evidence.",
         )
         self.layer32_research_banner = WarningBanner("RESEARCH MODEL · NOT CLINICALLY CALIBRATED · NOT A TOXICITY PREDICTION")
         layout.addWidget(self.layer32_research_banner)
         enable_row = QHBoxLayout()
-        self.layer32_enabled = QCheckBox("Enable Layer 3.2 non-local research model")
+        self.layer32_enabled = QCheckBox("Enable the optional non-local research model")
         self.layer32_enabled.setObjectName("layer32EnableToggle")
-        self.layer32_enabled.setToolTip("Layer 3.2 is excluded from calculation, result presentation, and export until explicitly enabled.")
+        self.layer32_enabled.setToolTip("Non-local biological modelling is excluded from calculation, result presentation, and export until explicitly enabled.")
         self.layer32_enabled.toggled.connect(self._layer32_enabled_changed)
         enable_detail = QLabel("Optional downstream research analysis. Disabled by default.")
         enable_detail.setObjectName("sectionDescription")
@@ -59,7 +59,7 @@ class WorkstationBiologyPagesMixin:
         enable_row.addWidget(enable_detail, 1)
         layout.addLayout(enable_row)
         status = QHBoxLayout()
-        self.layer32_run_button = QPushButton("Run Layer 3.2")
+        self.layer32_run_button = QPushButton("Run Non-local biological modelling")
         self.layer32_run_button.setObjectName("primary")
         self.layer32_run_button.clicked.connect(self._run_layer32)
         self.layer32_viewer_button = QPushButton("Build / refresh 3D biological field viewer")
@@ -68,7 +68,7 @@ class WorkstationBiologyPagesMixin:
         self.layer32_guide_button.clicked.connect(lambda: show_viewer_guide(self, "layer3_2"))
         self.layer32_status_pill = StatusPill("NOT RUN")
         self.layer32_interpretation_pill = StatusPill("NOT RUN")
-        self.layer32_status_text = QLabel("Requires current Layer 1, Layer 2.2, and Layer 3.1 results.")
+        self.layer32_status_text = QLabel("Requires current Validation and data preparation, Spatial PVDR analysis, and Radiobiological response modelling results.")
         self.layer32_status_text.setObjectName("sectionDescription")
         status.addWidget(self.layer32_run_button)
         status.addWidget(self.layer32_viewer_button)
@@ -77,7 +77,7 @@ class WorkstationBiologyPagesMixin:
         status.addWidget(self.layer32_interpretation_pill)
         status.addWidget(self.layer32_status_text, 1)
         layout.addLayout(status)
-        self.layer32_warnings = WarningBanner("No Layer 3.2 warnings recorded.")
+        self.layer32_warnings = WarningBanner("No Non-local biological modelling warnings recorded.")
         layout.addWidget(self.layer32_warnings)
 
         parameters_card, parameters_layout = self._card(
@@ -95,8 +95,8 @@ class WorkstationBiologyPagesMixin:
         alpha_beta_grid = QGridLayout()
         self.layer32_alpha_beta_mode = QComboBox()
         self.layer32_alpha_beta_mode.setObjectName("layer32AlphaBetaMode")
-        self.layer32_alpha_beta_mode.addItem("Match current Layer 3.1 tumour inputs", "match_layer31")
-        self.layer32_alpha_beta_mode.addItem("Manual Layer 3.2 alpha and beta", "manual")
+        self.layer32_alpha_beta_mode.addItem("Match current Radiobiological response modelling tumour inputs", "match_layer31")
+        self.layer32_alpha_beta_mode.addItem("Manual Non-local biological modelling alpha and beta", "manual")
         self.layer32_alpha = QLineEdit()
         self.layer32_alpha.setObjectName("layer32Alpha")
         self.layer32_alpha.setPlaceholderText("Alpha (Gy⁻¹)")
@@ -113,8 +113,8 @@ class WorkstationBiologyPagesMixin:
         self.layer32_ab_sensitivity_mode = QComboBox()
         self.layer32_ab_sensitivity_mode.setObjectName("layer32AlphaBetaSensitivityMode")
         self.layer32_ab_sensitivity_mode.addItem("Disabled", "disabled")
-        self.layer32_ab_sensitivity_mode.addItem("Use same sensitivity values as Layer 3.1", "match_layer31")
-        self.layer32_ab_sensitivity_mode.addItem("Manual Layer 3.2 sensitivity range", "manual")
+        self.layer32_ab_sensitivity_mode.addItem("Use same sensitivity values as Radiobiological response modelling", "match_layer31")
+        self.layer32_ab_sensitivity_mode.addItem("Manual Non-local biological modelling sensitivity range", "manual")
         self.layer32_ab_tumour_site = QLineEdit()
         self.layer32_ab_tumour_site.setPlaceholderText("Tumour site")
         self.layer32_ab_minimum = QLineEdit()
@@ -147,7 +147,7 @@ class WorkstationBiologyPagesMixin:
         self.layer32_ab_sensitivity_mode.currentIndexChanged.connect(self._update_layer32_alpha_beta_controls)
         parameter_row = QHBoxLayout()
         self.layer32_preset = QComboBox()
-        self.layer32_preset.addItem("SFRT-MODEL1 reference · no vascular uptake", "sfrt_model1_no_uptake")
+        self.layer32_preset.addItem("SFRT-MODEVALIDATION reference · no vascular uptake", "sfrt_model1_no_uptake")
         self.layer32_scaling = QLineEdit()
         self.layer32_scaling.setPlaceholderText("Non-local scaling")
         self.layer32_steps = QLineEdit()
@@ -265,9 +265,9 @@ class WorkstationBiologyPagesMixin:
 
         viewer_card, viewer_layout = self._card(
             "3D biological fields, anatomical CAD surfaces, and graph profiles",
-            "The viewer renders stored scalar isosurfaces in DICOM LPS coordinates. Edge profiles are visualisation-only; Layer 3.2 iPVDR still uses the unchanged Layer 2.2 node and 3 mm midpoint-sphere definitions.",
+            "The viewer renders stored scalar isosurfaces in DICOM LPS coordinates. Edge profiles are visualisation-only; Non-local biological modelling iPVDR still uses the unchanged Spatial PVDR analysis node and 3 mm midpoint-sphere definitions.",
         )
-        self.layer32_viewer_status = QLabel("Run Layer 3.2, then build the hash-verified 3D/2D stored-field viewer.")
+        self.layer32_viewer_status = QLabel("Run Non-local biological modelling, then build the hash-verified 3D/2D stored-field viewer.")
         self.layer32_viewer_status.setObjectName("sectionDescription")
         self.layer32_viewer_status.setWordWrap(True)
         self.layer32_viewer_layout = viewer_layout
@@ -302,7 +302,7 @@ class WorkstationBiologyPagesMixin:
         self._update_layer32_enabled_controls(False)
 
     def _update_layer32_enabled_controls(self, enabled: bool) -> None:
-        """Apply the optional Layer 3.2 gate to controls without running science."""
+        """Apply the optional Non-local biological modelling gate to controls without running science."""
         self.layer32_run_button.setEnabled(enabled)
         has_current_result = bool(
             self.controller.case and self.controller.case.layer3_2.calculation_status in {"completed", "completed_with_warnings"}
@@ -328,7 +328,7 @@ class WorkstationBiologyPagesMixin:
             widget.setEnabled(manual_sensitivity)
 
     def _layer32_enabled_changed(self, enabled: bool) -> None:
-        """Persist the Layer 3.2 inclusion decision and invalidate only its evidence."""
+        """Persist the Non-local biological modelling inclusion decision and invalidate only its evidence."""
         self._update_layer32_enabled_controls(enabled)
         case = self.controller.case
         if case is None or self._loading_configuration:
@@ -336,12 +336,12 @@ class WorkstationBiologyPagesMixin:
         configuration = CaseConfiguration.from_dict(case.configuration.to_dict())
         configuration.layer32_enabled = enabled
         self.controller.configure(configuration)
-        self.activity.setText("L3.2 ENABLED" if enabled else "L3.2 DISABLED")
+        self.activity.setText("NON-LOCAL ON" if enabled else "NON-LOCAL OFF")
         self.refresh()
 
     def _build_layer31_page(self) -> None:
         self.layer31_page, layout = self._new_page(
-            "Layer 3.1 — Spatial Radiobiological Evaluation",
+            "Module 3 — Radiobiology: Response modelling",
             "One linked anatomical workspace for physical dose, spatial LQ BED/EQD2, Guerrero–Li tumour survival/effect, regional decomposition, and gated therapeutic ratio.",
         )
         self.layer31_page_layout = layout
@@ -359,12 +359,12 @@ class WorkstationBiologyPagesMixin:
         self.layer31_action_bar = QWidget()
         actions = QHBoxLayout(self.layer31_action_bar)
         actions.setContentsMargins(0, 0, 0, 0)
-        run = QPushButton("Run complete Layer 3.1")
+        run = QPushButton("Run complete Radiobiological response modelling")
         run.setObjectName("primary")
         run.clicked.connect(self._run_layer31)
         build = QPushButton("Load / refresh unified viewer")
         build.clicked.connect(self._build_layer31_visualization)
-        export = QPushButton("Export Layer 3.1")
+        export = QPushButton("Export Radiobiological response modelling")
         export.clicked.connect(self._export_layer31)
         self.layer31_guide_button = QPushButton("Interactive viewer guide…")
         self.layer31_guide_button.clicked.connect(lambda: show_viewer_guide(self, "layer3_1"))
@@ -395,7 +395,7 @@ class WorkstationBiologyPagesMixin:
         overview = QWidget()
         overview_layout = QVBoxLayout(overview)
         workflow_card, workflow_layout = self._card(
-            "Layer 3.1 guided order · steps 1–17",
+            "Guided radiobiology workflow · steps 1–17",
             "Complete the workflow from left to right. Results are deliberately presented as map → whole-tumour result → regional explanation.",
         )
         self.layer31_workflow_order = QLabel(
@@ -413,7 +413,7 @@ class WorkstationBiologyPagesMixin:
         overview_layout.addWidget(workflow_card)
         gate_card, gate_layout = self._card(
             "Step 1 — Prepare case and pass analysis gates",
-            "A blocked prerequisite cannot produce normal-looking biological outputs. Complete DICOM selection, treatment configuration, structure mapping, and Layer 1 validation before biological analysis.",
+            "A blocked prerequisite cannot produce normal-looking biological outputs. Complete DICOM selection, treatment configuration, structure mapping, and Module 1 validation before biological analysis.",
         )
         self.layer31_gate_table = _table(["Gate / branch", "State", "Reason / evidence"])
         gate_layout.addWidget(self.layer31_gate_table)
@@ -443,7 +443,7 @@ class WorkstationBiologyPagesMixin:
         config_layout.addWidget(source_note)
         source_row = QHBoxLayout()
         self.layer31_source_component = QComboBox()
-        self.layer31_source_component.addItem("Use current validated Layer 1 plan", None)
+        self.layer31_source_component.addItem("Use current validated Module 1 plan", None)
         self.layer31_source_model = QComboBox()
         self.layer31_source_model.addItem("Repeated identical fractions", "identical_fractions")
         self.layer31_source_model.addItem("Explicit per-fraction validated doses", "explicit_fraction_doses")
@@ -456,14 +456,14 @@ class WorkstationBiologyPagesMixin:
         source_row.addWidget(add_source)
         source_row.addWidget(remove_source)
         config_layout.addLayout(source_row)
-        self.layer31_component_table = _table(["Component", "Fraction-dose model", "Validated Layer 1 source(s)"])
+        self.layer31_component_table = _table(["Component", "Fraction-dose model", "Validated Module 1 source(s)"])
         self.layer31_component_table.setMaximumHeight(150)
         config_layout.addWidget(self.layer31_component_table)
         roi_title = QLabel("Step 4 — Assign identity-bound tissue parameters")
         roi_title.setObjectName("sectionTitle")
         config_layout.addWidget(roi_title)
         roi_note = QLabel(
-            "Only RTSTRUCT ROIs verified by imported TPS DVHs are available for assignment. Calculation still requires the corresponding current Layer 1 mask, a positive α/β value, and explicit parameter provenance."
+            "Only RTSTRUCT ROIs verified by imported TPS DVHs are available for assignment. Calculation still requires the corresponding current Validation and data preparation mask, a positive α/β value, and explicit parameter provenance."
         )
         roi_note.setObjectName("sectionDescription")
         roi_note.setWordWrap(True)
@@ -499,7 +499,7 @@ class WorkstationBiologyPagesMixin:
         config_layout.addWidget(remove_roi, 0, Qt.AlignLeft)
 
         warning_card, warning_layout = self._card(
-            "Step 5 — Configure the optional 3.1A LQ high-dose warning",
+            "Step 5 — Configure the optional LQ high-dose warning",
             "The criterion marks model-domain extrapolation only. BED/EQD2 continues on both sides and never switches to MLQ.",
         )
         warning_row = QHBoxLayout()
@@ -519,7 +519,7 @@ class WorkstationBiologyPagesMixin:
         config_layout.addWidget(warning_card)
         self.layer31_high_dose_criterion.currentIndexChanged.connect(self._update_layer31_high_dose_controls)
 
-        tumour_card, tumour_layout = self._layer31_model_editor("Step 6 — Configure the 3.1B tumour model", "tumour")
+        tumour_card, tumour_layout = self._layer31_model_editor("Step 6 — Configure the tumour-response model", "tumour")
         sensitivity_card, sensitivity_layout = self._card(
             "Step 6A — Configure optional tumour-site α/β sensitivity",
             "Exploratory range analysis. Select which baseline parameter remains fixed because an α/β ratio alone does not determine both α and β.",
@@ -557,7 +557,7 @@ class WorkstationBiologyPagesMixin:
         )
         self._update_layer31_alpha_beta_sensitivity_controls()
         normal_card, normal_layout = self._layer31_model_editor(
-            "Step 7 — Configure the 3.1C normal-cell model only when required", "normal_cell"
+            "Step 7 — Configure the normal-cell model only when required", "normal_cell"
         )
         self.layer31_tumour_kinetics = tumour_layout
         self.layer31_normal_kinetics = normal_layout
@@ -568,7 +568,7 @@ class WorkstationBiologyPagesMixin:
         config_layout.addWidget(tumour_card)
         config_layout.addWidget(sensitivity_card)
         config_layout.addWidget(normal_card)
-        comparator_title = QLabel("Step 8 — Define an explicit therapeutic-ratio comparator when 3.1C is required")
+        comparator_title = QLabel("Step 8 — Define an explicit therapeutic-ratio comparator when required")
         comparator_title.setObjectName("sectionTitle")
         config_layout.addWidget(comparator_title)
         comparator = QHBoxLayout()
@@ -585,7 +585,7 @@ class WorkstationBiologyPagesMixin:
         comparator.addWidget(self.layer31_tr_source, 1)
         config_layout.addLayout(comparator)
         self.layer31_tr_note = QLabel(
-            "Disabled unless 3.1C is explicitly configured. Sequential mixed-fraction LRT+cERT requires a protocol-defined comparator; ASCEND does not invent one."
+            "Disabled unless normal-tissue response is explicitly configured. Sequential mixed-fraction LRT+cERT requires a protocol-defined comparator; ASCEND does not invent one."
         )
         self.layer31_tr_note.setObjectName("sectionDescription")
         self.layer31_tr_note.setWordWrap(True)
@@ -594,7 +594,7 @@ class WorkstationBiologyPagesMixin:
         paired_row = QHBoxLayout()
         self.layer31_paired_course_path = QLineEdit()
         self.layer31_paired_course_path.setReadOnly(True)
-        self.layer31_paired_course_path.setPlaceholderText("Optional prior Layer 3.1 result for formal LRT versus LRT+cERT comparison")
+        self.layer31_paired_course_path.setPlaceholderText("Optional prior Radiobiological response modelling result for formal LRT versus LRT+cERT comparison")
         paired_select = QPushButton("Select paired-course result…")
         paired_clear = QPushButton("Clear")
         paired_select.clicked.connect(self._select_layer31_paired_course_result)
@@ -604,11 +604,11 @@ class WorkstationBiologyPagesMixin:
         paired_row.addWidget(paired_select)
         paired_row.addWidget(paired_clear)
         config_layout.addLayout(paired_row)
-        tcp_title = QLabel("Layer 3.1D — Configure direct-clonogenic Poisson TCP")
+        tcp_title = QLabel("Tumour control probability — Configure direct-clonogenic Poisson TCP")
         tcp_title.setObjectName("sectionTitle")
         config_layout.addWidget(tcp_title)
         tcp_note = QLabel(
-            "TCP consumes the Layer 3.1B MLQ survival field. It does not recalculate dose, MLQ, EUD, masks, or geometry. Parameters are research-model inputs and are not clinically validated."
+            "TCP consumes the Tumour response MLQ survival field. It does not recalculate dose, MLQ, EUD, masks, or geometry. Parameters are research-model inputs and are not clinically validated."
         )
         tcp_note.setObjectName("sectionDescription")
         tcp_note.setWordWrap(True)
@@ -677,7 +677,7 @@ class WorkstationBiologyPagesMixin:
             "Embedded unified treatment-planning viewer",
             "Transverse, sagittal, coronal, and 3D biological/CAD views share one endpoint, colour range, anatomy state, crosshair, zoom, pan, rotation, and fit state.",
         )
-        self.layer31_viewer_status = QLabel("Run Layer 3.1, then build the hash-verified field viewer.")
+        self.layer31_viewer_status = QLabel("Run Radiobiological response modelling, then build the hash-verified field viewer.")
         self.layer31_viewer_status.setObjectName("sectionDescription")
         self.layer31_viewer_status.setWordWrap(True)
         self.layer31_viewer_layout.addWidget(self.layer31_viewer_status)
@@ -691,7 +691,7 @@ class WorkstationBiologyPagesMixin:
         whole_title.setObjectName("sectionTitle")
         survival_layout.addWidget(whole_title)
         whole_note = QLabel(
-            "For 3.1B, mean tumour surviving fraction SFᵀ and tumour EUDᵀ are the major numerical outputs. The spatial survival map explains how those whole-tumour values arise."
+            "Mean tumour surviving fraction SFᵀ and tumour EUDᵀ are the major numerical outputs. The spatial survival map explains how those whole-tumour values arise."
         )
         whole_note.setObjectName("sectionDescription")
         whole_note.setWordWrap(True)
@@ -700,7 +700,7 @@ class WorkstationBiologyPagesMixin:
         survival_layout.addWidget(self.layer31b_summary)
         self.layer31b_comparison = _table(["Paired-course output", "Value", "State", "Evidence"])
         survival_layout.addWidget(self.layer31b_comparison)
-        lq_table_title = QLabel("Stored 3.1A ROI summaries")
+        lq_table_title = QLabel("Stored spatial BED/EQD2 ROI summaries")
         lq_table_title.setObjectName("sectionTitle")
         survival_layout.addWidget(lq_table_title)
         survival_layout.addWidget(self.layer31a_table)
@@ -763,7 +763,7 @@ class WorkstationBiologyPagesMixin:
 
         tcp = QWidget()
         tcp_layout = QVBoxLayout(tcp)
-        tcp_title = QLabel("Layer 3.1D — Spatial MLQ-Poisson tumour control probability")
+        tcp_title = QLabel("Tumour control probability — Spatial MLQ-Poisson tumour control probability")
         tcp_title.setObjectName("sectionTitle")
         tcp_layout.addWidget(tcp_title)
         tcp_scope = QLabel("RESEARCH MODEL · BIOLOGICALLY UNVALIDATED · DIRECT RADIATION KILL ONLY · NOT A CLINICAL OUTCOME PREDICTION")
@@ -785,7 +785,7 @@ class WorkstationBiologyPagesMixin:
         tcp_layout.addWidget(provenance_label)
         self.layer31d_provenance = _text_view()
         tcp_layout.addWidget(self.layer31d_provenance)
-        self.layer31_tabs.addTab(tcp, "3.1D TCP")
+        self.layer31_tabs.addTab(tcp, "Tumour control probability")
 
         provenance = QWidget()
         provenance_layout = QVBoxLayout(provenance)
@@ -1035,9 +1035,9 @@ class WorkstationBiologyPagesMixin:
         start = str(self.controller.case.root if self.controller.case else Path.home())
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Select paired Layer 3.1 result",
+            "Select paired Radiobiological response modelling result",
             start,
-            "Layer 3.1 results (*.json);;JSON files (*.json)",
+            "Radiobiological response modelling results (*.json);;JSON files (*.json)",
         )
         if path:
             self.layer31_paired_course_path.setText(path)

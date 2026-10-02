@@ -1,4 +1,4 @@
-"""Read-only Qt visualisation of stored Layer 3.2 fields and edge profiles."""
+"""Read-only Qt visualisation of stored Non-local biological modelling fields and edge profiles."""
 
 from __future__ import annotations
 
@@ -127,13 +127,13 @@ def prepare_layer32_viewer_data(case: ASCENDCase) -> Layer32ViewerData:
     """Load only the hash-verified artifact referenced by the current run."""
     result = case.layer3_2.result or {}
     if case.layer3_2.calculation_status not in {"completed", "completed_with_warnings"}:
-        raise ValueError("A current completed Layer 3.2 run is required.")
+        raise ValueError("A current completed Non-local biological modelling run is required.")
     artifact = result.get("artifacts", {})
     path = Path(str(artifact.get("fields_path") or ""))
     if not path.is_file() and case.layer3_2.result_path:
         path = Path(case.layer3_2.result_path).parent / "layer3_2_fields.npz"
     if not path.is_file() or file_hash(path) != artifact.get("fields_sha256"):
-        raise ValueError("Layer 3.2 field archive is missing or its hash differs.")
+        raise ValueError("Non-local biological modelling field archive is missing or its hash differs.")
     with np.load(path, allow_pickle=False) as archive:
         stored_keys = {
             "physical_absorbed_dose_gy", "baseline_lq_effect_equivalent_dose_gy",
@@ -173,10 +173,10 @@ def prepare_layer32_viewer_data(case: ASCENDCase) -> Layer32ViewerData:
     )
     shape = fields["physical_absorbed_dose_gy"].shape
     if any(array.shape != shape for array in fields.values()) or any(mask.shape != shape for _name, mask in oar_masks):
-        raise ValueError("Layer 3.2 viewer arrays do not share one stored crop geometry.")
+        raise ValueError("Non-local biological modelling viewer arrays do not share one stored crop geometry.")
     geometry = dict((result.get("geometry") or {}).get("model_crop_geometry") or {})
     if not geometry:
-        raise ValueError("Layer 3.2 result does not contain its stored model-crop geometry.")
+        raise ValueError("Non-local biological modelling result does not contain its stored model-crop geometry.")
     return Layer32ViewerData(
         fields, oar_masks, result.get("edge_profiles", []), result.get("edge_metrics", []), geometry,
         mask_surface(fields["gtv_mask"], geometry),
@@ -275,7 +275,7 @@ class Layer32FieldCanvas(QWidget):
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor("#071a38"))
         if self.data is None:
-            painter.setPen(QColor("#d6e2ef")); painter.drawText(self.rect(), Qt.AlignCenter, "No stored Layer 3.2 field")
+            painter.setPen(QColor("#d6e2ef")); painter.drawText(self.rect(), Qt.AlignCenter, "No stored Non-local biological modelling field")
             return
         plane = _slice(self.data.fields[self.field], self.orientation, self.index)
         scale = self._scale(); rgb, minimum, maximum = _colour_map(plane, scale)
@@ -513,7 +513,7 @@ class Layer32Viewer(QWidget):
                                  ("Fit", lambda: self._transform_all_2d("reset", 0))):
             button = QPushButton(label); button.setToolTip("Rotate or reset all synchronized biological panels"); button.clicked.connect(operation); common.addWidget(button)
         self.viewer_guide_button = QPushButton("Viewer guide…")
-        self.viewer_guide_button.setToolTip("Explain every Layer 3.2 field, comparison, 3D, probe, and profile control")
+        self.viewer_guide_button.setToolTip("Explain every Non-local biological modelling field, comparison, 3D, probe, and profile control")
         self.viewer_guide_button.clicked.connect(lambda: show_viewer_guide(self, "layer3_2"))
         common.addWidget(self.viewer_guide_button)
         layout.addLayout(common)
@@ -535,7 +535,7 @@ class Layer32Viewer(QWidget):
         canvas_layout.setContentsMargins(0, 0, 0, 0); canvas_layout.setHorizontalSpacing(2); canvas_layout.setVerticalSpacing(0)
         anatomy_notice = QLabel(
             "Stored GTV, vertex, and OAR boundaries are shown. CT pixels are not present in the "
-            "Layer 3.2 artifact, so a CT heat-map overlay is unavailable; no synthetic anatomy is displayed."
+            "Non-local biological modelling artifact, so a CT heat-map overlay is unavailable; no synthetic anatomy is displayed."
         )
         anatomy_notice.setWordWrap(True)
         self.comparison_canvases: list[tuple[str, Layer32FieldCanvas]] = []
@@ -906,7 +906,7 @@ class Layer32Viewer(QWidget):
     def _export_spatial(self) -> None:
         if self.data is None:
             return
-        folder = QFileDialog.getExistingDirectory(self, "Export Layer 3.2 spatial package")
+        folder = QFileDialog.getExistingDirectory(self, "Export Non-local biological modelling spatial package")
         if not folder:
             return
         masks = {
@@ -920,19 +920,19 @@ class Layer32Viewer(QWidget):
                 nonlocal_scaling=float(self.data.parameters.get("nonlocal_scaling", 0.0)),
             )
         except Exception as exc:
-            QMessageBox.critical(self, "ASCEND Layer 3.2 spatial export", str(exc)); return
+            QMessageBox.critical(self, "ASCEND Non-local biological modelling spatial export", str(exc)); return
         self.spatial_status.setText(f"Exported {len(outputs)} spatial files to {folder}.")
-        QMessageBox.information(self, "ASCEND Layer 3.2 spatial export", f"Exported {len(outputs)} files.")
+        QMessageBox.information(self, "ASCEND Non-local biological modelling spatial export", f"Exported {len(outputs)} files.")
 
     def _export_screenshot(self) -> None:
         path, _selected_filter = QFileDialog.getSaveFileName(
-            self, "Export Layer 3.2 rendered view", "layer3_2_biological_volume.png", "PNG image (*.png)",
+            self, "Export Non-local biological modelling rendered view", "layer3_2_biological_volume.png", "PNG image (*.png)",
         )
         if not path:
             return
         try:
             self.scene.save_screenshot(path)
         except (OSError, ValueError) as exc:
-            QMessageBox.critical(self, "ASCEND Layer 3.2 screenshot export", str(exc))
+            QMessageBox.critical(self, "ASCEND Non-local biological modelling screenshot export", str(exc))
             return
-        self.spatial_status.setText(f"Exported rendered Layer 3.2 view to {path}.")
+        self.spatial_status.setText(f"Exported rendered Non-local biological modelling view to {path}.")

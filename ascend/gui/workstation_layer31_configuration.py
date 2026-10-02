@@ -1,4 +1,4 @@
-"""Layer 3.1 configuration and viewer coordination for the workstation."""
+"""Radiobiological response modelling configuration and viewer coordination for the workstation."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from ascend.layer3.response.mlq import TUMOUR_SCENARIOS
 
 
 class WorkstationLayer31Mixin:
-    """Manage Layer 3.1 inputs and presentation without scientific calculation."""
+    """Manage Radiobiological response modelling inputs and presentation without scientific calculation."""
 
     @staticmethod
     def _layer31_identity_key(identity: dict[str, Any]) -> tuple[str, int]:
@@ -61,14 +61,14 @@ class WorkstationLayer31Mixin:
                 ]
                 for item in self._layer31_component_entries
             ],
-            "The current validated Layer 1 plan will be used.",
+            "The current validated Module 1 plan will be used.",
         )
 
     def _add_layer31_component_source(self) -> None:
         component_id = self.layer31_source_component.currentData()
         if not component_id:
             QMessageBox.information(
-                self, "ASCEND Layer 3.1", "Add treatment components on Case configuration before assigning multiple validated dose sources."
+                self, "ASCEND Radiobiological response modelling", "Add treatment components on Case configuration before assigning multiple validated dose sources."
             )
             return
         model = str(self.layer31_source_model.currentData())
@@ -79,7 +79,7 @@ class WorkstationLayer31Mixin:
                 self,
                 "Select one validated layer1_result.json per delivered fraction",
                 start,
-                "Layer 1 results (layer1_result.json);;JSON files (*.json)",
+                "Validation and data preparation results (layer1_result.json);;JSON files (*.json)",
             )
             if not paths:
                 return
@@ -91,7 +91,7 @@ class WorkstationLayer31Mixin:
             }
         else:
             path, _ = QFileDialog.getOpenFileName(
-                self, "Select validated cumulative layer1_result.json", start, "Layer 1 result (layer1_result.json);;JSON files (*.json)"
+                self, "Select validated cumulative layer1_result.json", start, "Validation and data preparation result (layer1_result.json);;JSON files (*.json)"
             )
             if not path:
                 return
@@ -104,7 +104,7 @@ class WorkstationLayer31Mixin:
     def _remove_layer31_component_source(self) -> None:
         row = self.layer31_component_table.currentRow()
         if row < 0 or row >= len(self._layer31_component_entries):
-            QMessageBox.information(self, "ASCEND Layer 3.1", "Select a component-source row to remove.")
+            QMessageBox.information(self, "ASCEND Radiobiological response modelling", "Select a component-source row to remove.")
             return
         del self._layer31_component_entries[row]
         self._refresh_layer31_component_table()
@@ -112,7 +112,7 @@ class WorkstationLayer31Mixin:
     def _add_layer31_roi_assignment(self) -> None:
         selected = self.layer31_roi_selector.currentData()
         if not isinstance(selected, dict) or not selected.get("roi_identity"):
-            QMessageBox.critical(self, "ASCEND Layer 3.1", "Select a rasterised RTSTRUCT ROI.")
+            QMessageBox.critical(self, "ASCEND Radiobiological response modelling", "Select a rasterised RTSTRUCT ROI.")
             return
         try:
             alpha_beta = self._number(self.layer31_alpha_beta.text())
@@ -123,7 +123,7 @@ class WorkstationLayer31Mixin:
             if not source or not set_id:
                 raise ValueError("Parameter source and parameter-set ID are required.")
         except ValueError as exc:
-            QMessageBox.critical(self, "ASCEND Layer 3.1", str(exc))
+            QMessageBox.critical(self, "ASCEND Radiobiological response modelling", str(exc))
             return
         record = {
             "roi_identity": dict(selected["roi_identity"]),
@@ -139,12 +139,12 @@ class WorkstationLayer31Mixin:
             item for item in self._layer31_roi_entries if self._layer31_identity_key(item.get("roi_identity", {})) != key
         ] + [record]
         self._refresh_layer31_roi_table()
-        self.footer_stage.setText("Layer 3.1 tissue assignment staged; save configuration to apply")
+        self.footer_stage.setText("Radiobiological response modelling tissue assignment staged; save configuration to apply")
 
     def _remove_layer31_roi_assignment(self) -> None:
         row = self.layer31_roi_table.currentRow()
         if row < 0 or row >= len(self._layer31_roi_entries):
-            QMessageBox.information(self, "ASCEND Layer 3.1", "Select an assignment row to remove.")
+            QMessageBox.information(self, "ASCEND Radiobiological response modelling", "Select an assignment row to remove.")
             return
         del self._layer31_roi_entries[row]
         self._refresh_layer31_roi_table()
@@ -303,7 +303,7 @@ class WorkstationLayer31Mixin:
     def _build_layer31_visualization(self) -> None:
         case = self.controller.case
         if not case or not case.layer3_1.result:
-            QMessageBox.critical(self, "ASCEND Layer 3.1", "Run Layer 3.1 before building the biological field viewer.")
+            QMessageBox.critical(self, "ASCEND Radiobiological response modelling", "Run Radiobiological response modelling before building the biological field viewer.")
             return
         self.layer31_viewer_status.setText("Loading hash-verified biological fields and generating display-only anatomical meshes…")
         from ascend.gui.layer31_viewer import prepare_layer31_viewer_data
@@ -333,14 +333,14 @@ class WorkstationLayer31Mixin:
         self.layer31_tumour_scenario.setCurrentText(scenario)
         self._update_layer31_model_preset("tumour")
         if self._save_configuration(silent=True):
-            self.layer31_viewer_status.setText(f"Recalculating stored Layer 3.1 fields for {scenario}…")
+            self.layer31_viewer_status.setText(f"Recalculating stored Radiobiological response modelling fields for {scenario}…")
             self._work(self.controller.run_layer31, lambda _value: self._build_layer31_visualization())
 
     def _export_layer31(self) -> None:
         case = self.controller.case
         if not case or not case.layer3_1.result:
-            QMessageBox.information(self, "ASCEND Layer 3.1", "No current Layer 3.1 result is available to export.")
+            QMessageBox.information(self, "ASCEND Radiobiological response modelling", "No current Radiobiological response modelling result is available to export.")
             return
-        destination = QFileDialog.getExistingDirectory(self, "Select Layer 3.1 export directory", str(case.root / "exports"))
+        destination = QFileDialog.getExistingDirectory(self, "Select Radiobiological response modelling export directory", str(case.root / "exports"))
         if destination:
             self._work(lambda: self.controller.export_layer31(destination), self._show_exports)

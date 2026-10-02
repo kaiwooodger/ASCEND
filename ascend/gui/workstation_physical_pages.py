@@ -31,15 +31,15 @@ from ascend.workflow.preferences import DEFAULT_SUPPORTING_OUTPUT_CATEGORIES
 
 
 class WorkstationPhysicalPagesMixin:
-    """Build Layer 2 physical-analysis pages."""
+    """Build Dosimetry physical-analysis pages."""
 
     def _build_layer21_page(self) -> None:
         _, layout = self._new_page(
-            "Layer 2.1 — LRT physical metrics",
-            "Warnings and applicability precede the six locked results. Cards are presentation adapters over stored Layer 2.1 records.",
+            "Module 2 — Dosimetry: Physical dose metrics",
+            "Review applicability and warnings before the six locked LRT metrics and their supporting evidence.",
         )
         selection_card, selection_layout = self._card(
-            "Select optional supporting calculations before running Layer 2.1",
+            "Select optional supporting calculations before running Physical dose metrics",
             "The locked six primary metrics always run. Unselected per-vertex QA, protocol endpoints, and OAR geometry are skipped rather than calculated and hidden.",
         )
         selection_row = QHBoxLayout()
@@ -67,17 +67,17 @@ class WorkstationPhysicalPagesMixin:
         self.supporting_outputs_enabled.toggled.connect(self._toggle_supporting_output_controls)
         layout.addWidget(selection_card)
         row = QHBoxLayout()
-        run = QPushButton("Run Layer 2.1")
+        run = QPushButton("Run Physical dose metrics")
         run.setObjectName("primary")
         run.clicked.connect(self._run_layer21)
-        physical = QPushButton("Run physical analysis (2.1 + 2.2)")
+        physical = QPushButton("Run complete dosimetry analysis")
         physical.clicked.connect(self._run_physical)
         self.layer21_guide_button = QPushButton("Interactive viewer guide…")
-        self.layer21_guide_button.setToolTip("Explain every Layer 2.1 viewer control, visual encoding, and FWHM output")
+        self.layer21_guide_button.setToolTip("Explain every Physical dose metrics viewer control, visual encoding, and FWHM output")
         self.layer21_guide_button.clicked.connect(lambda: show_viewer_guide(self, "layer2_1"))
         self.layer21_status_pill = StatusPill("NOT RUN")
         self.layer21_interpretation_pill = StatusPill("NOT RUN")
-        self.layer21_card = QLabel("No Layer 2.1 result")
+        self.layer21_card = QLabel("No Physical dose metrics result")
         self.layer21_card.setObjectName("sectionDescription")
         row.addWidget(run)
         row.addWidget(physical)
@@ -86,7 +86,7 @@ class WorkstationPhysicalPagesMixin:
         row.addWidget(self.layer21_interpretation_pill)
         row.addWidget(self.layer21_card, 1)
         layout.addLayout(row)
-        self.layer21_warnings = WarningBanner("No Layer 2.1 warnings recorded.")
+        self.layer21_warnings = WarningBanner("No Physical dose metrics warnings recorded.")
         layout.addWidget(self.layer21_warnings)
         cards = QGridLayout()
         cards.setHorizontalSpacing(12)
@@ -146,7 +146,7 @@ class WorkstationPhysicalPagesMixin:
         interactive_layout.setContentsMargins(0, 0, 0, 0)
         self.vertices_controls_card, vertices_controls_layout = self._card(
             "Vertices QA controls",
-            "Centroid layout and nearest-neighbour distances use stored Layer 2.1 evidence. Colour encodes local FWHM, marker size encodes volume, and hover opens the vertex QA menu.",
+            "Centroid layout and nearest-neighbour distances use stored Physical dose metrics evidence. Colour encodes local FWHM, marker size encodes volume, and hover opens the vertex QA menu.",
         )
         self.vertices_controls_card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         vertices_controls = QHBoxLayout()
@@ -274,10 +274,11 @@ class WorkstationPhysicalPagesMixin:
 
     def _build_layer22_page(self) -> None:
         _, layout = self._new_page(
-            "Layer 2.2 — Spatial PVDR", "Profile-orientation-independent nearest-neighbour graph using validated native geometry."
+            "Module 2 — Dosimetry: Spatial PVDR",
+            "Evaluate profile-orientation-independent nearest-neighbour dose contrast on validated native geometry.",
         )
         row = QHBoxLayout()
-        run = QPushButton("Run Layer 2.2")
+        run = QPushButton("Run Spatial PVDR analysis")
         run.setObjectName("primary")
         run.clicked.connect(self._run_layer22)
         build_viewer = QPushButton("Build / refresh 3D viewer")
@@ -287,7 +288,7 @@ class WorkstationPhysicalPagesMixin:
         self.layer22_guide_button.clicked.connect(lambda: show_viewer_guide(self, "layer2_2"))
         self.layer22_status_pill = StatusPill("NOT RUN")
         self.layer22_interpretation_pill = StatusPill("NOT RUN")
-        self.layer22_card = QLabel("No Layer 2.2 result")
+        self.layer22_card = QLabel("No Spatial PVDR analysis result")
         self.layer22_card.setObjectName("sectionDescription")
         row.addWidget(run)
         row.addWidget(build_viewer)
@@ -296,7 +297,7 @@ class WorkstationPhysicalPagesMixin:
         row.addWidget(self.layer22_interpretation_pill)
         row.addWidget(self.layer22_card, 1)
         layout.addLayout(row)
-        self.layer22_warnings = WarningBanner("No Layer 2.2 warnings recorded.")
+        self.layer22_warnings = WarningBanner("No Spatial PVDR analysis warnings recorded.")
         layout.addWidget(self.layer22_warnings)
         self.layer22_display_tabs = QTabWidget()
         overview = QWidget()
@@ -365,7 +366,7 @@ class WorkstationPhysicalPagesMixin:
         viewer_page = QWidget()
         self.layer22_viewer_layout = QVBoxLayout(viewer_page)
         self.layer22_viewer_layout.setContentsMargins(0, 0, 0, 0)
-        self.layer22_viewer_status = QLabel("Run Layer 2.2, then build the 3D viewer.")
+        self.layer22_viewer_status = QLabel("Run Spatial PVDR analysis, then build the 3D viewer.")
         self.layer22_viewer_status.setWordWrap(True)
         self.layer22_viewer_layout.addWidget(self.layer22_viewer_status)
         self.layer22_viewer_layout.addStretch()
@@ -373,9 +374,9 @@ class WorkstationPhysicalPagesMixin:
         layout.addWidget(self.layer22_display_tabs, 1)
 
     def _build_individual_vertex_qa_page(self) -> None:
-        """Build one interactive presentation workspace over stored Layer 2.1/2.2 vertex evidence."""
+        """Build one interactive presentation workspace over stored dosimetry evidence."""
         _, layout = self._new_page(
-            "Individual vertex QA",
+            "Module 2 — Dosimetry: Individual vertex QA",
             "Unified display-only workspace for graph, ICRU 91 dose gradient, dose QA, FWHM, saddle, and OAR-to-vertex evidence.",
         )
         action_row = QHBoxLayout()
@@ -386,13 +387,13 @@ class WorkstationPhysicalPagesMixin:
         guide.clicked.connect(lambda: show_viewer_guide(self, "individual_vertex_qa"))
         self.vertex_qa_layer21_status = StatusPill("NOT RUN")
         self.vertex_qa_layer22_status = StatusPill("NOT RUN")
-        self.vertex_qa_run_summary = QLabel("Run Layers 2.1 and 2.2 to populate the unified workspace.")
+        self.vertex_qa_run_summary = QLabel("Run physical dose metrics and spatial PVDR to populate this workspace.")
         self.vertex_qa_run_summary.setObjectName("sectionDescription")
         action_row.addWidget(run)
         action_row.addWidget(guide)
-        action_row.addWidget(QLabel("L2.1"))
+        action_row.addWidget(QLabel("METRICS"))
         action_row.addWidget(self.vertex_qa_layer21_status)
-        action_row.addWidget(QLabel("L2.2"))
+        action_row.addWidget(QLabel("PVDR"))
         action_row.addWidget(self.vertex_qa_layer22_status)
         action_row.addWidget(self.vertex_qa_run_summary, 1)
         layout.addLayout(action_row)

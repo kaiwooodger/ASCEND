@@ -1,4 +1,4 @@
-"""Legacy Qt raster and Qt3D render backends for Layer 3.1 CAD bundles.
+"""Legacy Qt raster and Qt3D render backends for Radiobiological response modelling CAD bundles.
 
 The active workstation uses the PyVista scene.  These retained compatibility
 renderers consume display meshes only and contain no scientific calculations.

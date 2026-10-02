@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -15,7 +16,20 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from unittest.mock import MagicMock, patch
 
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QLineEdit, QPushButton, QSizePolicy, QTextEdit, QWidget
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QApplication,
+    QComboBox,
+    QFileDialog,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QPushButton,
+    QSizePolicy,
+    QTabWidget,
+    QTextEdit,
+    QWidget,
+)
 from pydicom.dataset import Dataset, FileDataset, FileMetaDataset
 from pydicom.sequence import Sequence
 from pydicom.uid import ExplicitVRLittleEndian, RTStructureSetStorage
@@ -199,22 +213,22 @@ class QtGuiTests(unittest.TestCase):
     def test_qt_workstation_has_complete_workflow(self) -> None:
         window = MainWindow()
         self.assertEqual(window.pages.count(), 12)
-        self.assertIn("ASCEND 1.9.0", window.windowTitle())
+        self.assertIn("ASCEND 2.0.0", window.windowTitle())
         self.assertEqual(window.navigation.count(), 16)
         buttons = [item.text() for item in window.pages.widget(5).findChildren(QPushButton)]
-        self.assertIn("Run Layer 2.2", buttons)
+        self.assertIn("Run Spatial PVDR analysis", buttons)
         vertex_buttons = [item.text() for item in window.pages.widget(6).findChildren(QPushButton)]
         self.assertIn("Run / refresh physical analysis", vertex_buttons)
         biological_buttons = [item.text() for item in window.pages.widget(7).findChildren(QPushButton)]
-        self.assertIn("Run complete Layer 3.1", biological_buttons)
+        self.assertIn("Run complete Radiobiological response modelling", biological_buttons)
         self.assertIn("Load / refresh unified viewer", biological_buttons)
         self.assertEqual(window.layer31_tabs.count(), 7)
-        self.assertTrue(any("3.1D TCP" in window.layer31_tabs.tabText(index) for index in range(window.layer31_tabs.count())))
+        self.assertTrue(any("Tumour control probability" in window.layer31_tabs.tabText(index) for index in range(window.layer31_tabs.count())))
         self.assertEqual(
             [window.layer31_tabs.tabText(index) for index in range(window.layer31_tabs.count())],
             [
                 "1–9 Configure / run", "10–13 Map", "14 Whole-tumour SF / EUD",
-                "15 Regional explanation", "16 Scenarios / therapeutic ratio", "3.1D TCP", "17 Provenance / export",
+                "15 Regional explanation", "16 Scenarios / therapeutic ratio", "Tumour control probability", "17 Provenance / export",
             ],
         )
         self.assertIsInstance(window.layer31b_contribution_bar, SurvivalContributionBar)
@@ -227,7 +241,7 @@ class QtGuiTests(unittest.TestCase):
         self.assertIn("17 Audit provenance/export", window.layer31_workflow_order.text())
         self.assertEqual(window.layer31_status_pill.text(), "NOT RUN")
         layer32_buttons = [item.text() for item in window.pages.widget(8).findChildren(QPushButton)]
-        self.assertIn("Run Layer 3.2", layer32_buttons)
+        self.assertIn("Run Non-local biological modelling", layer32_buttons)
         self.assertIn("Build / refresh 3D biological field viewer", layer32_buttons)
         self.assertFalse(window.layer32_enabled.isChecked())
         self.assertFalse(window.layer32_run_button.isEnabled())
@@ -303,11 +317,37 @@ class QtGuiTests(unittest.TestCase):
         ))
         window.close()
 
-    def test_release_identity_is_the_190_biological_rtstruct_interoperability(self) -> None:
-        self.assertEqual(__version__, "1.9.0")
-        self.assertEqual(__release_series__, "ASCEND 1.9.x")
-        self.assertEqual(__release_name__, "Biological RTSTRUCT interoperability")
+    def test_release_identity_is_the_200_production_workflow_interface(self) -> None:
+        self.assertEqual(__version__, "2.0.0")
+        self.assertEqual(__release_series__, "ASCEND 2.x")
+        self.assertEqual(__release_name__, "Production workflow interface")
         self.assertIn("not clinically validated", __validation_scope__)
+
+    def test_public_workstation_uses_modules_and_contains_no_layer_taxonomy(self) -> None:
+        window = MainWindow()
+        texts: list[str] = [window.windowTitle(), window.statusTip(), window.toolTip()]
+        for widget in window.findChildren(QWidget):
+            texts.extend([widget.toolTip(), widget.statusTip(), widget.accessibleName()])
+            if isinstance(widget, (QAbstractButton, QLabel)):
+                texts.append(widget.text())
+            if isinstance(widget, QLineEdit):
+                texts.append(widget.placeholderText())
+            if isinstance(widget, QComboBox):
+                texts.extend(widget.itemText(index) for index in range(widget.count()))
+            if isinstance(widget, QTabWidget):
+                texts.extend(widget.tabText(index) for index in range(widget.count()))
+            if isinstance(widget, QListWidget):
+                texts.extend(widget.item(index).text() for index in range(widget.count()))
+        forbidden = re.compile(
+            r"\bLayers?\s+[123](?:\.[0-9A-Za-z]+)?\b|\bL[123](?:\.[0-9A-Za-z]+)?\b|\b3\.1[A-D]\b"
+        )
+        self.assertEqual([text for text in texts if forbidden.search(text)], [])
+        self.assertIn("MODULE 1 · VALIDATION", [window.navigation.item(index).text() for index in range(window.navigation.count())])
+        self.assertIn("MODULE 2 · DOSIMETRY", [window.navigation.item(index).text() for index in range(window.navigation.count())])
+        self.assertIn("MODULE 3 · RADIOBIOLOGY", [window.navigation.item(index).text() for index in range(window.navigation.count())])
+        self.assertEqual(QApplication.instance().property("ascendTheme"), "qt6-fusion-dark")
+        self.assertLess(QApplication.palette().window().color().lightness(), 64)
+        window.close()
 
     def test_layer31_presets_support_explicit_tumour_override_and_delivery_source(self) -> None:
         window = MainWindow()

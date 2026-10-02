@@ -35,10 +35,10 @@ from ascend.models.config import (
 
 
 class WorkstationCasePagesMixin:
-    """Build import, configuration, mapping, and Layer 1 pages."""
+    """Build import, configuration, mapping, and Validation and data preparation pages."""
 
     def _build_import_page(self) -> None:
-        _, layout = self._new_page("Import", "Header discovery only. Scientific calculations do not run during import.")
+        _, layout = self._new_page("Module 1 — Import DICOM", "Header discovery only. Scientific calculations do not run during import.")
         row = QHBoxLayout()
         self.source_path = QLineEdit()
         browse = QPushButton("Browse")
@@ -95,9 +95,9 @@ class WorkstationCasePagesMixin:
         eclipse_layout.addWidget(self.eclipse_import_status)
         layout.addWidget(eclipse_card)
         cache_row = QHBoxLayout()
-        inspect_cache = QPushButton("Inspect Layer 1 cache")
+        inspect_cache = QPushButton("Inspect Module 1 cache")
         inspect_cache.clicked.connect(self._inspect_layer1_cache)
-        clear_cache = QPushButton("Clear Layer 1 cache")
+        clear_cache = QPushButton("Clear Module 1 cache")
         clear_cache.clicked.connect(self._clear_layer1_cache)
         cache_row.addWidget(inspect_cache)
         cache_row.addWidget(clear_cache)
@@ -108,7 +108,7 @@ class WorkstationCasePagesMixin:
 
     def _build_configuration_page(self) -> None:
         _, layout = self._new_page(
-            "Case configuration",
+            "Module 1 — Configure treatment",
             "Treatment meaning, prescription values, and prescription provenance are explicit inputs. Dose maxima are never used as prescriptions.",
         )
         form = QFormLayout()
@@ -336,7 +336,7 @@ class WorkstationCasePagesMixin:
 
     def _build_mapping_page(self) -> None:
         _, layout = self._new_page(
-            "Structure-role mapping",
+            "Module 1 — Map structures",
             "Bind RTSTRUCT ROI identities to vendor-independent ASCEND roles. Names are displayed for review; the stored ROI number and RTSTRUCT UID remain authoritative.",
         )
         mapping_card, mapping_layout = self._card(
@@ -364,14 +364,14 @@ class WorkstationCasePagesMixin:
             self.role_widgets[role] = widget
             form.addRow(label, widget)
         self.validation_structures = QLineEdit()
-        self.validation_structures.setPlaceholderText("Optional comma-separated RTSTRUCT names for Layer 1 validation")
+        self.validation_structures.setPlaceholderText("Optional comma-separated RTSTRUCT names for Module 1 validation")
         form.addRow("Additional validation structures", self.validation_structures)
         mapping_layout.addLayout(form)
-        raster_heading = QLabel("TPS DVH-verified Layer 1 rasterisation ROIs")
+        raster_heading = QLabel("TPS DVH-verified Validation and data preparation rasterisation ROIs")
         raster_heading.setObjectName("sectionTitle")
         mapping_layout.addWidget(raster_heading)
         raster_detail = QLabel(
-            "ASCEND pre-fills this scope from the imported DVHs. Layer 1 creates every and only these identity-bound RTSTRUCT masks."
+            "ASCEND pre-fills this scope from the imported DVHs. Validation and data preparation creates every and only these identity-bound RTSTRUCT masks."
         )
         raster_detail.setObjectName("sectionDescription")
         raster_detail.setWordWrap(True)
@@ -386,11 +386,11 @@ class WorkstationCasePagesMixin:
         mapping_layout.addWidget(self.layer1_rasterisation_table)
         self._layer1_rasterisation_entries: list[dict[str, Any]] = []
 
-        oar_heading = QLabel("Optional Layer 2.1 OAR and internal-target geometry")
+        oar_heading = QLabel("Optional Physical dose metrics OAR and internal-target geometry")
         oar_heading.setObjectName("sectionTitle")
         mapping_layout.addWidget(oar_heading)
         oar_detail = QLabel(
-            "Choose from RTSTRUCT identities verified by imported TPS DVHs. Layer 1 rasterises the same verified scope; this optional selection controls descriptive geometry only."
+            "Choose from RTSTRUCT identities verified by imported TPS DVHs. Validation and data preparation rasterises the same verified scope; this optional selection controls descriptive geometry only."
         )
         oar_detail.setObjectName("sectionDescription")
         oar_detail.setWordWrap(True)
@@ -429,11 +429,11 @@ class WorkstationCasePagesMixin:
         mapping_layout.addWidget(self.oar_table)
         self._oar_entries: list[dict[str, Any]] = []
 
-        layer31c_heading = QLabel("Layer 3.1C analytical OAR selection")
+        layer31c_heading = QLabel("Normal-tissue response analytical OAR selection")
         layer31c_heading.setObjectName("sectionTitle")
         mapping_layout.addWidget(layer31c_heading)
         layer31c_detail = QLabel(
-            "Choose only RTSTRUCT identities verified by imported TPS DVHs. Layer 3.1C still requires every selected identity to resolve to its current rasterised Layer 1 mask."
+            "Choose only RTSTRUCT identities verified by imported TPS DVHs. Normal-tissue response still requires every selected identity to resolve to its current rasterised Validation and data preparation mask."
         )
         layer31c_detail.setObjectName("sectionDescription")
         layer31c_detail.setWordWrap(True)
@@ -441,9 +441,9 @@ class WorkstationCasePagesMixin:
         layer31c_controls = QHBoxLayout()
         self.layer31c_oar_selector = QComboBox()
         self.layer31c_oar_selector.addItem("Import TPS DVHs to load verified OARs…", None)
-        add_layer31c = QPushButton("Add Layer 3.1C OAR")
+        add_layer31c = QPushButton("Add Normal-tissue response OAR")
         add_layer31c.clicked.connect(self._add_layer31c_oar)
-        remove_layer31c = QPushButton("Remove Layer 3.1C OAR")
+        remove_layer31c = QPushButton("Remove Normal-tissue response OAR")
         remove_layer31c.clicked.connect(self._remove_layer31c_oar)
         layer31c_controls.addWidget(self.layer31c_oar_selector, 1)
         layer31c_controls.addWidget(add_layer31c)
@@ -460,7 +460,7 @@ class WorkstationCasePagesMixin:
         layout.addWidget(mapping_card)
         inventory_card, inventory_layout = self._card(
             "Resolved bindings",
-            "The table reflects stored identity bindings and whether each required role is ready for Layer 1.",
+            "The table reflects stored identity bindings and whether each required role is ready for Validation and data preparation.",
         )
         self.mapping_table = _table(["ASCEND role", "Requirement", "RTSTRUCT ROI", "ROI number", "Binding state"])
         self.mapping_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
@@ -468,7 +468,10 @@ class WorkstationCasePagesMixin:
         layout.addWidget(inventory_card, 1)
 
     def _build_layer1_page(self) -> None:
-        _, layout = self._new_page("Layer 1 validation", "Data-quality gateway and immutable canonical native archive.")
+        _, layout = self._new_page(
+            "Module 1 — Validation",
+            "Verify DICOM identity, geometry, TPS DVH agreement, prescription context, and the canonical native archive.",
+        )
         row = QHBoxLayout()
         run = QPushButton("Validate case")
         run.setObjectName("primary")
@@ -480,7 +483,7 @@ class WorkstationCasePagesMixin:
         row.addWidget(self.layer1_status_pill)
         row.addWidget(self.layer1_card, 1)
         layout.addLayout(row)
-        self.layer1_banner = WarningBanner("No Layer 1 warnings recorded.")
+        self.layer1_banner = WarningBanner("No Validation and data preparation warnings recorded.")
         layout.addWidget(self.layer1_banner)
         self.layer1_tabs = QTabWidget()
         self.layer1_findings = _table(["Severity", "Check", "Detail", "Downstream effect"])

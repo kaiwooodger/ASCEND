@@ -1,4 +1,4 @@
-"""Off-screen PyVista/VTK volume scene for stored Layer 3.2 fields."""
+"""Off-screen PyVista/VTK volume scene for stored Non-local biological modelling fields."""
 
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ def _opacity_values(reverse: bool, preset: str, samples: int = 256) -> list[floa
 
 
 class Layer32PyVistaScene3D(QWidget):
-    """Interactive Qt image of a true VTK Layer 3.2 scalar volume."""
+    """Interactive Qt image of a true VTK Non-local biological modelling scalar volume."""
 
     CROP_EDGES = (
         (0, 1), (0, 2), (1, 3), (2, 3), (4, 5), (4, 6),
@@ -271,14 +271,14 @@ class Layer32PyVistaScene3D(QWidget):
         if self._image is None:
             raise ValueError("LAYER32_SCREENSHOT_HAS_NO_RENDERED_SCENE")
         if not self._image.save(str(path), "PNG"):
-            raise OSError(f"Unable to write Layer 3.2 screenshot: {path}")
+            raise OSError(f"Unable to write Non-local biological modelling screenshot: {path}")
 
     def paintEvent(self, _event: Any) -> None:
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor("#071a38"))
         if self._image is None:
             painter.setPen(QColor("#d6e2ef"))
-            painter.drawText(self.rect(), Qt.AlignCenter, "No validated Layer 3.2 volume")
+            painter.drawText(self.rect(), Qt.AlignCenter, "No validated Non-local biological modelling volume")
         else:
             painter.drawImage(self.rect(), self._image)
 

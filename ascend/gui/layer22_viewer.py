@@ -1,4 +1,4 @@
-"""Qt 3D and orthogonal-slice presentation of stored Layer 2.2 geometry and dose evidence."""
+"""Qt 3D and orthogonal-slice presentation of stored Spatial PVDR analysis geometry and dose evidence."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ class SurfaceMesh:
 
 @dataclass
 class Layer22ViewerData:
-    """Verified stored evidence required by the read-only Layer 2.2 viewer."""
+    """Verified stored evidence required by the read-only Spatial PVDR analysis viewer."""
     dose_gy: np.ndarray
     dose_ceiling_gy: float
     gtv_mask: np.ndarray
@@ -75,9 +75,9 @@ def _verified_mask_archive(case: ASCENDCase) -> tuple[Any, dict[str, Any]]:
     export = layer1.get("manifest", {}).get("mask_export") or {}
     path = _artifact_path(case, export.get("path", ""), "layer1_native_dose_masks.npz")
     if not path.is_file():
-        raise ValueError("Layer 1 validated mask archive is missing.")
+        raise ValueError("Validation and data preparation validated mask archive is missing.")
     if export.get("sha256") and file_hash(path) != export["sha256"]:
-        raise ValueError("Layer 1 mask archive hash differs; 3D rendering was blocked.")
+        raise ValueError("Validation and data preparation mask archive hash differs; 3D rendering was blocked.")
     return np.load(path, allow_pickle=False), export
 
 
@@ -124,20 +124,20 @@ def mask_surface(mask: np.ndarray, geometry: dict[str, Any], step_size: int = 1)
 
 
 def prepare_layer22_viewer_data(case: ASCENDCase) -> Layer22ViewerData:
-    """Verify Layer 1 artifacts and build meshes for stored Layer 2.2 evidence.
+    """Verify Validation and data preparation artifacts and build meshes for stored Spatial PVDR analysis evidence.
 
     Rendering is presentation-only: masks, dose, node order, and provenance are
     hash-checked against completed runs before any surface is constructed.
     """
     result = case.layer2_2.result or {}
     if not result.get("nodes") or not result.get("edges"):
-        raise ValueError("A completed Layer 2.2 result is required before building the viewer.")
+        raise ValueError("A completed Spatial PVDR analysis result is required before building the viewer.")
     manifest = (case.layer1.result or {}).get("manifest", {})
     geometry_value = manifest.get("validated_geometry")
     native_dose = manifest.get("validated_native_dose") or {}
     dose_path = _artifact_path(case, native_dose.get("path", ""), "validated_native_rtdose_float64.npy")
     if not geometry_value or not dose_path.is_file():
-        raise ValueError("Validated Layer 1 geometry or native dose is unavailable.")
+        raise ValueError("Validated Module 1 geometry or native dose is unavailable.")
     if native_dose.get("sha256") and file_hash(dose_path) != native_dose["sha256"]:
         raise ValueError("Validated native-dose hash differs; heatmap rendering was blocked.")
     dose = np.load(dose_path, allow_pickle=False)
@@ -163,10 +163,10 @@ def prepare_layer22_viewer_data(case: ASCENDCase) -> Layer22ViewerData:
     # ordering.  A mismatch blocks display instead of drawing misleading edges.
     names, masks, node_source = validated.prepare_vertices(selected)
     if names != [str(item.get("node")) for item in result["nodes"]]:
-        raise ValueError("Viewer vertex ordering differs from the stored Layer 2.2 result.")
+        raise ValueError("Viewer vertex ordering differs from the stored Spatial PVDR analysis result.")
     vertex_source = "explicit_rtstruct_vertices" if node_source == "INDIVIDUAL_VTVH_STRUCTURES" else "connected_components_derived"
     if result.get("vertex_source") and result["vertex_source"] != vertex_source:
-        raise ValueError("Viewer vertex provenance differs from the stored Layer 2.2 result.")
+        raise ValueError("Viewer vertex provenance differs from the stored Spatial PVDR analysis result.")
     vertex_masks = dict(zip(names, masks))
     vertex_union = np.logical_or.reduce(masks)
     vertex_meshes = {name: mask_surface(mask, geometry) for name, mask in vertex_masks.items()}
@@ -182,7 +182,7 @@ def prepare_layer22_viewer_data(case: ASCENDCase) -> Layer22ViewerData:
 
 
 def _write_binary_stl(mesh: SurfaceMesh, path: Path) -> None:
-    header = b"ASCEND Layer 2.2 validated mask surface, DICOM patient LPS mm"[:80].ljust(80, b" ")
+    header = b"ASCEND Spatial PVDR analysis validated mask surface, DICOM patient LPS mm"[:80].ljust(80, b" ")
     with path.open("wb") as handle:
         handle.write(header)
         handle.write(struct.pack("<I", len(mesh.faces)))
@@ -214,7 +214,7 @@ def _capped_connection_tube(
     axis = second - first
     length = float(np.linalg.norm(axis))
     if not np.isfinite(length) or length <= 0:
-        raise ValueError("Cannot export a zero-length Layer 2.2 graph connection.")
+        raise ValueError("Cannot export a zero-length Spatial PVDR analysis graph connection.")
     direction = axis / length
     helper = np.asarray([1.0, 0.0, 0.0])
     if abs(float(direction @ helper)) > 0.9:
@@ -271,7 +271,7 @@ def full_graph_surface(data: Layer22ViewerData, connection_radius_mm: float = 0.
     for edge in data.edges:
         node_names = list(edge.get("nodes") or [])
         if len(node_names) != 2 or any(str(name) not in node_points for name in node_names):
-            raise ValueError("Layer 2.2 graph edge references an unavailable node.")
+            raise ValueError("Spatial PVDR analysis graph edge references an unavailable node.")
         parts.append(_capped_connection_tube(
             node_points[str(node_names[0])],
             node_points[str(node_names[1])],
@@ -668,7 +668,7 @@ class DoseSliceCanvas(QWidget):
         """Handle paint event for the enclosing ASCEND workflow."""
         painter = QPainter(self); painter.fillRect(self.rect(), QColor("#ffffff")); image = self._image()
         if image is None:
-            painter.setPen(QColor("#66737f")); painter.drawText(self.rect(), Qt.AlignCenter, "Build the Layer 2.2 viewer"); return
+            painter.setPen(QColor("#66737f")); painter.drawText(self.rect(), Qt.AlignCenter, "Build the Spatial PVDR analysis viewer"); return
         top, bottom = 26, 32; available_w = max(self.width() - 12, 1); available_h = max(self.height() - top - bottom, 1)
         scale = min(available_w / image.width(), available_h / image.height())
         width, height = int(image.width() * scale), int(image.height() * scale)
@@ -909,7 +909,7 @@ class Layer22Viewer(QWidget):
     def _export_meshes(self) -> None:
         if not self.data:
             return
-        folder = QFileDialog.getExistingDirectory(self, "Export Layer 2.2 STL meshes")
+        folder = QFileDialog.getExistingDirectory(self, "Export Spatial PVDR analysis STL meshes")
         if not folder:
             return
         outputs = export_viewer_meshes(self.data, folder)

@@ -1,4 +1,4 @@
-"""Read-only controls and evidence panel for stored Layer 2.2 saddles."""
+"""Read-only controls and evidence panel for stored Spatial PVDR analysis saddles."""
 
 from __future__ import annotations
 

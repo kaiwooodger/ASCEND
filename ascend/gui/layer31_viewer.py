@@ -1,4 +1,4 @@
-"""Read-only 2D/3D presentation of stored Layer 3.1 biological fields."""
+"""Read-only 2D/3D presentation of stored Radiobiological response modelling biological fields."""
 
 from __future__ import annotations
 from typing import Any
@@ -162,7 +162,7 @@ class Layer31Viewer(Layer31ResponsiveMixin, Layer31CadMixin, QWidget):
             return
         for button in self.scenario_buttons.values():
             button.setEnabled(False)
-        self.scenario_note.setText(f"RECALCULATING {scenario} through the Layer 3.1 scientific service…")
+        self.scenario_note.setText(f"RECALCULATING {scenario} through the Radiobiological response modelling scientific service…")
         self.scenarioRequested.emit(scenario)
 
     def _configure_quantity_buttons(self, *, preserve_selection: bool = False) -> None:
@@ -306,7 +306,7 @@ class Layer31Viewer(Layer31ResponsiveMixin, Layer31CadMixin, QWidget):
             self.comparison_left.setText(self.comparison_left.text() + f"EUD: {float(eud):.4g} Gy")
         self.comparison_right.setText(
             "PAIRED COMPARISON COURSE\n\nNOT CONFIGURED\n\n"
-            "Direct comparison requires a second hash-verified Layer 3.1 field set on the same validated geometry. ASCEND does not duplicate or infer one course."
+            "Direct comparison requires a second hash-verified Radiobiological response modelling field set on the same validated geometry. ASCEND does not duplicate or infer one course."
         )
 
     def _refresh_views(self, _value: Any = None) -> None:

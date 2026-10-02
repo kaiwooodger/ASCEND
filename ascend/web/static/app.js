@@ -33,8 +33,8 @@ function configuration(){
   return {...previous,treatment_delivery_mode:value("mode"),dose_context:value("doseContext"),prescriptions:{Rx_L:{gy:nullableNumber("rxL"),fractions,source:value("rxLSource")},Rx_H:{gy:nullableNumber("rxH"),fractions,source:value("rxHSource")}},fractionation:fractions?{fractions}:{},structure_roles:roles,structure_bindings:roleBindings,validation_structures:previous.validation_structures||[],tps_metrics_csv:value("tpsReference")||null};
 }
 
-async function refresh(){state=await api("/api/state");const c=state.case;$("message").textContent=state.message||"Ready";if(!c){$("caseStatus").textContent="Case: — · Layer 1: NOT RUN · Layer 2.1: NOT RUN · Layer 2.2: NOT RUN";return}
-  $("caseStatus").textContent=`Case: ${c.case_id} · Layer 1: ${c.layer1_status} · Layer 2.1: ${c.layer2_1.calculation_status} · Layer 2.2: ${c.layer2_2.calculation_status}`;
+async function refresh(){state=await api("/api/state");const c=state.case;$("message").textContent=state.message||"Ready";if(!c){$("caseStatus").textContent="Case: — · Validation and data preparation: NOT RUN · Physical dose metrics: NOT RUN · Spatial PVDR analysis: NOT RUN";return}
+  $("caseStatus").textContent=`Case: ${c.case_id} · Validation and data preparation: ${c.layer1_status} · Physical dose metrics: ${c.layer2_1.calculation_status} · Spatial PVDR analysis: ${c.layer2_2.calculation_status}`;
   $("inventory").textContent=JSON.stringify({case_id:c.case_id,detected_objects:Object.fromEntries(Object.entries(c.dicom_objects).map(([k,v])=>[k,v.length])),dicom_chains:c.dicom_chains,selected_chain_id:c.selected_chain_id,selected:c.selected_objects,warnings:c.warnings},null,2);
   $("chainSelect").innerHTML=(c.dicom_chains||[]).map(x=>`<option value="${escapeHtml(x.chain_id)}" ${x.chain_id===c.selected_chain_id?"selected":""}>${escapeHtml(x.chain_id)} · ${escapeHtml(x.validity_status)} · ${escapeHtml(x.display?.plan_label||"")}</option>`).join("");
   const config=c.configuration;$("mode").value=config.treatment_delivery_mode;$("doseContext").value=config.dose_context;$("rxL").value=config.prescriptions.Rx_L.gy??"";$("rxH").value=config.prescriptions.Rx_H.gy??"";$("rxLSource").value=config.prescriptions.Rx_L.source;$("rxHSource").value=config.prescriptions.Rx_H.source;$("fractions").value=config.fractionation.fractions??config.prescriptions.Rx_L.fractions??"";
@@ -68,7 +68,7 @@ $("openCase").onclick=()=>action(()=>api("/api/open",{case_file:value("caseFile"
 $("verifyDvh").onclick=()=>action(()=>api("/api/configure",configuration()));
 $("selectChain").onclick=()=>action(()=>api("/api/select-chain",{chain_id:value("chainSelect"),allow_incomplete_chain:Boolean(value("chainOverrideReason")),override_reason:value("chainOverrideReason")||null}));
 $("inspectCache").onclick=()=>action(async()=>{const r=await api("/api/cache/inspect",{});$("inventory").textContent=JSON.stringify(r.entries,null,2);return r});
-$("clearCache").onclick=()=>{if(window.confirm("Remove all reusable Layer 1 cache entries for this case?"))action(()=>api("/api/cache/clear",{confirmed:true}))};
+$("clearCache").onclick=()=>{if(window.confirm("Remove all reusable Module 1 validation cache entries for this case?"))action(()=>api("/api/cache/clear",{confirmed:true}))};
 document.querySelectorAll(".save-config").forEach(button=>button.onclick=()=>action(()=>api("/api/configure",configuration())));
 $("runLayer1").onclick=()=>action(async()=>{await api("/api/configure",configuration());return api("/api/run/layer1",{})});
 $("runLayer21").onclick=()=>action(async()=>{await api("/api/configure",configuration());return api("/api/run/layer2_1",{});});

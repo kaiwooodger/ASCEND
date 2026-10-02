@@ -1,4 +1,4 @@
-"""Display-only CAD projection for validated Layer 3.1 scalar fields.
+"""Display-only CAD projection for validated Radiobiological response modelling scalar fields.
 
 This module may construct and smooth render meshes.  It never recalculates a
 biological endpoint or mutates the authoritative scalar arrays.

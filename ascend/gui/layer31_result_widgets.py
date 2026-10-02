@@ -1,4 +1,4 @@
-"""Small widgets presenting stored Layer 3.1 regional result records."""
+"""Small widgets presenting stored Radiobiological response modelling regional result records."""
 
 from __future__ import annotations
 

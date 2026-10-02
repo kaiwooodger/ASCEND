@@ -6,7 +6,8 @@ import math
 from typing import Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QStyleFactory, QVBoxLayout, QWidget
 
 
 METRIC_LABELS = {
@@ -17,6 +18,63 @@ METRIC_LABELS = {
     "mean_valley_dose": "Mean valley dose",
     "structure_based_dose_ratio": "Peak-to-valley ratio",
 }
+
+_PUBLIC_TERMINOLOGY = (
+    ("Layers 1–2.2", "Modules 1–2"),
+    ("Layers 1-2.2", "Modules 1–2"),
+    ("Layer 3.1D", "tumour control probability"),
+    ("Layer 3.1C", "normal-tissue response"),
+    ("Layer 3.1B", "tumour response"),
+    ("Layer 3.1A", "dose-effect conversion"),
+    ("Layer 3.2", "non-local biological modelling"),
+    ("Layer 3.1", "radiobiological response modelling"),
+    ("Layer 2.2", "spatial PVDR analysis"),
+    ("Layer 2.1", "physical dose metrics"),
+    ("Layer 2/3", "dosimetry/radiobiology"),
+    ("Layer 1", "Module 1 validation"),
+    ("Layer 2", "Module 2 dosimetry"),
+    ("Layer 3", "Module 3 radiobiology"),
+)
+
+
+def public_text(value: Any) -> str:
+    """Translate compatibility-era scientific identifiers at presentation boundaries."""
+    text = str(value)
+    for internal, public in _PUBLIC_TERMINOLOGY:
+        text = text.replace(internal, public)
+    return text
+
+
+def apply_dark_theme(application: QApplication) -> None:
+    """Apply one deterministic Qt 6 Fusion palette on every supported OS."""
+    fusion = QStyleFactory.create("Fusion")
+    if fusion is not None:
+        application.setStyle(fusion)
+    palette = QPalette()
+    colours = {
+        QPalette.Window: "#0d1117",
+        QPalette.WindowText: "#e6edf3",
+        QPalette.Base: "#090d12",
+        QPalette.AlternateBase: "#151b23",
+        QPalette.ToolTipBase: "#1b2430",
+        QPalette.ToolTipText: "#e6edf3",
+        QPalette.Text: "#e6edf3",
+        QPalette.Button: "#18212b",
+        QPalette.ButtonText: "#e6edf3",
+        QPalette.BrightText: "#ffffff",
+        QPalette.Link: "#58a6ff",
+        QPalette.Highlight: "#1f6feb",
+        QPalette.HighlightedText: "#ffffff",
+        QPalette.PlaceholderText: "#8b98a7",
+    }
+    for role, colour in colours.items():
+        palette.setColor(role, QColor(colour))
+    palette.setColor(QPalette.Disabled, QPalette.WindowText, QColor("#697586"))
+    palette.setColor(QPalette.Disabled, QPalette.Text, QColor("#697586"))
+    palette.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#697586"))
+    application.setPalette(palette)
+    application.setStyleSheet(workstation_stylesheet())
+    application.setProperty("ascendTheme", "qt6-fusion-dark")
 
 
 def canonical_state(value: Any, *, warnings: bool = False) -> str:
@@ -83,7 +141,7 @@ class WarningBanner(QFrame):
 
     def set_messages(self, messages: list[Any], *, blocked: bool = False) -> None:
         """Update messages presentation state."""
-        cleaned = [str(item) for item in messages if str(item).strip()]
+        cleaned = [public_text(item) for item in messages if str(item).strip()]
         state = "BLOCKED" if blocked else "WARN" if cleaned else "PASS"
         self.badge.set_status(state)
         self.detail.setText("\n".join(cleaned) if cleaned else self.empty_text)
@@ -136,7 +194,7 @@ class MetricCard(QFrame):
             _refresh_style(self)
             return
         applicability = metric.get("applicability")
-        warnings = [str(item) for item in metric.get("warnings", [])]
+        warnings = [public_text(item) for item in metric.get("warnings", [])]
         self.value.setText(self._display_value(metric.get("value"), metric.get("units")))
         self.detail.setText("; ".join(warnings) if warnings else "Stored locked metric")
         state = canonical_state(applicability, warnings=bool(warnings))
@@ -164,13 +222,13 @@ class StatePanel(QFrame):
         layout.addStretch()
 
 
-def workstation_stylesheet(dark: bool = False) -> str:
+def workstation_stylesheet(dark: bool = True) -> str:
     """Handle workstation stylesheet for the enclosing ASCEND workflow."""
     if dark:
         c = {
-            "window": "#10151c", "surface": "#18202a", "surface2": "#202b37", "sidebar": "#121923",
-            "text": "#e8eef5", "muted": "#9eacba", "border": "#344252", "primary": "#4f9ddb",
-            "primary_hover": "#66afe6", "header": "#0b1118", "selection": "#245f91",
+            "window": "#0d1117", "surface": "#151b23", "surface2": "#1b2430", "sidebar": "#10161e",
+            "text": "#e6edf3", "muted": "#9aa7b5", "border": "#303b49", "primary": "#2f81f7",
+            "primary_hover": "#58a6ff", "header": "#090d12", "selection": "#1f6feb",
             "pass_bg": "#15392d", "pass_fg": "#7ee2b8", "warn_bg": "#493618", "warn_fg": "#ffd27a",
             "block_bg": "#4a2025", "block_fg": "#ff9b9b", "neutral_bg": "#293544", "neutral_fg": "#c7d2de",
             "provisional_bg": "#2f2852", "provisional_fg": "#c7b8ff",
@@ -187,15 +245,15 @@ def workstation_stylesheet(dark: bool = False) -> str:
     return f"""
 QMainWindow, QWidget {{ background: {c['window']}; color: {c['text']}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 13px; }}
 QLabel {{ background: transparent; }}
-QFrame#topBar {{ background: {c['header']}; border: 0; }}
+QFrame#topBar {{ background: {c['header']}; border: 0; border-bottom: 1px solid {c['border']}; }}
 QFrame#topBar QLabel {{ background: transparent; color: #f5f8fb; }}
-QLabel#brand {{ font-size: 19px; font-weight: 750; letter-spacing: 0.5px; }}
+QLabel#brand {{ font-size: 19px; font-weight: 750; letter-spacing: 1px; }}
 QLabel#caseName {{ font-size: 14px; font-weight: 650; }}
 QLabel#caseContext {{ color: #b7c3ce; font-size: 11px; }}
 QFrame#sidebar {{ background: {c['sidebar']}; border-right: 1px solid {c['border']}; }}
 QLabel#navigationTitle {{ color: {c['muted']}; font-size: 10px; font-weight: 700; letter-spacing: 1.2px; padding: 2px 8px 8px 8px; }}
 QListWidget#navigation {{ background: transparent; border: 0; outline: 0; }}
-QListWidget#navigation::item {{ padding: 9px 12px; margin: 1px 4px; border-radius: 5px; }}
+QListWidget#navigation::item {{ color: {c['text']}; padding: 10px 12px; margin: 2px 4px; border-radius: 6px; }}
 QListWidget#navigation::item:selected {{ background: {c['selection']}; color: white; font-weight: 650; }}
 QListWidget#navigation::item:disabled {{ color: {c['muted']}; font-size: 10px; font-weight: 700; letter-spacing: 1px; padding-top: 17px; }}
 QLabel#sidebarCase {{ background: {c['surface']}; border: 1px solid {c['border']}; border-radius: 6px; padding: 10px; color: {c['muted']}; }}
@@ -205,7 +263,7 @@ QLabel#title {{ font-size: 25px; font-weight: 750; }}
 QLabel#subtitle {{ color: {c['muted']}; font-size: 13px; padding-bottom: 5px; }}
 QLabel#sectionTitle {{ font-size: 15px; font-weight: 700; }}
 QLabel#sectionDescription {{ color: {c['muted']}; font-size: 12px; }}
-QFrame#card, QFrame#metricCard, QFrame#statePanel {{ background: {c['surface']}; border: 1px solid {c['border']}; border-radius: 7px; }}
+QFrame#card, QFrame#metricCard, QFrame#statePanel {{ background: {c['surface']}; border: 1px solid {c['border']}; border-radius: 8px; }}
 QFrame#metricCard[state="WARN"], QFrame#metricCard[state="INVALID"], QFrame#metricCard[state="NOT_APPLICABLE"] {{ border-left: 4px solid {c['warn_fg']}; }}
 QFrame#metricCard[state="BLOCKED"] {{ border-left: 4px solid {c['block_fg']}; }}
 QLabel#metricTitle {{ font-size: 12px; font-weight: 650; color: {c['muted']}; }}
@@ -223,12 +281,12 @@ QFrame#warningBanner {{ background: {c['surface']}; border: 1px solid {c['border
 QFrame#warningBanner[state="WARN"] {{ background: {c['warn_bg']}; border-color: {c['warn_fg']}; }}
 QFrame#warningBanner[state="BLOCKED"] {{ background: {c['block_bg']}; border-color: {c['block_fg']}; }}
 QLabel#warningDetail {{ background: transparent; }}
-QPushButton {{ background: {c['surface2']}; border: 1px solid {c['border']}; border-radius: 5px; padding: 7px 12px; font-weight: 600; }}
+QPushButton {{ background: {c['surface2']}; border: 1px solid {c['border']}; border-radius: 6px; padding: 8px 13px; font-weight: 600; }}
 QPushButton:hover {{ border-color: {c['primary']}; color: {c['primary']}; }}
 QPushButton:disabled {{ color: {c['muted']}; background: {c['neutral_bg']}; }}
 QPushButton#primary {{ background: {c['primary']}; color: white; border-color: {c['primary']}; }}
 QPushButton#primary:hover {{ background: {c['primary_hover']}; color: white; }}
-QLineEdit, QComboBox, QTextEdit, QTableWidget {{ background: {c['surface']}; border: 1px solid {c['border']}; border-radius: 4px; padding: 5px; selection-background-color: {c['selection']}; }}
+QLineEdit, QComboBox, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox, QTableWidget {{ background: {c['surface']}; border: 1px solid {c['border']}; border-radius: 5px; padding: 6px; selection-background-color: {c['selection']}; }}
 QLineEdit:focus, QComboBox:focus, QTextEdit:focus, QTableWidget:focus {{ border: 1px solid {c['primary']}; }}
 QCheckBox {{ spacing: 7px; }}
 QTableWidget {{ gridline-color: {c['border']}; alternate-background-color: {c['surface2']}; }}

@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 
 from ascend import __validation_scope__, __version__
 from ascend.app.controller import ApplicationController
-from ascend.gui.theme import StatusPill
+from ascend.gui.theme import StatusPill, apply_dark_theme, public_text
 from ascend.gui.screen_layout import show_maximised_on_current_screen
 from ascend.gui.workstation_biology_pages import WorkstationBiologyPagesMixin
 from ascend.gui.workstation_case_pages import WorkstationCasePagesMixin
@@ -81,21 +81,22 @@ def configure_application_identity(application: QApplication) -> None:
     application.setApplicationVersion(__version__)
     application.setOrganizationName(APPLICATION_DISPLAY_NAME)
     application.setDesktopFileName("ASCEND")
+    apply_dark_theme(application)
     icon = application_icon()
     if not icon.isNull():
         application.setWindowIcon(icon)
 
 
 STAGES = (
-    ("CASE", "1. Import"),
-    ("CASE", "2. Case configuration"),
-    ("CASE", "3. Structure-role mapping"),
-    ("CASE", "4. Layer 1 validation"),
-    ("PHYSICAL", "5. Layer 2.1 LRT metrics"),
-    ("PHYSICAL", "6. Layer 2.2 Spatial PVDR"),
-    ("PHYSICAL", "7. Individual vertex QA"),
-    ("BIOLOGICAL", "8. Layer 3.1 Radiobiology"),
-    ("BIOLOGICAL", "9. Layer 3.2 Biological modelling"),
+    ("MODULE 1 · VALIDATION", "1. Import DICOM"),
+    ("MODULE 1 · VALIDATION", "2. Configure treatment"),
+    ("MODULE 1 · VALIDATION", "3. Map structures"),
+    ("MODULE 1 · VALIDATION", "4. Validate data"),
+    ("MODULE 2 · DOSIMETRY", "5. Physical dose metrics"),
+    ("MODULE 2 · DOSIMETRY", "6. Spatial PVDR"),
+    ("MODULE 2 · DOSIMETRY", "7. Individual vertex QA"),
+    ("MODULE 3 · RADIOBIOLOGY", "8. Radiobiological response"),
+    ("MODULE 3 · RADIOBIOLOGY", "9. Non-local biological model"),
     ("OUTPUT", "10. Biological RTSTRUCT"),
     ("OUTPUT", "11. Review"),
     ("OUTPUT", "12. Export"),
@@ -145,7 +146,7 @@ class MainWindow(
         application = QApplication.instance()
         if application is not None:
             configure_application_identity(application)
-        self.setWindowTitle(f"ASCEND {__version__} — LRT Analysis Workstation")
+        self.setWindowTitle(f"ASCEND {__version__} — Lattice Radiotherapy Analysis")
         icon = application_icon()
         if not icon.isNull():
             self.setWindowIcon(icon)
@@ -180,10 +181,10 @@ class MainWindow(
         self.header_layer22 = StatusPill("NOT RUN")
         self.header_interpretation = StatusPill("NOT RUN")
         for label, pill in (
-            ("L1", self.header_layer1),
-            ("L2.1", self.header_layer21),
-            ("L2.2", self.header_layer22),
-            ("INTERP", self.header_interpretation),
+            ("VALIDATION", self.header_layer1),
+            ("METRICS", self.header_layer21),
+            ("PVDR", self.header_layer22),
+            ("BIOLOGY", self.header_interpretation),
         ):
             block = QVBoxLayout()
             block.setSpacing(1)
@@ -231,14 +232,14 @@ class MainWindow(
             page_index += 1
         self.navigation.currentItemChanged.connect(self._navigate)
         side_layout.addWidget(self.navigation)
-        self.sidebar_case = QLabel("No case open\nLayer 1 not run")
+        self.sidebar_case = QLabel("No case open\nModule 1 validation not run")
         self.sidebar_case.setObjectName("sidebarCase")
         self.sidebar_case.setWordWrap(True)
         side_layout.addWidget(self.sidebar_case)
         splitter.addWidget(sidebar)
         self.pages = QStackedWidget()
         splitter.addWidget(self.pages)
-        splitter.setSizes([270, 1150])
+        splitter.setSizes([320, 1100])
         splitter.setStretchFactor(1, 1)
         outer.addWidget(splitter, 1)
         self.setCentralWidget(central)
@@ -359,7 +360,7 @@ class MainWindow(
         if not self.controller.case:
             QMessageBox.critical(self, "ASCEND", "Open a case first.")
             return
-        if QMessageBox.question(self, "Clear Layer 1 cache", "Remove all reusable Layer 1 cache entries for this case?") != QMessageBox.Yes:
+        if QMessageBox.question(self, "Clear Module 1 cache", "Remove all reusable Module 1 validation cache entries for this case?") != QMessageBox.Yes:
             return
         removed = self.controller.clear_layer1_cache(confirmed=True)
         self.import_summary.setPlainText(json.dumps({"removed_entries": removed}, indent=2))
@@ -409,9 +410,9 @@ class MainWindow(
     def _build_layer22_visualization(self) -> None:
         case = self.controller.case
         if not case or not case.layer2_2.result:
-            QMessageBox.critical(self, "ASCEND", "Run Layer 2.2 before building the 3D viewer.")
+            QMessageBox.critical(self, "ASCEND", "Run Spatial PVDR analysis before building the 3D viewer.")
             return
-        self.layer22_viewer_status.setText("Building hash-verified GTV and vertex surfaces from the Layer 1 native archive…")
+        self.layer22_viewer_status.setText("Building hash-verified GTV and vertex surfaces from the Module 1 native archive…")
         from ascend.gui.layer22_viewer import prepare_layer22_viewer_data
 
         self._work(lambda: prepare_layer22_viewer_data(case), self._show_layer22_visualization)
@@ -425,18 +426,18 @@ class MainWindow(
         self.layer22_viewer.set_data(data)
         self.layer22_viewer.setEnabled(True)
         self.layer22_viewer_run_id = self.controller.case.layer2_2.run_id if self.controller.case else None
-        self.layer22_viewer_status.setText(f"Rendered from Layer 1 validated masks and native RTDOSE. Vertex source: {data.vertex_source}.")
+        self.layer22_viewer_status.setText(f"Rendered from validated Module 1 masks and native RTDOSE. Vertex source: {data.vertex_source}.")
         self.layer22_display_tabs.setCurrentIndex(0)
 
     def _build_layer32_visualization(self) -> None:
         case = self.controller.case
         if case and not case.configuration.layer32_enabled:
-            QMessageBox.information(self, "ASCEND Layer 3.2", "Layer 3.2 is disabled for this case.")
+            QMessageBox.information(self, "ASCEND Non-local biological modelling", "Non-local biological modelling is disabled for this case.")
             return
         if not case or not case.layer3_2.result:
-            QMessageBox.critical(self, "ASCEND Layer 3.2", "Run Layer 3.2 before building the biological field viewer.")
+            QMessageBox.critical(self, "ASCEND Non-local biological modelling", "Run Non-local biological modelling before building the biological field viewer.")
             return
-        self.layer32_viewer_status.setText("Loading the hash-verified stored Layer 3.2 field archive…")
+        self.layer32_viewer_status.setText("Loading the hash-verified stored Non-local biological modelling field archive…")
         from ascend.gui.layer32_viewer import prepare_layer32_viewer_data
 
         self._work(lambda: prepare_layer32_viewer_data(case), self._show_layer32_visualization)
@@ -495,12 +496,12 @@ class MainWindow(
         case = self.controller.case
         case_id = case.case_id if case else "case"
         run_id_value = case.layer2_1.run_id if case else None
-        default_name = f"ASCEND_{case_id}_{run_id_value or 'Layer2_1'}_supporting_outputs.json"
+        default_name = f"ASCEND_{case_id}_{run_id_value or 'physical_metrics'}_supporting_outputs.json"
         default_directory = case.root / "exports" if case else Path.cwd()
         default_directory.mkdir(parents=True, exist_ok=True)
         selected, _filter = QFileDialog.getSaveFileName(
             self,
-            "Export Layer 2.1 supporting outputs",
+            "Export Physical dose metrics supporting outputs",
             str(default_directory / default_name),
             "JSON files (*.json)",
         )
@@ -539,7 +540,7 @@ class MainWindow(
             self.reset_button.setEnabled(True)
             self.activity.set_status("PASS")
             self.activity.setText("READY")
-            self.footer_stage.setText(self.controller.state.message)
+            self.footer_stage.setText(public_text(self.controller.state.message))
             if finished:
                 finished(value)
             self.refresh()
@@ -552,7 +553,7 @@ class MainWindow(
             self.activity.set_status("BLOCKED")
             self.activity.setText("ERROR")
             self.footer_stage.setText("Operation failed")
-            QMessageBox.critical(self, "ASCEND", message)
+            QMessageBox.critical(self, "ASCEND", public_text(message))
             self.refresh()
 
         worker.signals.finished.connect(done)

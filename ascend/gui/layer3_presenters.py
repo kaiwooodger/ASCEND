@@ -1,4 +1,4 @@
-"""Layer-specific presenters for stored Layer 3 results.
+"""Layer-specific presenters for stored Radiobiology results.
 
 These presenters own biological result interpretation for the Qt workstation.
 They only consume immutable/stored service results and never evaluate BED,
@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from ascend.gui.theme import canonical_state
+from ascend.gui.theme import canonical_state, public_text
 from ascend.gui.workstation_widgets import compact_table, set_table as _set_table
 from ascend.layer3.nonlocal_effect.models import resolved_parameters
 from ascend.models.case import ASCENDCase
@@ -32,20 +32,20 @@ def refresh_layer31(self, case: ASCENDCase) -> None:
     self.layer31_status_text.setText(
         f"Run {record.run_id or '—'}  ·  {history.get('number_of_biological_fraction_events', 0)} biological fraction event(s)  ·  "
         f"{len(result.get('roi_results', []))} spatial ROI result(s)"
-        + (f"  ·  {record.error}" if record.error else "")
+        + (f"  ·  {public_text(record.error)}" if record.error else "")
     )
     gate_rows: list[list[Any]] = []
     for gate in history.get("gate_results", []):
         gate_rows.append([gate.get("gate_id"), gate.get("status"), gate.get("reason_code") or gate.get("detail") or gate.get("evidence")])
     branch_specs = (
-        ("3.1A Spatial BED/EQD2", result.get("layer3_1a_conventional_lq") or {}),
-        ("3.1B Tumour survival/EUD", result.get("layer3_1b_high_dose_sfrt_response") or {}),
-        ("3.1C Therapeutic ratio", result.get("layer3_1c_modelled_therapeutic_ratio") or {}),
-        ("3.1D Spatial MLQ-Poisson TCP", result.get("layer3_1d_tumour_control_probability") or {}),
+        ("Spatial BED/EQD2", result.get("layer3_1a_conventional_lq") or {}),
+        ("Tumour survival/EUD", result.get("layer3_1b_high_dose_sfrt_response") or {}),
+        ("Therapeutic ratio", result.get("layer3_1c_modelled_therapeutic_ratio") or {}),
+        ("Spatial MLQ-Poisson TCP", result.get("layer3_1d_tumour_control_probability") or {}),
     )
     for label, branch in branch_specs:
         gate_rows.append([label, branch.get("status") or branch.get("calculation_status") or "NOT RUN", branch.get("reason") or ", ".join(branch.get("warnings", [])) or "No blocking reason recorded"])
-    _set_table(self.layer31_gate_table, gate_rows, "Run Layer 3.1 to evaluate prerequisite gates.")
+    _set_table(self.layer31_gate_table, gate_rows, "Run Radiobiological response modelling to evaluate prerequisite gates.")
     _set_table(self.layer31_history_table, [[
         event.get("temporal_order"), event.get("event_id"), ", ".join(event.get("physical_components", [])),
         event.get("biological_fraction_index"), event.get("geometry_reference"),
@@ -69,7 +69,7 @@ def refresh_layer31(self, case: ASCENDCase) -> None:
             assignment.get("roi_name"), assignment.get("alpha_beta_gy"), metrics.get("bed_mean"), metrics.get("bed_d95"),
             metrics.get("bed_d50"), metrics.get("eqd2_mean"), metrics.get("eqd2_d95"), flag.get("flagged_volume_percent"),
         ])
-    _set_table(self.layer31a_table, a_rows, "No 3.1A ROI results are stored.")
+    _set_table(self.layer31a_table, a_rows, "No spatial BED/EQD2 ROI results are stored.")
     a_messages = list(branch_a.get("warnings", []))
     if warning.get("configured"):
         a_messages.insert(0, warning.get("explanation") or warning.get("message"))
@@ -85,7 +85,7 @@ def refresh_layer31(self, case: ASCENDCase) -> None:
         ["Survival-equivalent EUD", branch_b.get("tumour_eud_gy"), "Gy", branch_b.get("eud_applicability") or branch_b.get("reason")],
         ["Reference schedule", (branch_b.get("reference_schedule") or {}).get("schedule_type"), branch_b.get("applicability_status"), branch_b.get("reference_schedule")],
         ["Calculation state", branch_b.get("status") or branch_b.get("calculation_status"), branch_b.get("interpretation_status"), branch_b.get("reason") or ", ".join(branch_b.get("warnings", []))],
-    ] if branch_b else [], "No 3.1B tumour response result is stored.")
+    ] if branch_b else [], "No tumour-response result is stored.")
     comparison = result.get("layer3_1b_paired_course_comparison") or {}
     differences = comparison.get("comparison") or {}
     _set_table(self.layer31b_comparison, [
@@ -103,9 +103,9 @@ def refresh_layer31(self, case: ASCENDCase) -> None:
     ] for item in regional], "No regional survival decomposition is stored.")
     reconciliation = (branch_b.get("regional_survival") or {}).get("high_dose_fraction_reconciliation") or {}
     _set_table(self.layer31b_hf_reconciliation, [
-        ["Layer 2.1 reported HF", reconciliation.get("layer2_1_reported_value_pct"), reconciliation.get("layer2_1_reported_basis"), None],
-        ["Layer 2.1 dose-sampled HF", reconciliation.get("layer2_1_dose_sampled_value_pct"), "RTDOSE-sampled mask voxels", reconciliation.get("dose_sampled_difference_percentage_points_layer31b_minus_layer21")],
-        ["Layer 3.1B regional fH", reconciliation.get("layer3_1b_value_pct"), reconciliation.get("layer3_1b_basis"), reconciliation.get("reported_difference_percentage_points_layer31b_minus_layer21")],
+        ["Physical dose metrics reported HF", reconciliation.get("layer2_1_reported_value_pct"), reconciliation.get("layer2_1_reported_basis"), None],
+        ["Physical dose metrics dose-sampled HF", reconciliation.get("layer2_1_dose_sampled_value_pct"), "RTDOSE-sampled mask voxels", reconciliation.get("dose_sampled_difference_percentage_points_layer31b_minus_layer21")],
+        ["Tumour response regional fH", reconciliation.get("layer3_1b_value_pct"), reconciliation.get("layer3_1b_basis"), reconciliation.get("reported_difference_percentage_points_layer31b_minus_layer21")],
     ] if reconciliation else [], "No high-dose fraction reconciliation is available.")
 
     branch_c = result.get("layer3_1c_modelled_therapeutic_ratio") or {}
@@ -115,7 +115,7 @@ def refresh_layer31(self, case: ASCENDCase) -> None:
         ["ln(modelled therapeutic ratio)", branch_c.get("log_modelled_therapeutic_ratio"), branch_c.get("numerical_status"), "Primary numerical endpoint if the ratio is outside floating-point range"],
         ["Actual heterogeneous normal-cell SF", branch_c.get("normal_mean_survival_lrt"), branch_c.get("applicability_status"), "Research comparator only"],
         ["Reference normal-cell SF", branch_c.get("normal_survival_at_tumour_eud"), branch_c.get("applicability_status"), "Uniform tumour-isoeffective schedule"],
-    ] if branch_c else [], "No 3.1C result is stored.")
+    ] if branch_c else [], "No therapeutic-ratio result is stored.")
     oar_eud = branch_c.get("oar_eud_summary") or {}
     _set_table(self.layer31c_oar_eud, [[
         item.get("oar_name"), item.get("classification"), item.get("voxel_count"), item.get("dose_sampled_volume_cc"),
@@ -150,10 +150,10 @@ def refresh_layer31(self, case: ASCENDCase) -> None:
         ["log10(TCP)", active.get("log10_tcp"), "log10 probability", "Retained when direct TCP numerically underflows"],
         ["Expected residual clonogens", active.get("expected_surviving_clonogens"), "clonogens", "Primary endpoint retained when TCP saturates"],
         ["Initial clonogens", endpoints.get("initial_clonogens"), "clonogens", "Density multiplied by validated physical tumour volume"],
-        ["Mean tumour MLQ survival", source_context.get("mean_tumour_survival_fraction"), "dimensionless", "Consumed from Layer 3.1B"],
-        ["Tumour EUD", source_context.get("tumour_eud_gy"), "Gy", "Consumed from Layer 3.1B"],
+        ["Mean tumour MLQ survival", source_context.get("mean_tumour_survival_fraction"), "dimensionless", "Consumed from Tumour response"],
+        ["Tumour EUD", source_context.get("tumour_eud_gy"), "Gy", "Consumed from Tumour response"],
         ["Valley residual fraction", valley_record.get("residual_fraction"), "fraction", spatial.get("status")],
-    ] if branch_d else [], "TCP unavailable: configure parameters and provide a valid Layer 3.1B tumour survival result.")
+    ] if branch_d else [], "TCP unavailable: configure parameters and provide a valid Tumour response tumour survival result.")
     _set_table(self.layer31d_comparison, [
         ["TCP_MLQ_POISSON_RADIATION_ONLY", _probability_display(radiation), radiation.get("ln_tcp"), radiation.get("expected_surviving_clonogens")],
         ["TCP_MLQ_POISSON_REPOPULATION_CORRECTED", _probability_display(corrected), corrected.get("ln_tcp"), corrected.get("expected_surviving_clonogens")],
@@ -165,7 +165,7 @@ def refresh_layer31(self, case: ASCENDCase) -> None:
     sensitivity = branch_d.get("sensitivity_analysis") or {}
     _set_table(self.layer31d_sensitivity, [[
         item.get("parameter"), item.get("value"), item.get("tcp_radiation_only"), item.get("expected_surviving_clonogens"),
-    ] for item in sensitivity.get("records", [])], "Layer 3.1D sensitivity is disabled or unavailable.")
+    ] for item in sensitivity.get("records", [])], "Tumour control probability sensitivity is disabled or unavailable.")
     d_messages = list(branch_d.get("warnings", []))
     if branch_d.get("reason"): d_messages.insert(0, str(branch_d["reason"]))
     self.layer31d_warning.set_messages(d_messages, blocked=str(branch_d.get("status") or "").upper() == "BLOCKED")
@@ -174,7 +174,7 @@ def refresh_layer31(self, case: ASCENDCase) -> None:
         "repopulation": branch_d.get("repopulation"), "validation_status": branch_d.get("validation_status"),
         "assumptions": branch_d.get("assumptions"), "gates": branch_d.get("gate_results"),
         "provenance": branch_d.get("provenance"),
-    }, indent=2, default=str) if branch_d else "No Layer 3.1D provenance is stored.")
+    }, indent=2, default=str) if branch_d else "No Tumour control probability provenance is stored.")
     self.layer31_provenance.setPlainText(json.dumps({
         "scientific_position": result.get("scientific_position"), "scope_exclusions": result.get("scope_exclusions"),
         "fraction_history": history, "treatment_context": result.get("treatment_context"),
@@ -182,15 +182,15 @@ def refresh_layer31(self, case: ASCENDCase) -> None:
         "paired_course_comparison": comparison,
         "model_3_1d": branch_d,
         "visualisation": result.get("visualisation"), "provenance": result.get("provenance"),
-    }, indent=2, default=str) if result else "No Layer 3.1 provenance is stored.")
+    }, indent=2, default=str) if result else "No Radiobiological response modelling provenance is stored.")
     if self.layer31_viewer_run_id and self.layer31_viewer_run_id != record.run_id:
-        self.layer31_viewer_status.setText("STALE — Layer 3.1 changed. Rebuild the biological viewer.")
+        self.layer31_viewer_status.setText("STALE — Radiobiological response modelling changed. Rebuild the biological viewer.")
         if self.layer31_viewer is not None:
             self.layer31_viewer.setEnabled(False)
 
 
 def refresh_layer32(self, case: ASCENDCase) -> None:
-    """Present current Layer 3.2 records without recalculating any field or endpoint."""
+    """Present current Non-local biological modelling records without recalculating any field or endpoint."""
     record = case.layer3_2
     enabled = case.configuration.layer32_enabled
     self.layer32_enabled.blockSignals(True)
@@ -201,13 +201,13 @@ def refresh_layer32(self, case: ASCENDCase) -> None:
         self.layer32_status_pill.set_status("not_applicable")
         self.layer32_interpretation_pill.set_status("not_applicable")
         self.layer32_status_text.setText(
-            "NOT ASSESSED — DISABLED. Layer 3.2 is excluded from calculation and interpretation for this case."
+            "NOT ASSESSED — DISABLED. Non-local biological modelling is excluded from calculation and interpretation for this case."
         )
         self.layer32_warnings.badge.set_status("not_applicable")
         self.layer32_warnings.detail.setText(
-            "Enable Layer 3.2 to include the optional non-local research model. Layers 1, 2.1, 2.2, and 3.1 are unaffected."
+            "Enable the optional non-local research model when required. Validation, dosimetry, and local radiobiology are unaffected."
         )
-        disabled_text = "Layer 3.2 is disabled; no result is being considered."
+        disabled_text = "Non-local biological modelling is disabled; no result is being considered."
         for table in (
             self.layer32_parameter_table, self.layer32_scenario_table,
             self.layer32_graph_summary, self.layer32_edge_table, self.layer32_gtv_table,
@@ -217,15 +217,15 @@ def refresh_layer32(self, case: ASCENDCase) -> None:
             _set_table(table, [], disabled_text)
             compact_table(table, maximum=130)
         _set_table(self.layer32_configuration_summary, [[
-            "Layer 3.2 inclusion", "Disabled", "not assessed",
+            "Non-local biological modelling inclusion", "Disabled", "not assessed",
         ]])
         compact_table(self.layer32_parameter_table, maximum=190)
         compact_table(self.layer32_configuration_summary, maximum=150)
         compact_table(self.layer32_scenario_table, maximum=150)
         self.layer32_provenance.setPlainText(
-            "Layer 3.2 is disabled in the current case configuration. Stored historical evidence, if any, is not presented or exported as current."
+            "Non-local biological modelling is disabled in the current case configuration. Stored historical evidence, if any, is not presented or exported as current."
         )
-        self.layer32_viewer_status.setText("Layer 3.2 is disabled; the biological field viewer is unavailable.")
+        self.layer32_viewer_status.setText("Non-local biological modelling is disabled; the biological field viewer is unavailable.")
         return
     dependencies_current = (
         case.layer1.calculation_status in {"completed", "completed_with_warnings"}
@@ -242,9 +242,9 @@ def refresh_layer32(self, case: ASCENDCase) -> None:
     )
     warnings = list(result.get("warnings", record.warnings))
     if record.calculation_status == "stale":
-        warnings.insert(0, record.stale_reason or "Layer 3.2 result is stale.")
+        warnings.insert(0, record.stale_reason or "Non-local biological modelling result is stale.")
     if not dependencies_current:
-        warnings.insert(0, "Current Layer 1, Layer 2.2, and Layer 3.1 results are required; stored Layer 3.2 values are hidden.")
+        warnings.insert(0, "Current Validation and data preparation, Spatial PVDR analysis, and Radiobiological response modelling results are required; stored Non-local biological modelling values are hidden.")
     if record.error:
         warnings.insert(0, record.error)
     self.layer32_warnings.set_messages(
@@ -291,14 +291,14 @@ def refresh_layer32(self, case: ASCENDCase) -> None:
         item.get("alpha_beta_gy"), item.get("alpha_per_gy"), item.get("beta_per_gy2"), item.get("sf2"),
         item.get("mean_gtv_baseline_lq_survival_fraction"), item.get("mean_gtv_final_survival_fraction"),
         item.get("biological_effect_equivalent_ipvdr_median"),
-    ] for item in sensitivity.get("records", [])], "Layer 3.2 alpha/beta sensitivity is disabled or has not been calculated.")
+    ] for item in sensitivity.get("records", [])], "Non-local biological modelling alpha/beta sensitivity is disabled or has not been calculated.")
     compact_table(self.layer32_parameter_table, maximum=190)
     compact_table(self.layer32_configuration_summary, maximum=210)
     compact_table(self.layer32_scenario_table, maximum=150)
     compact_table(self.layer32_ab_sensitivity_table, maximum=210)
     summary = result.get("graph_summary", {})
     _set_table(self.layer32_graph_summary, [[
-        "Physical plan iPVDR median", summary.get("physical_plan_ipvdr_median"), "Stored Layer 2.2 absorbed-dose graph endpoint",
+        "Physical plan iPVDR median", summary.get("physical_plan_ipvdr_median"), "Stored Spatial PVDR analysis absorbed-dose graph endpoint",
     ], [
         "Baseline LQ effect-equivalent iPVDR median", summary.get("baseline_lq_effect_equivalent_ipvdr_median"), "Fraction-history-aware alpha P + beta Q baseline",
     ], [
@@ -307,19 +307,19 @@ def refresh_layer32(self, case: ASCENDCase) -> None:
         "Biological iPVDR shift", summary.get("biological_ipvdr_shift"), "Signed biological minus physical value",
     ], [
         "Non-local-only iPVDR shift", summary.get("nonlocal_only_ipvdr_shift"), "Final biological minus baseline LQ effect-equivalent value",
-    ]] if summary else [], "Run Layer 3.2 to calculate the biological graph reinterpretation.")
+    ]] if summary else [], "Run Non-local biological modelling to calculate the biological graph reinterpretation.")
     _set_table(self.layer32_edge_table, [[
         item.get("edge_id"), " — ".join(item.get("nodes", [])), item.get("physical_ipvdr"),
         item.get("baseline_lq_effect_equivalent_ipvdr"), item.get("biological_effect_equivalent_ipvdr"),
         item.get("biological_ipvdr_shift"), item.get("nonlocal_only_ipvdr_shift"),
         item.get("valley_effect_shift_gy_equivalent"),
-    ] for item in result.get("edge_metrics", [])], "No Layer 3.2 edge metrics are available.")
+    ] for item in result.get("edge_metrics", [])], "No Non-local biological modelling edge metrics are available.")
     gtv = result.get("gtv_biological_context", {})
     _set_table(self.layer32_gtv_table, [[
         key.replace("_", " "), endpoint.get("mean"), endpoint.get("d95"), endpoint.get("d50"),
         endpoint.get("d2"), endpoint.get("units"),
     ] for key, endpoint in gtv.items() if key != "cumulative_nonlocal_hazard"],
-        "No whole-GTV Layer 3.2 context is available.")
+        "No whole-GTV Non-local biological modelling context is available.")
     _set_table(self.layer32_shell_table, [[
         f"{item.get('shell_mm', [None, None])[0]:g}–{item.get('shell_mm', [None, None])[1]:g}",
         item.get("voxel_count"), item.get("physical_absorbed_dose", {}).get("mean"),
@@ -354,7 +354,7 @@ def refresh_layer32(self, case: ASCENDCase) -> None:
         "physical_dose_mutated": result.get("physical_dose_mutated"),
         "model": model, "geometry": result.get("geometry"), "artifacts": result.get("artifacts"),
         "provenance": result.get("provenance"),
-    } if result else None, "No Layer 3.2 provenance is available."))
+    } if result else None, "No Non-local biological modelling provenance is available."))
     for table in (
         self.layer32_graph_summary, self.layer32_edge_table, self.layer32_gtv_table,
         self.layer32_shell_table, self.layer32_oar_table, self.layer32_assay_table,
@@ -363,6 +363,6 @@ def refresh_layer32(self, case: ASCENDCase) -> None:
         compact_table(table, maximum=320)
     self._update_layer32_enabled_controls(enabled)
     if self.layer32_viewer_run_id and self.layer32_viewer_run_id != record.run_id:
-        self.layer32_viewer_status.setText("STALE — Layer 3.2 changed. Rebuild the stored-field viewer.")
+        self.layer32_viewer_status.setText("STALE — Non-local biological modelling changed. Rebuild the stored-field viewer.")
         if self.layer32_viewer is not None:
             self.layer32_viewer.setEnabled(False)

@@ -30,7 +30,7 @@ class PyVistaBiologicalScene3D(QWidget):
     linkedPanRequested = Signal(float, float)
     linkedRotationRequested = Signal(float)
 
-    # Start the Layer 3.1 CAD pane closer than VTK's conservative fit while
+    # Start the Radiobiological response modelling CAD pane closer than VTK's conservative fit while
     # retaining the complete anatomy in frame. This is local to the CAD scene;
     # the three linked spatial slice canvases keep their existing 1.0x view.
     INITIAL_CAMERA_ZOOM_FACTOR = 1.25
