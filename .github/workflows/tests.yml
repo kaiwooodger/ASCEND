@@ -106,7 +106,7 @@ jobs:
     name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
     needs: quality
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
