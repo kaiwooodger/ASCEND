@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtCore import QThreadPool
-from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QMessageBox, QPushButton
 
 from ascend.app.controller import ApplicationController
@@ -42,8 +41,7 @@ class WorkstationLifecycleMixin:
         # across case construction so loading the new case configuration does
         # not erase the user's Import-page selection.
         self._pending_eclipse_reference: str | None = None
-        dark = self.palette().color(QPalette.Window).lightness() < 128
-        self.setStyleSheet(workstation_stylesheet(dark))
+        self.setStyleSheet(workstation_stylesheet())
         self._build_shell()
         self._build_pages()
         self.navigation.setCurrentRow(1)

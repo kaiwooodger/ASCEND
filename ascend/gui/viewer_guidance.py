@@ -14,7 +14,7 @@ GuideSection = tuple[str, tuple[tuple[str, str], ...]]
 
 VIEWER_GUIDES: dict[str, tuple[str, tuple[GuideSection, ...]]] = {
     "layer2_1": (
-        "The Layer 2.1 viewer presents stored per-vertex physical QA. Navigation changes only the display; it never recalculates dose, FWHM, coverage, volume, or distance.",
+        "The Physical dose metrics viewer presents stored per-vertex physical QA. Navigation changes only the display; it never recalculates dose, FWHM, coverage, volume, or distance.",
         (
             ("Layout and navigation", (
                 ("Projection", "Automatic chooses the two patient-coordinate axes with the greatest vertex spread. Axial, sagittal, and coronal force X–Y, Y–Z, and X–Z views."),
@@ -42,7 +42,7 @@ VIEWER_GUIDES: dict[str, tuple[str, tuple[GuideSection, ...]]] = {
         ),
     ),
     "layer2_2": (
-        "The Layer 2.2 viewer presents the locked nearest-neighbour midpoint-iPVDR graph plus additive ICRU 91-context dose-gradient and dose-saddle evidence. Display controls never alter stored physics.",
+        "The Spatial PVDR analysis viewer presents the locked nearest-neighbour midpoint-iPVDR graph plus additive ICRU 91-context dose-gradient and dose-saddle evidence. Display controls never alter stored physics.",
         (
             ("Graph overview", (
                 ("Projection", "Chooses automatic, axial, sagittal, or coronal patient-coordinate projection."),
@@ -50,7 +50,7 @@ VIEWER_GUIDES: dict[str, tuple[str, tuple[GuideSection, ...]]] = {
                 ("Invalid edges", "Includes or hides explicitly excluded edges. Hidden edges remain in provenance and exports."),
                 ("Zoom / rotate / Fit / drag", "Changes only the graph presentation. Fit resets zoom, rotation, and pan."),
                 ("Node", "A validated high-dose vertex centroid. Node D50 is the median dose inside its vertex mask."),
-                ("Connection", "An unchanged nearest-neighbour Layer 2.2 edge between two vertex centroids."),
+                ("Connection", "An unchanged nearest-neighbour Spatial PVDR analysis edge between two vertex centroids."),
                 ("Midpoint marker", "The geometric midpoint and centre of the locked 3 mm valley-sphere measurement."),
             )),
             ("ICRU 91 dose gradient", (
@@ -84,12 +84,12 @@ VIEWER_GUIDES: dict[str, tuple[str, tuple[GuideSection, ...]]] = {
         ),
     ),
     "individual_vertex_qa": (
-        "The Individual vertex QA workspace links stored Layer 2.1 dose/geometry records with stored Layer 2.2 graph, ICRU 91-context gradient, and saddle evidence. Every control is presentation-only.",
+        "The Individual vertex QA workspace links stored Physical dose metrics dose/geometry records with stored Spatial PVDR analysis graph, ICRU 91-context gradient, and saddle evidence. Every control is presentation-only.",
         (
             ("Linked selection", (
                 ("View selector / workspace tabs", "Moves between the graph, dose gradient, QA table, layout/FWHM, saddle, and OAR geometry without changing the active case."),
                 ("Vertex selector", "Selects one stored vertex identity across the graph, QA table, and vertex layout."),
-                ("Edge selector", "Selects one stored Layer 2.2 connection across the hover graph and saddle evidence."),
+                ("Edge selector", "Selects one stored Spatial PVDR analysis connection across the hover graph and saddle evidence."),
                 ("Click graph node", "Highlights the vertex and synchronises every vertex-aware panel."),
                 ("Click graph edge", "Highlights the connection and opens the corresponding stored saddle evidence."),
                 ("Click QA or OAR row", "Uses the row's vertex identity to synchronise the workspace."),
@@ -109,13 +109,13 @@ VIEWER_GUIDES: dict[str, tuple[str, tuple[GuideSection, ...]]] = {
             ("Spatial relationships", (
                 ("Saddle graphs", "Compares midpoint and saddle PVDR, dose displacement, edge length, paths, and validation status."),
                 ("OAR geometry", "Reports descriptive OAR-to-VTVH and OAR-to-vertex separation, overlap, nearest identity, and audit findings."),
-                ("Run / refresh physical analysis", "Requests the existing Layer 2.1 and Layer 2.2 services; the unified page itself performs no scientific calculation."),
+                ("Run / refresh physical analysis", "Requests the existing Physical dose metrics and Spatial PVDR analysis services; the unified page itself performs no scientific calculation."),
                 ("Interpretation boundary", "These are physical QA and geometric descriptors, not clinical pass/fail thresholds or treatment recommendations."),
             )),
         ),
     ),
     "layer3_1": (
-        "The Layer 3.1 unified viewer displays stored physical dose and research radiobiological fields on one linked anatomy. Read maps first, whole-tumour results second, and regional explanation third.",
+        "The Radiobiological response modelling unified viewer displays stored physical dose and research radiobiological fields on one linked anatomy. Read maps first, whole-tumour results second, and regional explanation third.",
         (
             ("Field and anatomy", (
                 ("Displayed biological quantity / map tabs", "Selects physical dose, spatial BED, spatial EQD2, MLQ −log10(SF), surviving fraction, or MLQ effect K from stored fields."),
@@ -146,7 +146,7 @@ VIEWER_GUIDES: dict[str, tuple[str, tuple[GuideSection, ...]]] = {
                 ("3D mode", "Selects surface map, true volume, isosurfaces, orthogonal slices, or combined biology rendering."),
                 ("Region focus", "Limits the display focus to whole GTV, vertices, valleys, or other GTV."),
                 ("Tissue parameter", "Chooses the stored tissue-specific BED/EQD2 field when multiple assignments exist."),
-                ("Vertex centres / Layer 2.2 graph / contour bands", "Adds location markers, the physical neighbour graph, or biological contour bands."),
+                ("Vertex centres / Spatial PVDR analysis graph / contour bands", "Adds location markers, the physical neighbour graph, or biological contour bands."),
                 ("Cut plane / position / invert / azimuth / elevation", "Controls the diagnostic 3D clipping plane."),
                 ("Isosurface thresholds", "Accepts percentiles such as P90 or field values with units for display surfaces."),
                 ("Biological Landscape", "Applies a display preset only."),
@@ -162,7 +162,7 @@ VIEWER_GUIDES: dict[str, tuple[str, tuple[GuideSection, ...]]] = {
         ),
     ),
     "layer3_2": (
-        "The Layer 3.2 viewer presents stored local and non-local research-model fields, anatomical boundaries, biological consequence surfaces, and unchanged Layer 2.2 graph sampling evidence.",
+        "The Non-local biological modelling viewer presents stored local and non-local research-model fields, anatomical boundaries, biological consequence surfaces, and unchanged Spatial PVDR analysis graph sampling evidence.",
         (
             ("Common 2D controls", (
                 ("Stored field", "Selects the physical, baseline-survival, mediator-exposure, scaled-exposure, final-survival, reduction, or effect-equivalent stored field."),
@@ -198,8 +198,8 @@ VIEWER_GUIDES: dict[str, tuple[str, tuple[GuideSection, ...]]] = {
                 ("Voxel probe Z / Y / X", "Selects a native stored-crop voxel and reports values from every available field."),
                 ("Model-crop boundary", "The wireframe is the GTV-plus-margin computation crop, not a whole-patient model domain."),
                 ("Single field", "Shows the selected scalar field in one large 2D panel."),
-                ("Edge profile", "Selects one unchanged Layer 2.2 edge and plots stored physical and biological samples along it."),
-                ("Graph-profile boundary", "The profile is visual evidence only. Layer 3.2 iPVDR retains the locked Layer 2.2 node and 3 mm midpoint-sphere definitions."),
+                ("Edge profile", "Selects one unchanged Spatial PVDR analysis edge and plots stored physical and biological samples along it."),
+                ("Graph-profile boundary", "The profile is visual evidence only. Non-local biological modelling iPVDR retains the locked Spatial PVDR analysis node and 3 mm midpoint-sphere definitions."),
                 ("Research boundary", "Mediator fields and survival changes are modelled quantities, not measured concentrations, toxicity probabilities, clinical risks, or treatment recommendations."),
             )),
         ),
@@ -213,7 +213,12 @@ class ViewerGuideDialog(QDialog):
     def __init__(self, layer_key: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         intro, sections = VIEWER_GUIDES[layer_key]
-        layer_title = layer_key.replace("layer", "Layer ").replace("_", ".")
+        layer_title = {
+            "layer2_1": "Physical dose metrics",
+            "layer2_2": "Spatial PVDR",
+            "layer3_1": "Radiobiological response",
+            "layer3_2": "Non-local biological model",
+        }.get(layer_key, "ASCEND viewer")
         self.setWindowTitle(f"ASCEND — {layer_title} interactive viewer guide")
         self.setModal(False)
         self.resize(840, 600)

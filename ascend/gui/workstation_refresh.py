@@ -151,7 +151,7 @@ class WorkstationRefreshMixin:
         self.header_layer22.set_status(case.layer2_2.calculation_status)
         self.header_interpretation.set_status(interpretation)
         self.sidebar_case.setText(
-            f"{case.case_id}\nLayer 1 {canonical_state(case.layer1_status)}\nChain {case.selected_chain_id or 'selection required'}"
+            f"{case.case_id}\nValidation and data preparation {canonical_state(case.layer1_status)}\nChain {case.selected_chain_id or 'selection required'}"
         )
         latest_run = case.layer3_2.run_id or case.layer3_1.run_id or case.layer2_2.run_id or case.layer2_1.run_id or case.layer1.run_id
         self.footer_run.setText(f"Run {latest_run or '—'}")
@@ -182,21 +182,21 @@ class WorkstationRefreshMixin:
         elif len(case.dicom_chains) > 1:
             self.chain_detail.setText(
                 f"Selection required: {len(case.dicom_chains)} candidate treatment chains were found. "
-                "Layer 1 remains blocked until one chain is explicitly selected."
+                "Validation and data preparation remains blocked until one chain is explicitly selected."
             )
         l1 = case.layer1.result or {}
         eligibility = l1.get("eligibility", {})
         self.layer1_status_pill.set_status(case.layer1_status)
         self.layer1_card.setText(
             f"Calculation: {canonical_state(case.layer1.calculation_status)}  ·  "
-            f"Layer 2 eligible: {'yes' if eligibility.get('layer_2_eligible', False) else 'no'}"
+            f"Dosimetry eligible: {'yes' if eligibility.get('layer_2_eligible', False) else 'no'}"
         )
         findings = list(l1.get("findings", []))
         finding_messages = [f"{item.get('check', 'finding')}: {item.get('detail', '')}" for item in findings]
         if case.layer1.error:
-            finding_messages.insert(0, f"Layer 1 failed: {case.layer1.error}. Correct the input and rerun Layer 1.")
+            finding_messages.insert(0, f"Validation and data preparation failed: {case.layer1.error}. Correct the input and rerun Validation and data preparation.")
         if case.layer1.stale_reason:
-            finding_messages.insert(0, f"Layer 1 is stale: {case.layer1.stale_reason}. Rerun Layer 1 before analysis or export.")
+            finding_messages.insert(0, f"Validation and data preparation is stale: {case.layer1.stale_reason}. Rerun Validation and data preparation before analysis or export.")
         blocked = canonical_state(case.layer1_status) == "BLOCKED" or any(
             str(item.get("level", "")).upper() in {"BLOCK", "BLOCKED"} or bool(item.get("blocks")) for item in findings
         )
@@ -204,7 +204,7 @@ class WorkstationRefreshMixin:
         _set_table(
             self.layer1_findings,
             [[item.get("level"), item.get("check"), item.get("detail"), item.get("blocks", "")] for item in findings],
-            "Run Layer 1 to populate validation findings.",
+            "Run Validation and data preparation to populate validation findings.",
         )
         _set_table(
             self.layer1_eclipse_audit,
@@ -310,7 +310,7 @@ class WorkstationRefreshMixin:
                     ", ".join(item.get("warnings", [])),
                 ]
             )
-        _set_table(self.metric_table, rows, "Run Layer 2.1 to populate harmonised metrics.")
+        _set_table(self.metric_table, rows, "Run Physical dose metrics to populate harmonised metrics.")
         stored_supporting = result.get("supporting_outputs") or {}
         categories = [category for category, checkbox in self.supporting_output_checks.items() if checkbox.isChecked()]
         supporting = selected_supporting_outputs(
@@ -397,7 +397,7 @@ class WorkstationRefreshMixin:
         self.layer21_fwhm_status.setText(
             f"Status: {global_fwhm.get('status', 'not available')} · "
             f"{global_fwhm.get('vertex_count', 0)} valid vertex record(s). "
-            f"{global_fwhm.get('method', 'Run Layer 2.1 with per-vertex QA enabled.') }"
+            f"{global_fwhm.get('method', 'Run Physical dose metrics with per-vertex QA enabled.') }"
         )
         _set_table(
             self.layer21_fwhm_table,
@@ -513,8 +513,8 @@ class WorkstationRefreshMixin:
             f"Median iPVDR {median_text}  ·  {vertex_source or 'vertex source not recorded'}"
         )
         self.vertex_qa_run_summary.setText(
-            f"Layer 2.1 {canonical_state(case.layer2_1.calculation_status)} · "
-            f"Layer 2.2 {canonical_state(record.calculation_status)} · "
+            f"Physical dose metrics {canonical_state(case.layer2_1.calculation_status)} · "
+            f"Spatial PVDR analysis {canonical_state(record.calculation_status)} · "
             f"{summary.get('number_of_nodes', 0)} vertices · {summary.get('number_of_edges', 0)} graph edges"
         )
         pass_meaning = (
@@ -528,7 +528,7 @@ class WorkstationRefreshMixin:
                 [
                     "Interpretation state",
                     canonical_state(record.interpretation_status),
-                    "Layer 2.2 remains provisional; graph metrics require expert interpretation.",
+                    "Spatial PVDR analysis remains provisional; graph metrics require expert interpretation.",
                 ],
                 ["Vertex source", vertex_source, "Explicit RTSTRUCT vertices are preferred; connected components generate a warning."],
                 ["Nodes", summary.get("number_of_nodes"), "Validated vertex masks represented as graph nodes."],
@@ -553,7 +553,7 @@ class WorkstationRefreshMixin:
             ]
             if result
             else [],
-            "No Layer 2.2 graph result is available.",
+            "No Spatial PVDR analysis graph result is available.",
         )
         _set_table(
             self.graph_nodes,
@@ -578,7 +578,7 @@ class WorkstationRefreshMixin:
             ],
             "No graph edges are available.",
         )
-        self.graph_provenance.setPlainText(self._json_or_state(result.get("provenance"), "No Layer 2.2 provenance is available."))
+        self.graph_provenance.setPlainText(self._json_or_state(result.get("provenance"), "No Spatial PVDR analysis provenance is available."))
         current_edge = self.vertex_qa_edge_selector.currentData()
         if isinstance(current_edge, int):
             self._select_unified_edge(current_edge)
@@ -586,7 +586,7 @@ class WorkstationRefreshMixin:
         if current_vertex:
             self._select_unified_vertex(current_vertex)
         if self.layer22_viewer_run_id and self.layer22_viewer_run_id != record.run_id:
-            self.layer22_viewer_status.setText("STALE — Layer 2.2 changed. Rebuild the 3D viewer before interpretation.")
+            self.layer22_viewer_status.setText("STALE — Spatial PVDR analysis changed. Rebuild the 3D viewer before interpretation.")
             if self.layer22_viewer is not None:
                 self.layer22_viewer.setEnabled(False)
 

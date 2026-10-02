@@ -1,4 +1,4 @@
-"""Qt widget construction for the Layer 3.1 biological viewer."""
+"""Qt widget construction for the Radiobiological response modelling biological viewer."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def _build_header(self: Any, layout: QVBoxLayout) -> None:
     header.setObjectName("card")
     header_layout = QHBoxLayout(header)
     header_text = QVBoxLayout()
-    title = QLabel("Layer 3.1 — Spatial Radiobiological Evaluation")
+    title = QLabel("Module 3 — Spatial radiobiological evaluation")
     title.setObjectName("sectionTitle")
     self.context_label = QLabel("Same validated anatomy, camera, masks, and crosshair with switchable biological fields.")
     self.context_label.setObjectName("sectionDescription")
@@ -178,13 +178,13 @@ def _build_analysis_controls(self: Any, workspace: Any) -> None:
         button = QPushButton(scenario)
         button.setCheckable(True)
         button.setEnabled(False)
-        button.setToolTip("Select a standard tumour-sensitivity scenario and recalculate through the Layer 3.1 scientific service.")
+        button.setToolTip("Select a standard tumour-sensitivity scenario and recalculate through the Radiobiological response modelling scientific service.")
         button.clicked.connect(lambda _checked=False, value=scenario: self._request_scenario(value))
         self.scenario_buttons[scenario] = button
         scenario_row.addWidget(button)
     left_layout.addLayout(scenario_row)
     self.scenario_note = QLabel(
-        "Scenario changes are recalculated by the Layer 3.1 scientific service; no model calculation occurs in this viewer."
+        "Scenario changes are recalculated by the Radiobiological response modelling scientific service; no model calculation occurs in this viewer."
     )
     self.scenario_note.setObjectName("sectionDescription")
     self.scenario_note.setWordWrap(True)
@@ -303,7 +303,7 @@ def _build_linked_navigation(self: Any, layout: QVBoxLayout) -> None:
     self.cad_controls_button.clicked.connect(self._show_cad_controls)
     grid.addWidget(self.cad_controls_button, 0, 9)
     self.viewer_guide_button = QPushButton("Viewer guide…")
-    self.viewer_guide_button.setToolTip("Explain every Layer 3.1 map, navigation, CAD, and interpretation control")
+    self.viewer_guide_button.setToolTip("Explain every Radiobiological response modelling map, navigation, CAD, and interpretation control")
     self.viewer_guide_button.clicked.connect(lambda: show_viewer_guide(self, "layer3_1"))
     grid.addWidget(self.viewer_guide_button, 0, 10)
     layout.addWidget(navigation)
@@ -447,7 +447,7 @@ def _build_cad_controls_dialog(self: Any) -> None:
     display_grid.addWidget(self.cad_overlay_parameter, 2, 1)
     self.show_vertex_centres = QCheckBox("Vertex centres")
     self.show_vertex_centres.setChecked(True)
-    self.show_neighbour_graph = QCheckBox("Layer 2.2 graph")
+    self.show_neighbour_graph = QCheckBox("Spatial PVDR analysis graph")
     self.show_neighbour_graph.setChecked(False)
     self.cad_contours = QCheckBox("Biological contour bands")
     display_grid.addWidget(self.show_vertex_centres, 3, 0)
@@ -489,7 +489,7 @@ def _build_cad_controls_dialog(self: Any) -> None:
     self.isosurface_thresholds.setPlaceholderText("e.g. P75,P90 or 60,80 Gy")
     geometry_grid.addWidget(self.isosurface_thresholds, 6, 1)
     self.biological_landscape = QPushButton("Biological Landscape")
-    self.biological_landscape.setToolTip("Display preset only; it does not modify Layer 3.1 calculations.")
+    self.biological_landscape.setToolTip("Display preset only; it does not modify Radiobiological response modelling calculations.")
     geometry_grid.addWidget(self.biological_landscape, 7, 0, 1, 2)
     geometry_grid.setColumnStretch(1, 1)
     settings_tabs.addTab(geometry_page, "Geometry")
@@ -580,7 +580,7 @@ def _build_result_summary(self: Any, workspace: QVBoxLayout) -> None:
     heading.setObjectName("sectionTitle")
     right_layout.addWidget(heading)
     primary_note = QLabel(
-        "The major 3.1B outputs are mean tumour surviving fraction and tumour EUD. The map explains their spatial origin."
+        "The major tumour-response outputs are mean surviving fraction and tumour EUD. The map explains their spatial origin."
     )
     primary_note.setObjectName("sectionDescription")
     primary_note.setWordWrap(True)

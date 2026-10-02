@@ -1,4 +1,4 @@
-"""Responsive screen-space allocation for the unified Layer 3.1 viewer."""
+"""Responsive screen-space allocation for the unified Radiobiological response modelling viewer."""
 
 from __future__ import annotations
 

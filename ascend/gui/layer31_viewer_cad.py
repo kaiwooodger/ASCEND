@@ -1,4 +1,4 @@
-"""CAD controls, asynchronous scene generation, and exports for Layer 3.1."""
+"""CAD controls, asynchronous scene generation, and exports for Radiobiological response modelling."""
 
 from __future__ import annotations
 
@@ -737,11 +737,11 @@ class Layer31CadMixin:
         if volume is not None:
             spacing = tuple(map(float, volume.geometry.spacing_mm))
             components = ", ".join(volume.treatment_components) or "Not declared"
-            model = str(volume.metadata.get("model_name") or meta.get("category") or "Stored Layer 3.1 model")
+            model = str(volume.metadata.get("model_name") or meta.get("category") or "Stored Radiobiological response modelling model")
         else:
             spacing = tuple(map(float, voxel_spacing_zyx_mm(self.data.geometry)[::-1]))
             components = "Not declared"
-            model = str(meta.get("category") or "Stored Layer 3.1 model")
+            model = str(meta.get("category") or "Stored Radiobiological response modelling model")
         coverage = f"{self._last_mesh_coverage:.2f}%" if self._last_mesh_coverage is not None else "N/A"
         self.biological_map_status.setText(
             "BIOLOGICAL MAP STATUS\n"
@@ -768,7 +768,7 @@ class Layer31CadMixin:
         bundle = getattr(self, "cad_bundle", None)
         if bundle is None or not (bundle.anatomy_meshes or bundle.overlay_mesh or bundle.special_meshes):
             return
-        folder = QFileDialog.getExistingDirectory(self, "Export Layer 3.1 biological surface")
+        folder = QFileDialog.getExistingDirectory(self, "Export Radiobiological response modelling biological surface")
         if not folder:
             return
         target = Path(folder)
@@ -785,7 +785,7 @@ class Layer31CadMixin:
                     destination = target / f"layer31_{safe}_{key}{Path(source).suffix}"
                     shutil.copy2(source, destination)
                     copied.append(destination.name)
-        QMessageBox.information(self, "ASCEND Layer 3.1 export", f"Exported {len(copied)} files.")
+        QMessageBox.information(self, "ASCEND Radiobiological response modelling export", f"Exported {len(copied)} files.")
 
     def _export_screenshot(self) -> None:
         path, _selected = QFileDialog.getSaveFileName(
@@ -799,6 +799,6 @@ class Layer31CadMixin:
         screen = native_window.screen() if native_window is not None else None
         image = screen.grabWindow(int(native_window.winId())) if screen is not None else self.scene.grab()
         if image.isNull() or not image.save(path, "PNG"):
-            QMessageBox.warning(self, "ASCEND Layer 3.1 export", "PNG_EXPORT_FAILED")
+            QMessageBox.warning(self, "ASCEND Radiobiological response modelling export", "PNG_EXPORT_FAILED")
             return
-        QMessageBox.information(self, "ASCEND Layer 3.1 export", "Exported the current quantitative 3D view as PNG.")
+        QMessageBox.information(self, "ASCEND Radiobiological response modelling export", "Exported the current quantitative 3D view as PNG.")

@@ -281,7 +281,7 @@ class WorkstationConfigurationMixin:
         if hasattr(self, "layer31_source_component"):
             retained = self.layer31_source_component.currentData()
             self.layer31_source_component.clear()
-            self.layer31_source_component.addItem("Use current validated Layer 1 plan", None)
+            self.layer31_source_component.addItem("Use current validated Module 1 plan", None)
             for raw in self._treatment_component_entries:
                 component_id = str(raw.get("component_id") or "")
                 if component_id:
@@ -377,7 +377,7 @@ class WorkstationConfigurationMixin:
                 warning_threshold = self._number(self.layer31_high_dose_threshold.text())
                 warning_source = self.layer31_high_dose_source.text().strip()
                 if warning_threshold is None or warning_threshold <= 0:
-                    raise ValueError("The Layer 3.1A warning criterion requires a positive Gy/fraction threshold.")
+                    raise ValueError("The Dose-effect conversion warning criterion requires a positive Gy/fraction threshold.")
                 if warning_mode == "literature_sensitivity" and not warning_source:
                     raise ValueError("A literature-defined warning criterion requires a citation and reproduction context.")
                 if not warning_source:
@@ -406,7 +406,7 @@ class WorkstationConfigurationMixin:
             if tcp_density_text or self.layer31_tcp_source.text().strip() or self.layer31_tcp_parameter_set.text().strip():
                 tcp_density = self._number(tcp_density_text)
                 if tcp_density is None or tcp_density <= 0:
-                    raise ValueError("Layer 3.1D requires a positive clonogen density.")
+                    raise ValueError("Tumour control probability requires a positive clonogen density.")
                 tcp_parameters = {
                     "clonogen_density_per_cm3": tcp_density,
                     "units": self.layer31_tcp_units.currentText(),
@@ -429,7 +429,7 @@ class WorkstationConfigurationMixin:
                             float(item.strip()) for item in self.layer31_tcp_sensitivity_values.text().split(",") if item.strip()
                         ]
                     except ValueError as exc:
-                        raise ValueError("Layer 3.1D sensitivity densities must be comma-separated numbers.") from exc
+                        raise ValueError("Tumour control probability sensitivity densities must be comma-separated numbers.") from exc
             configuration = CaseConfiguration(
                 treatment_delivery_mode=self.mode.currentText(),
                 treatment_approach=str(self.treatment_approach.currentData()),
@@ -878,20 +878,20 @@ class WorkstationConfigurationMixin:
         _set_table(
             self.layer1_rasterisation_table,
             [[self._roi_display_name(item), item.get("roi_number"), "RTSTRUCT UID + ROI number"] for item in self._layer1_rasterisation_entries],
-            "No DVH-verified Layer 1 rasterisation ROIs are available.",
+            "No DVH-verified Validation and data preparation rasterisation ROIs are available.",
         )
 
     def _refresh_layer31c_oar_table(self) -> None:
         _set_table(
             self.layer31c_oar_table,
             [[self._roi_display_name(item), item.get("roi_number"), "RTSTRUCT UID + ROI number"] for item in self._layer31c_oar_entries],
-            "No Layer 3.1C analytical OARs selected; 3.1C will be NOT_ASSESSED.",
+            "No analytical OARs selected; normal-tissue response will be NOT ASSESSED.",
         )
 
     def _add_layer1_rasterisation_roi(self) -> None:
         selected = self.layer1_rasterisation_roi_selector.currentData()
         if not isinstance(selected, dict):
-            QMessageBox.critical(self, "ASCEND Layer 1", "Select a DVH-verified RTSTRUCT ROI.")
+            QMessageBox.critical(self, "ASCEND Validation and data preparation", "Select a DVH-verified RTSTRUCT ROI.")
             return
         identity = {"rtstruct_sop_instance_uid": str(selected["rtstruct_sop_instance_uid"]), "roi_number": int(selected["roi_number"])}
         key = self._oar_identity_key(identity)
@@ -908,7 +908,7 @@ class WorkstationConfigurationMixin:
     def _add_layer31c_oar(self) -> None:
         selected = self.layer31c_oar_selector.currentData()
         if not isinstance(selected, dict):
-            QMessageBox.critical(self, "ASCEND Layer 3.1C", "Select a DVH-verified RTSTRUCT OAR.")
+            QMessageBox.critical(self, "ASCEND Normal-tissue response", "Select a DVH-verified RTSTRUCT OAR.")
             return
         identity = {"rtstruct_sop_instance_uid": str(selected["rtstruct_sop_instance_uid"]), "roi_number": int(selected["roi_number"])}
         key = self._oar_identity_key(identity)

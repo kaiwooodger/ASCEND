@@ -192,12 +192,12 @@ class _Report:
             ("Configuration hash", self.case.configuration_hash),
         ])
         self.heading("Workflow status", 2)
-        self.table(("Layer", "Calculation status", "Interpretation status", "Error / stale reason"), [
+        self.table(("Module / analysis", "Calculation status", "Interpretation status", "Error / stale reason"), [
             (name.replace("_", "."), record.calculation_status, record.interpretation_status,
              record.error or record.stale_reason or "None")
-            for name, record in (("Layer 1", self.case.layer1), ("Layer 2.1", self.case.layer2_1),
-                                 ("Layer 2.2", self.case.layer2_2), ("Layer 3.1", self.case.layer3_1),
-                                 ("Layer 3.2", self.case.layer3_2))
+            for name, record in (("Module 1 — Validation", self.case.layer1), ("Module 2 — Physical dose metrics", self.case.layer2_1),
+                                 ("Module 2 — Spatial PVDR", self.case.layer2_2), ("Module 3 — Radiobiological response", self.case.layer3_1),
+                                 ("Module 3 — Non-local model", self.case.layer3_2))
         ], [24 * mm, 40 * mm, 43 * mm, 70 * mm])
 
     def section_rtplan(self) -> None:
@@ -238,7 +238,7 @@ class _Report:
             ], [20 * mm, 20 * mm, 28 * mm, 25 * mm, 30 * mm, 29 * mm, 25 * mm])
 
     def section_layer1(self) -> None:
-        self.heading("Layer 1 validation")
+        self.heading("Module 1 — Validation")
         result = self.case.layer1.result or {}
         self.table(("Level", "Check", "Finding", "Blocks"), [
             (item.get("level"), item.get("check"), item.get("detail"), item.get("blocks"))
@@ -264,7 +264,7 @@ class _Report:
         selected_ids = {item.split(":", 1)[1] for item in self.selected if item.startswith("metric:")}
         if not selected_ids:
             return
-        self.heading("Selected Layer 2.1 primary metrics")
+        self.heading("Module 2 — Selected physical dose metrics")
         metrics = [item for item in (self.case.layer2_1.result or {}).get("harmonised_metrics", []) if item.get("metric_id") in selected_ids]
         self.table(("Metric", "Value", "Units", "Applicability", "Definition", "Warnings"), [
             (_label(item.get("metric_id")), item.get("value"), item.get("units"), item.get("applicability"),
@@ -303,7 +303,7 @@ class _Report:
     def section_layer22(self) -> None:
         result = self.case.layer2_2.result or {}
         if "layer22_graph" in self.selected:
-            self.heading("Layer 2.2 spatial graph")
+            self.heading("Module 2 — Spatial PVDR graph")
             self.pairs(_flatten(result.get("plan_ipvdr") or {}))
             self.table(("Edge", "Start", "End", "Distance mm", "iPVDR"), [
                 (item.get("edge_id"), item.get("source") or item.get("start_vertex_id"),
@@ -325,7 +325,7 @@ class _Report:
     def section_layer31(self) -> None:
         result = self.case.layer3_1.result or {}
         if "layer31_roi" in self.selected:
-            self.heading("Layer 3.1 ROI BED and EQD2 metrics")
+            self.heading("Module 3 — ROI BED and EQD2 metrics")
             roi_results = result.get("roi_results", [])
             self.table(("ROI", "ROI number", "Alpha/beta Gy", "Stored biological metrics"), [
                 ((item.get("assignment") or {}).get("roi_name"), ((item.get("assignment") or {}).get("roi_identity") or {}).get("roi_number"),
@@ -337,9 +337,9 @@ class _Report:
                 self.histogram(f"{roi_name} BED-volume histogram", item.get("bed_volume_histogram"))
                 self.histogram(f"{roi_name} EQD2-volume histogram", item.get("eqd2_volume_histogram"))
         branches = (
-            ("layer31_tumour", "Layer 3.1B tumour response", "layer3_1b_high_dose_sfrt_response"),
-            ("layer31_oar", "Layer 3.1C therapeutic ratio and OAR EUD / SF", "layer3_1c_modelled_therapeutic_ratio"),
-            ("layer31_tcp", "Layer 3.1D tumour control probability", "layer3_1d_tumour_control_probability"),
+            ("layer31_tumour", "Tumour response", "layer3_1b_high_dose_sfrt_response"),
+            ("layer31_oar", "Therapeutic ratio and OAR EUD / SF", "layer3_1c_modelled_therapeutic_ratio"),
+            ("layer31_tcp", "Tumour control probability", "layer3_1d_tumour_control_probability"),
         )
         for option, title, key in branches:
             if option in self.selected:
@@ -415,14 +415,14 @@ class _Report:
     def section_layer32(self) -> None:
         if "layer32_nonlocal" not in self.selected:
             return
-        self.heading("Layer 3.2 non-local model results")
+        self.heading("Module 3 — Non-local model results")
         result = self.case.layer3_2.result or {}
         if not self.case.configuration.layer32_enabled:
-            self.note("Layer 3.2 is disabled and is not assessed.")
+            self.note("The non-local model is disabled and is not assessed.")
             return
         self.pairs(_flatten({key: value for key, value in result.items() if key not in {"edge_metrics", "peri_gtv_spill_shells", "oar_biological_spill", "artifacts"}}))
         alpha_beta = (result.get("model") or {}).get("alpha_beta_provenance") or {}
-        self.heading("Layer 3.2 alpha/beta inputs", 2)
+        self.heading("Non-local model alpha/beta inputs", 2)
         self.pairs([
             ("Input mode", alpha_beta.get("mode")),
             ("Source", alpha_beta.get("source")),
@@ -432,7 +432,7 @@ class _Report:
         ])
         sensitivity = result.get("alpha_beta_sensitivity") or {}
         if sensitivity.get("enabled"):
-            self.heading("Layer 3.2 alpha/beta sensitivity", 2)
+            self.heading("Non-local model alpha/beta sensitivity", 2)
             self.note(
                 f"Configuration source: {_value(sensitivity.get('configuration_source'))}. "
                 f"Exploratory range for {_value(sensitivity.get('tumour_site'))}; "
@@ -458,9 +458,9 @@ class _Report:
     def section_audit(self) -> None:
         self.heading("Warnings, limitations, and provenance")
         warning_rows = []
-        for name, record in (("Layer 1", self.case.layer1), ("Layer 2.1", self.case.layer2_1),
-                             ("Layer 2.2", self.case.layer2_2), ("Layer 3.1", self.case.layer3_1),
-                             ("Layer 3.2", self.case.layer3_2)):
+        for name, record in (("Module 1 validation", self.case.layer1), ("Physical dose metrics", self.case.layer2_1),
+                             ("Spatial PVDR", self.case.layer2_2), ("Radiobiological response", self.case.layer3_1),
+                             ("Non-local model", self.case.layer3_2)):
             warning_rows.extend((name, warning) for warning in record.warnings)
             if record.error:
                 warning_rows.append((name, f"ERROR: {record.error}"))
@@ -470,9 +470,9 @@ class _Report:
         self.pairs([
             ("ASCEND version", __version__), ("Validation scope", __validation_scope__),
             ("Configuration hash", self.case.configuration_hash),
-            ("Layer 1 run ID", self.case.layer1.run_id), ("Layer 2.1 run ID", self.case.layer2_1.run_id),
-            ("Layer 2.2 run ID", self.case.layer2_2.run_id), ("Layer 3.1 run ID", self.case.layer3_1.run_id),
-            ("Layer 3.2 run ID", self.case.layer3_2.run_id),
+            ("Validation run ID", self.case.layer1.run_id), ("Physical metrics run ID", self.case.layer2_1.run_id),
+            ("Spatial PVDR run ID", self.case.layer2_2.run_id), ("Radiobiology run ID", self.case.layer3_1.run_id),
+            ("Non-local model run ID", self.case.layer3_2.run_id),
             *[(f"Case provenance - {_label(key)}", value) for key, value in self.case.provenance.items()],
         ])
 

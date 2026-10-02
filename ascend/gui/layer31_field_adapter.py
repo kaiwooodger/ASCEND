@@ -1,6 +1,6 @@
-"""Adapt authoritative Layer 3.1 result artifacts for presentation.
+"""Adapt authoritative Radiobiological response modelling result artifacts for presentation.
 
-The adapter verifies stored hashes, binds arrays to the validated Layer 1
+The adapter verifies stored hashes, binds arrays to the validated Module 1
 geometry, and creates explicitly labelled display transforms.  Scientific
 services remain the sole owners of BED, EQD2, MLQ, and TCP calculations.
 """
@@ -30,12 +30,12 @@ def prepare_layer31_viewer_data(case: ASCENDCase) -> Layer31ViewerData:
     Layer31Service().materialise_visualisation_fields(case)
     result = case.layer3_1.result or {}
     if case.layer3_1.calculation_status not in {"completed", "completed_with_warnings"}:
-        raise ValueError("A current completed Layer 3.1 run is required.")
+        raise ValueError("A current completed Radiobiological response modelling run is required.")
     layer31a = result.get("layer3_1a_conventional_lq") or {}
     artifact = layer31a.get("artifacts") or {}
     path = Path(str(artifact.get("spatial_fields_path") or ""))
     if not path.is_file() or file_hash(path) != artifact.get("spatial_fields_sha256"):
-        raise ValueError("Layer 3.1 spatial field archive is missing or its hash differs.")
+        raise ValueError("Radiobiological response modelling spatial field archive is missing or its hash differs.")
     fields: dict[str, np.ndarray] = {}
     metadata: dict[str, dict[str, Any]] = {}
     with np.load(path, allow_pickle=False) as archive:
@@ -43,14 +43,14 @@ def prepare_layer31_viewer_data(case: ASCENDCase) -> Layer31ViewerData:
         basis_directory = Path(str(physical_reference.get("basis_cache_path") or ""))
         basis_archive = basis_directory / "pq_basis.npz"
         if not basis_archive.is_file():
-            raise ValueError("Layer 3.1 physical-dose P reference is missing.")
+            raise ValueError("Radiobiological response modelling physical-dose P reference is missing.")
         with np.load(basis_archive, allow_pickle=False) as basis_data:
             fields["physical_course_dose_gy"] = np.asarray(basis_data["P_gy"], dtype=np.float32)
         physical_hash = hashlib.sha256(
             np.ascontiguousarray(fields["physical_course_dose_gy"]).view(np.uint8)
         ).hexdigest()
         if physical_hash != physical_reference.get("array_sha256"):
-            raise ValueError("Layer 3.1 physical-dose P reference hash differs.")
+            raise ValueError("Radiobiological response modelling physical-dose P reference hash differs.")
         metadata["physical_course_dose_gy"] = {
             "label": "Physical absorbed dose", "units": "Gy", "alpha_beta_gy": None,
             "palette": "physical_dose",
@@ -78,7 +78,7 @@ def prepare_layer31_viewer_data(case: ASCENDCase) -> Layer31ViewerData:
                         "palette": "biological_lq",
                         "alpha_beta_gy": alpha_beta,
                         "bound_roi_identities": record.get("bound_roi_identities", []),
-                        "category": "3.1A conventional LQ reference",
+                        "category": "Conventional LQ reference",
                         "equation": "BED(x) = Σf dƒ(x)[1+dƒ(x)/(α/β)]" if kind == "BED" else "EQD2(x) = BED(x) / [1+2/(α/β)]",
                         "interpretation": (
                             "Voxelwise conventional-LQ biologically effective dose. It is a model-derived reference quantity, not physical dose or a clinical outcome."
@@ -95,7 +95,7 @@ def prepare_layer31_viewer_data(case: ASCENDCase) -> Layer31ViewerData:
             metadata["voxel_survival_MLQ"] = {
                 "label": "Tumour MLQ model-derived surviving fraction", "units": "fraction", "alpha_beta_gy": None,
                 "palette": "survival",
-                "category": "3.1B tumour response", "equation": "SF(x) = exp[-Σf Kƒ(x)]",
+                "category": "Tumour response", "equation": "SF(x) = exp[-Σf Kƒ(x)]",
                 "interpretation": "Modelled direct surviving fraction after the declared fraction events. Lower values represent stronger modelled direct effect. This is not TCP.",
                 "tissue_scope": "tumour",
             }
@@ -109,7 +109,7 @@ def prepare_layer31_viewer_data(case: ASCENDCase) -> Layer31ViewerData:
             metadata["negative_log10_survival_MLQ"] = {
                 "label": "MLQ survival contrast · −log₁₀(SF)", "units": "dimensionless", "alpha_beta_gy": None,
                 "palette": "survival",
-                "category": "3.1B tumour response · display transform", "equation": "−log₁₀[SF_MLQ(x)]",
+                "category": "Tumour response · display transform", "equation": "−log₁₀[SF_MLQ(x)]",
                 "interpretation": "Higher values mean lower model-predicted surviving fraction. Values are transformed for display only; numerical summaries retain SF.",
                 "numerical_clipping_warning": "MLQ_SF_NUMERICAL_CLIPPING" if sf_clipped_count else None,
                 "numerically_clipped_voxels": sf_clipped_count,
@@ -120,7 +120,7 @@ def prepare_layer31_viewer_data(case: ASCENDCase) -> Layer31ViewerData:
             metadata["course_effect_MLQ"] = {
                 "label": "Accumulated MLQ effect", "units": "dimensionless effect", "alpha_beta_gy": None,
                 "palette": "effect",
-                "category": "3.1B tumour response", "equation": "K(x) = Σf [αdƒ+βG(xƒ)dƒ²]",
+                "category": "Tumour response", "equation": "K(x) = Σf [αdƒ+βG(xƒ)dƒ²]",
                 "interpretation": "Accumulated model exponent before conversion to survival. Larger values produce lower modelled surviving fraction; this is not probability of control.",
                 "numerical_clipping_warning": "MLQ_SF_NUMERICAL_CLIPPING" if sf_clipped_count else None,
                 "numerically_clipped_voxels": sf_clipped_count,
@@ -135,7 +135,7 @@ def prepare_layer31_viewer_data(case: ASCENDCase) -> Layer31ViewerData:
                 metadata[normal_key] = {
                     "label": "Normal-tissue MLQ model-derived surviving fraction",
                     "units": "fraction", "alpha_beta_gy": None, "palette": "survival",
-                    "category": "3.1C normal-tissue response field",
+                    "category": "Normal-tissue response field",
                     "equation": "SF_N(x) = exp[-Σf K_N,f(x)]",
                     "interpretation": "Normal-tissue MLQ response for OAR display using the complete declared normal kinetic parameter set. This is not NTCP or toxicity.",
                     "tissue_scope": "normal",
@@ -147,7 +147,7 @@ def prepare_layer31_viewer_data(case: ASCENDCase) -> Layer31ViewerData:
                 metadata["negative_log10_survival_MLQ_normal_tissue"] = {
                     "label": "Normal-tissue MLQ survival contrast · −log₁₀(SF)",
                     "units": "dimensionless", "alpha_beta_gy": None, "palette": "survival",
-                    "category": "3.1C normal-tissue response · display transform",
+                    "category": "Normal-tissue response · display transform",
                     "equation": "−log₁₀[SF_N,MLQ(x)]",
                     "interpretation": "Higher values mean lower model-predicted normal-tissue survival. This display transform is not NTCP or toxicity.",
                     "tissue_scope": "normal", "numerically_clipped_voxels": normal_clipped_count,
@@ -156,7 +156,7 @@ def prepare_layer31_viewer_data(case: ASCENDCase) -> Layer31ViewerData:
                 fields["course_effect_MLQ_normal_tissue"] = -np.log(normal_clipped).astype(np.float32)
                 metadata["course_effect_MLQ_normal_tissue"] = {
                     "label": "Normal-tissue accumulated MLQ effect", "units": "dimensionless effect",
-                    "alpha_beta_gy": None, "palette": "effect", "category": "3.1C normal-tissue response",
+                    "alpha_beta_gy": None, "palette": "effect", "category": "Normal-tissue response",
                     "equation": "K_N(x) = Σf [α_Ndƒ+β_NG_N(xƒ)dƒ²]",
                     "interpretation": "Accumulated normal-tissue model effect for OAR display. This is not NTCP or toxicity.",
                     "tissue_scope": "normal", "numerically_clipped_voxels": normal_clipped_count,
@@ -199,12 +199,12 @@ def prepare_layer31_viewer_data(case: ASCENDCase) -> Layer31ViewerData:
                 fields[key] = np.asarray(archive[key], dtype=np.float32)
                 metadata[key] = {
                     "label": label, "units": units, "alpha_beta_gy": None,
-                    "palette": "tcp_residual", "category": "3.1D direct-clonogenic TCP",
+                    "palette": "tcp_residual", "category": "Direct-clonogenic TCP",
                     "equation": "mu_i = rho V_i exp(-Psi_i + Phi_rep)" if "residual" in key else "M_i = exp(-Psi_i + Phi_rep)",
                     "interpretation": interpretation,
                 }
     if not case.layer1.result_path:
-        raise ValueError("Validated Layer 1 masks are unavailable.")
+        raise ValueError("Validated Module 1 masks are unavailable.")
     _record, _dose, stored_masks = handoff.load_handoff(Path(case.layer1.result_path).parent)
     masks: dict[str, np.ndarray] = {}
     inventory = (case.layer1.result or {}).get("manifest", {}).get("roi_inventory", [])
@@ -250,10 +250,10 @@ def prepare_layer31_viewer_data(case: ASCENDCase) -> Layer31ViewerData:
             label = f"Tissue: {(inventory_item or {}).get('original_name') or assignment.get('roi_name') or name}"
             masks[label] = np.asarray(stored_masks[name], dtype=bool)
     if not masks:
-        raise ValueError("No validated Layer 1 masks are available to the Layer 3.1 viewer.")
+        raise ValueError("No validated Module 1 masks are available to the radiobiology viewer.")
     # Add deterministic tumour-region focus masks for interactive explanation.
-    # These are presentation masks derived only from validated Layer 1 masks;
-    # they do not alter Layer 3.1 calculations or stored regional endpoints.
+    # These are presentation masks derived only from validated Module 1 masks;
+    # they do not alter Radiobiological response modelling calculations or stored regional endpoints.
     gtv = role_masks.get("GTV")
     if gtv is not None:
         high = role_masks.get("VTV_H", np.zeros_like(gtv)) & gtv
@@ -265,7 +265,7 @@ def prepare_layer31_viewer_data(case: ASCENDCase) -> Layer31ViewerData:
         masks["Region: Other GTV"] = other
     shape = next(iter(fields.values())).shape
     if any(value.shape != shape for value in fields.values()) or any(value.shape != shape for value in masks.values()):
-        raise ValueError("Layer 3.1 viewer fields and masks do not share one validated geometry.")
+        raise ValueError("Radiobiological response modelling viewer fields and masks do not share one validated geometry.")
     geometry = dict(layer31a.get("geometry") or {})
     geometry["spacing"] = geometry.get("spacing", geometry.get("in_plane_spacing_mm"))
     for key, values in fields.items():

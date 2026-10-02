@@ -44,7 +44,7 @@ class WorkstationRTStructPageMixin:
             "RESEARCH MODELLED BIOLOGICAL CONTOURS · NOT CLINICALLY VALIDATED · EXPORTED RTSTRUCT IS UNAPPROVED"
         ))
         workflow = QLabel(
-            "Stored Layer 3 field → patient-space sampling on each original CT plane → absolute threshold → "
+            "Stored Radiobiology field → patient-space sampling on each original CT plane → absolute threshold → "
             "unsmoothed closed planar contours → RTSTRUCT write/read verification → mask round-trip QA. "
             "The source clinical RTSTRUCT is never modified."
         )
@@ -70,7 +70,7 @@ class WorkstationRTStructPageMixin:
         self.rtstruct_domain.addItem("Gross tumour volume only", "gtv")
         self.rtstruct_domain.addItem("Complete stored field domain", "field")
         form.addRow("Contour domain", self.rtstruct_domain)
-        self.rtstruct_field_warning = QLabel("Run Layer 3.1 or Layer 3.2 to make voxel fields available.")
+        self.rtstruct_field_warning = QLabel("Run Radiobiological response modelling or Non-local biological modelling to make voxel fields available.")
         self.rtstruct_field_warning.setWordWrap(True)
         self.rtstruct_field_warning.setObjectName("sectionDescription")
         form.addRow("Interpretation", self.rtstruct_field_warning)
@@ -116,7 +116,7 @@ class WorkstationRTStructPageMixin:
         self.rtstruct_operator.setEnabled(enabled)
         self.rtstruct_domain.setEnabled(enabled)
         if not enabled:
-            self.rtstruct_export_status.setText("Run Layer 3.1 or Layer 3.2 before exporting biological structures.")
+            self.rtstruct_export_status.setText("Run Radiobiological response modelling or Non-local biological modelling before exporting biological structures.")
 
     def _biological_rtstruct_field_changed(self) -> None:
         field_id = self.rtstruct_field.currentData()
