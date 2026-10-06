@@ -37,6 +37,33 @@ def test_repopulation_is_monotonic_and_distinct_from_radiation_only() -> None:
     assert second["repopulation_corrected"]["tcp"] < first["repopulation_corrected"]["tcp"]
 
 
+def test_tcp_scalar_only_mode_preserves_endpoints_without_volume_fields() -> None:
+    mask = np.ones((3, 4, 5), dtype=bool)
+    survival = np.linspace(0.001, 0.8, mask.size).reshape(mask.shape)
+    full, fields = compute_poisson_tcp(
+        survival, mask, 0.002, 2.0e5, phi_repopulation=0.2,
+    )
+    scalar_only, omitted = compute_poisson_tcp(
+        survival,
+        mask,
+        0.002,
+        2.0e5,
+        phi_repopulation=0.2,
+        materialise_fields=False,
+    )
+    assert scalar_only == full
+    assert omitted == {}
+    assert set(fields) == {
+        "residual_clonogen_field_radiation_only",
+        "residual_clonogen_field_repopulation_corrected",
+        "residual_clonogen_density_repopulation_corrected",
+        "net_clonogenic_multiplier",
+        "residual_clonogen_fraction_of_total",
+        "log10_residual_clonogen_burden",
+    }
+    assert all(field.dtype == np.float32 for field in fields.values())
+
+
 def test_compartment_reconstruction_and_residual_fractions() -> None:
     mask = np.ones((2, 2, 2), dtype=bool)
     high = np.zeros_like(mask); high[0] = True

@@ -11,7 +11,7 @@ import numpy as np
 from ascend.layer3.history import FractionHistory, GateResult
 from ascend.validation.provenance import canonical_hash, file_hash
 
-from .basis import _deterministic_npz
+from .basis import _deterministic_npz, array_sha256
 from .models import LQBiologicalBasis, ROIParameterAssignment
 
 
@@ -60,8 +60,12 @@ def build_spatial_lq_result(
         },
     ))
     arrays: dict[str, np.ndarray] = {}
-    max_fraction = np.asarray(fraction_history.maximum_fraction_dose_field, dtype=np.float32)
-    if materialise_fields:
+    warning_configured = high_dose_warning_threshold_gy is not None
+    max_fraction = (
+        np.asarray(fraction_history.maximum_fraction_dose_field, dtype=np.float32)
+        if materialise_fields or warning_configured else None
+    )
+    if materialise_fields and max_fraction is not None:
         arrays["maximum_fraction_dose_gy"] = max_fraction
     field_records: list[dict[str, Any]] = []
     for alpha_beta in sorted({float(item.alpha_beta_gy) for item in assignments}):
@@ -89,11 +93,10 @@ def build_spatial_lq_result(
             "parameter_sources": sorted({item.parameter_source for item in bound}),
             "calculation_order": "fraction_event_voxel_transform_then_roi_sampling",
         })
-    warning_configured = high_dose_warning_threshold_gy is not None
     warning_provenance = dict(high_dose_warning_provenance or {})
     warning_mask = (
         max_fraction >= float(high_dose_warning_threshold_gy)
-        if warning_configured else None
+        if warning_configured and max_fraction is not None else None
     )
     if warning_mask is not None:
         arrays["LQ_high_dose_warning_mask"] = warning_mask.astype(np.uint8)
@@ -116,9 +119,7 @@ def build_spatial_lq_result(
             "basis_cache_path": basis.cache_path,
             "array_key": "P_gy",
             "basis_hash": basis.basis_hash,
-            "array_sha256": hashlib.sha256(
-                np.ascontiguousarray(basis.p_map, dtype=np.float32).view(np.uint8)
-            ).hexdigest(),
+            "array_sha256": array_sha256(basis.p_map),
         },
     }
     if materialise_fields:

@@ -334,6 +334,39 @@ class Layer31Service:
             raise ValueError("Validated ROI mask is unavailable for Layer 3.1 assignment.")
         return masks[standard]
 
+    @staticmethod
+    def _required_mask_keys(case: ASCENDCase, layer1: dict[str, Any]) -> set[str]:
+        """Resolve the smallest mask set needed by the configured Module 3 run."""
+        keys: set[str] = set()
+        for value in case.effective_structure_roles.values():
+            if isinstance(value, str):
+                keys.add(value)
+            elif isinstance(value, list):
+                keys.update(str(item) for item in value)
+        inventory = layer1.get("manifest", {}).get("roi_inventory", [])
+        canonical_by_identity = {
+            identity_key(item["roi_identity"]): str(item.get("canonical_mapping") or "")
+            for item in inventory
+            if item.get("roi_identity") and item.get("canonical_mapping")
+        }
+        for assignment in case.configuration.layer31_roi_parameters:
+            identity = assignment.get("roi_identity")
+            if isinstance(identity, dict):
+                canonical = canonical_by_identity.get(identity_key(identity))
+                if canonical:
+                    keys.add(canonical)
+        for identity in case.configuration.layer31c_oar_rois:
+            if isinstance(identity, dict):
+                canonical = canonical_by_identity.get(identity_key(identity))
+                if canonical:
+                    keys.add(canonical)
+        return keys
+
+    def _load_required_masks(self, case: ASCENDCase) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
+        directory = Path(case.layer1.result_path or "").parent
+        layer1 = load_result(directory)
+        return load_masks(directory, self._required_mask_keys(case, layer1))
+
     def build_basis_with_history(self, case: ASCENDCase) -> tuple[Any, list[dict[str, Any]], Any]:
         """Reconstruct fraction events once, then build/cache authoritative P/Q."""
         components = self._components(case)
@@ -414,8 +447,7 @@ class Layer31Service:
             output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
             return LayerRun("layer3_1", "blocked", "not_interpretable", identifier, case.layer1.run_id, str(output), payload, list(basis_result.warnings), basis_result.reason)
         basis: LQBiologicalBasis = basis_result.basis
-        layer1_dir = Path(case.layer1.result_path).parent
-        layer1, masks = load_masks(layer1_dir)
+        layer1, masks = self._load_required_masks(case)
         treatment_context = TreatmentContext.from_case(case.configuration, layer1.get("manifest", {}))
         fraction_history = history_build.history
         if fraction_history is not None:
@@ -722,7 +754,7 @@ class Layer31Service:
         basis_result, configured_components, history_build = self.build_basis_with_history(case)
         if basis_result.basis is None:
             raise ValueError(basis_result.reason or "P/Q basis is unavailable.")
-        layer1, masks = load_masks(Path(case.layer1.result_path or "").parent)
+        layer1, masks = self._load_required_masks(case)
         treatment_context = TreatmentContext.from_case(case.configuration, layer1.get("manifest", {}))
         if history_build.history is None:
             raise ValueError(history_build.reason or "BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
@@ -789,7 +821,7 @@ class Layer31Service:
         basis_result, configured_components, history_build = self.build_basis_with_history(case)
         if basis_result.basis is None:
             raise ValueError(basis_result.reason or "Layer 3.1 basis is unavailable.")
-        layer1, masks = load_masks(Path(case.layer1.result_path).parent)
+        layer1, masks = self._load_required_masks(case)
         treatment_context = TreatmentContext.from_case(case.configuration, layer1.get("manifest", {}))
         if history_build.history is None:
             raise ValueError(history_build.reason or "BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")

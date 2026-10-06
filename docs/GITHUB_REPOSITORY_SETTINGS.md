@@ -50,8 +50,8 @@ Create or synchronise the labels defined in `.github/labels.yml`: `validation`, 
 After all required checks pass on `main`, create the immutable tag:
 
 ```bash
-git tag -s v2.2.0-retrospective -m "ASCEND 2.2.0 managed auxiliary component dose workflow"
-git push origin v2.2.0-retrospective
+git tag -s v2.3.0-retrospective -m "ASCEND 2.3.0 memory-bounded auxiliary radiobiology workflow"
+git push origin v2.3.0-retrospective
 ```
 
 The release workflow rejects a tag that does not match the package version, reruns verification, builds the wheel and source archive, creates SHA-256 checksums, and publishes the artifacts to the private GitHub release.
@@ -61,7 +61,7 @@ The release workflow rejects a tag that does not match the package version, reru
 Every retrospective result must record:
 
 ```text
-ascend_version: 2.2.0
+ascend_version: 2.3.0
 git_commit: <40-character SHA>
 configuration_hash: <SHA-256>
 parameter_set_ids: [<versioned IDs>]

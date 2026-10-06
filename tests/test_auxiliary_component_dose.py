@@ -142,6 +142,35 @@ def test_auxiliary_plan_total_is_published_and_registered(tmp_path: Path) -> Non
     assert np.allclose(cert_event.combined_fraction_dose_field, 2.0)
 
 
+def test_complete_layer31_basis_accepts_managed_auxiliary_component(tmp_path: Path) -> None:
+    frame_uid = generate_uid()
+    plan_uid = generate_uid()
+    case = _primary_case(tmp_path, frame_uid)
+    plan_path, dose_path = tmp_path / "cert-plan.dcm", tmp_path / "cert-dose.dcm"
+    _write_plan(plan_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=plan_uid, fractions=10)
+    _write_dose(dose_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=plan_uid)
+    controller = ApplicationController(case)
+    controller.add_auxiliary_component_dose(dose_path, plan_path)
+
+    basis_result, components, history_build = controller.layer31_service.build_basis_with_history(case)
+
+    assert basis_result.reason is None
+    assert basis_result.basis is not None
+    assert history_build.history is not None
+    assert [item["component_id"] for item in components] == ["LRT", "cERT"]
+    assert [item.component_id for item in basis_result.basis.components] == ["LRT", "cERT"]
+    assert {item.treatment_component for item in basis_result.basis.roi_history} == {"LRT"}
+    assert np.allclose(basis_result.basis.p_map[0, 0, 0], 25.0)
+    assert np.allclose(basis_result.basis.p_map[10, 6, 6], 40.0)
+    assert np.allclose(basis_result.basis.q_map[0, 0, 0], 65.0)
+    assert np.allclose(basis_result.basis.q_map[10, 6, 6], 440.0)
+
+    record = controller.run_layer31()
+    assert record.error is None
+    assert record.result is not None
+    assert record.result.get("reason") != "missing_validated_component_dose"
+
+
 def test_auxiliary_fraction_dose_is_not_divided_again(tmp_path: Path) -> None:
     frame_uid = generate_uid()
     plan_uid = generate_uid()
