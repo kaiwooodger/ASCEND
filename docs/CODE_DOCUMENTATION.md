@@ -2,7 +2,7 @@
 
 ## Scope
 
-ASCEND 2.2.0 production code is documented at three levels:
+ASCEND 2.3.0 production code is documented at three levels:
 
 1. Every unlocked Python module has a module contract.
 2. Every public Python class, function, and method has an interface docstring.

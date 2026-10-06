@@ -37,8 +37,11 @@ def load_native_dose(directory: Path) -> tuple[dict[str, Any], np.ndarray]:
     return result, dose
 
 
-def load_masks(directory: Path) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
-    """Load verified masks without decoding or converting the dose array."""
+def load_masks(
+    directory: Path,
+    required_keys: set[str] | None = None,
+) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
+    """Load only required verified masks without decoding the dose array."""
     result = load_result(directory)
     export = result.get("manifest", {}).get("mask_export", {})
     archive_path = Path(str(export.get("path") or ""))
@@ -50,7 +53,7 @@ def load_masks(directory: Path) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
         masks = {
             name: np.asarray(archive[name], dtype=bool)
             for name in archive.files
-            if name != "dose_gy"
+            if name != "dose_gy" and (required_keys is None or name in required_keys)
         }
     for name, mask in masks.items():
         expected = export.get("structures", {}).get(name, {}).get("mask_sha256")

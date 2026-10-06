@@ -14,6 +14,10 @@ import numpy as np
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from ascend.layer2.metrics.service import validated as layer21_handoff
+from ascend.layer1.component_dose import (
+    COMPONENT_DOSE_SCHEMA_VERSION,
+    load_auxiliary_component_dose,
+)
 from ascend.validation.provenance import canonical_hash, file_hash
 
 from .models import (
@@ -84,20 +88,33 @@ def _component_fraction(component: dict[str, Any], manifest: dict[str, Any]) -> 
 
 def _result_path(value: Any) -> Path:
     path = Path(str(value or ""))
-    return path if path.name == "layer1_result.json" else path / "layer1_result.json"
+    if path.name in {"layer1_result.json", "component_dose_result.json"}:
+        return path
+    auxiliary = path / "component_dose_result.json"
+    return auxiliary if auxiliary.is_file() else path / "layer1_result.json"
 
 
-def _load_layer1(path_value: Any) -> tuple[Path, dict[str, Any], np.ndarray, dict[str, Any]]:
+def _load_component(path_value: Any) -> tuple[Path, dict[str, Any], np.ndarray, dict[str, Any], str]:
     path = _result_path(path_value)
     if not path.is_file():
         raise LQBasisError("missing_validated_component_dose")
+    if path.name == "component_dose_result.json":
+        try:
+            result, dose = load_auxiliary_component_dose(path)
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+            raise LQBasisError("missing_validated_component_dose") from exc
+        manifest = result.get("manifest", {})
+        geometry = _geometry_payload(manifest, dose.shape)
+        return path, manifest, dose, geometry, "auxiliary_component"
     layer1, dose, _masks = layer21_handoff.load_handoff(path.parent)
     manifest = layer1.get("manifest", {})
     geometry = _geometry_payload(manifest, dose.shape)
-    return path, manifest, dose, geometry
+    return path, manifest, dose, geometry, "layer1"
 
 
-def _load_layer1_metadata(path_value: Any) -> tuple[Path, dict[str, Any], tuple[int, ...], dict[str, Any]]:
+def _load_component_metadata(
+    path_value: Any,
+) -> tuple[Path, dict[str, Any], tuple[int, ...], dict[str, Any], str]:
     """Load provenance/geometry without decoding the large dose array."""
     path = _result_path(path_value)
     if not path.is_file():
@@ -106,18 +123,37 @@ def _load_layer1_metadata(path_value: Any) -> tuple[Path, dict[str, Any], tuple[
         result = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise LQBasisError("missing_validated_component_dose") from exc
+    source_kind = "auxiliary_component" if path.name == "component_dose_result.json" else "layer1"
+    if source_kind == "auxiliary_component" and (
+        result.get("schema_version") != COMPONENT_DOSE_SCHEMA_VERSION
+        or not result.get("eligibility", {}).get("layer3_component_eligible")
+    ):
+        raise LQBasisError("missing_validated_component_dose")
     manifest = result.get("manifest", {})
     raw_shape = (manifest.get("validated_geometry") or {}).get("shape")
     if not isinstance(raw_shape, list) or len(raw_shape) != 3:
         raise LQBasisError("missing_validated_component_geometry")
     shape = tuple(map(int, raw_shape))
-    return path, manifest, shape, _geometry_payload(manifest, shape)
+    return path, manifest, shape, _geometry_payload(manifest, shape), source_kind
 
 
 def _basis_hash(p_map: np.ndarray, q_map: np.ndarray, metadata_hash: str) -> str:
     digest = hashlib.sha256(metadata_hash.encode("ascii"))
-    digest.update(np.ascontiguousarray(p_map, dtype=np.float32).tobytes())
-    digest.update(np.ascontiguousarray(q_map, dtype=np.float32).tobytes())
+    for array in (p_map, q_map):
+        contiguous = np.ascontiguousarray(array, dtype=np.float32).view(np.uint8).reshape(-1)
+        view = memoryview(contiguous)
+        for start in range(0, contiguous.size, 8 * 1024 * 1024):
+            digest.update(view[start:start + 8 * 1024 * 1024])
+    return digest.hexdigest()
+
+
+def array_sha256(array: np.ndarray) -> str:
+    """Hash a float32 array in bounded chunks without creating a bytes copy."""
+    digest = hashlib.sha256()
+    contiguous = np.ascontiguousarray(array, dtype=np.float32).view(np.uint8).reshape(-1)
+    view = memoryview(contiguous)
+    for start in range(0, contiguous.size, 8 * 1024 * 1024):
+        digest.update(view[start:start + 8 * 1024 * 1024])
     return digest.hexdigest()
 
 
@@ -126,7 +162,7 @@ def _cache_directory(case_root: Path, key: str) -> Path:
 
 
 def _deterministic_npz(path: Path, arrays: dict[str, np.ndarray]) -> None:
-    """Write stable NPY members in fixed ZIP order with normalized metadata."""
+    """Write stable NPY members without loading encoded arrays back into RAM."""
     with ZipFile(path, "w", compression=ZIP_DEFLATED, compresslevel=6) as archive:
         for key in sorted(arrays):
             temporary = path.parent / f".{key}.npy"
@@ -135,7 +171,8 @@ def _deterministic_npz(path: Path, arrays: dict[str, np.ndarray]) -> None:
                 info = ZipInfo(f"{key}.npy", date_time=(1980, 1, 1, 0, 0, 0))
                 info.compress_type = ZIP_DEFLATED
                 info.external_attr = 0o600 << 16
-                archive.writestr(info, temporary.read_bytes(), compress_type=ZIP_DEFLATED, compresslevel=6)
+                with temporary.open("rb") as reader, archive.open(info, "w") as writer:
+                    shutil.copyfileobj(reader, writer, length=1024 * 1024)
             finally:
                 temporary.unlink(missing_ok=True)
 
@@ -303,7 +340,9 @@ def build_basis(
             method = str(component.get("fraction_dose_model") or (
                 "explicit_fraction_doses" if fraction_paths else "identical_fractions"
             ))
-            path_values = fraction_paths or [component.get("layer1_result_path")]
+            path_values = fraction_paths or [
+                component.get("component_dose_result_path") or component.get("layer1_result_path")
+            ]
             if method not in {"identical_fractions", "explicit_fraction_doses"}:
                 raise LQBasisError("unsupported_fraction_dose_model")
             if method == "identical_fractions" and len(path_values) != 1:
@@ -311,10 +350,10 @@ def build_basis(
             source_records: list[dict[str, Any]] = []
             for source_index, path_value in enumerate(path_values, 1):
                 if fraction_history is None:
-                    path, manifest, dose, geometry = _load_layer1(path_value)
+                    path, manifest, dose, geometry, source_kind = _load_component(path_value)
                     source_shape = tuple(dose.shape)
                 else:
-                    path, manifest, source_shape, geometry = _load_layer1_metadata(path_value)
+                    path, manifest, source_shape, geometry, source_kind = _load_component_metadata(path_value)
                 this_identity = canonical_hash(geometry)
                 if reference_geometry is None:
                     reference_geometry = geometry
@@ -325,11 +364,18 @@ def build_basis(
                     raise LQBasisError("incompatible_component_dose_geometry")
                 result_sha = file_hash(path)
                 dose_record = manifest.get("validated_native_dose", {})
-                dose_sha = str(dose_record.get("sha256") or manifest.get("input_file_hashes", {}).get("rtdose") or "")
+                component_export = manifest.get("component_dose_export", {})
+                dose_sha = str(
+                    component_export.get("sha256")
+                    or dose_record.get("sha256")
+                    or manifest.get("input_file_hashes", {}).get("rtdose")
+                    or ""
+                )
                 source_records.append({
                     "path": path,
                     "manifest": manifest,
                     "shape": source_shape,
+                    "source_kind": source_kind,
                     "result_sha": result_sha,
                     "dose_sha": dose_sha,
                     "dose_uid": str(manifest.get("rtdose_uid") or ""),
@@ -337,7 +383,8 @@ def build_basis(
                 timepoint = str(component.get("timepoint") or (
                     f"fraction_{source_index:03d}" if method == "explicit_fraction_doses" else "component_reference"
                 ))
-                history.extend(_roi_history(manifest, component_id, timepoint, geometry_identity, result_sha))
+                if source_kind == "layer1":
+                    history.extend(_roi_history(manifest, component_id, timepoint, geometry_identity, result_sha))
                 if fraction_history is None:
                     del dose
 
@@ -435,13 +482,13 @@ def build_basis(
             for prepared_component in prepared:
                 if prepared_component["method"] == "explicit_fraction_doses":
                     for source in prepared_component["sources"]:
-                        _path, _manifest, dose, _geometry = _load_layer1(source["path"])
+                        _path, _manifest, dose, _geometry, _source_kind = _load_component(source["path"])
                         np.add(p_map, dose, out=p_map, casting="unsafe")
                         np.add(q_map, np.square(dose, dtype=np.float32), out=q_map)
                         del dose
                 else:
                     source = prepared_component["sources"][0]
-                    _path, _manifest, dose, _geometry = _load_layer1(source["path"])
+                    _path, _manifest, dose, _geometry, _source_kind = _load_component(source["path"])
                     np.add(p_map, dose, out=p_map, casting="unsafe")
                     np.add(
                         q_map,

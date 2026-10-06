@@ -4,6 +4,17 @@ All notable ASCEND changes are recorded here. Releases follow immutable Git tags
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-10-07
+
+- Correct Module 3 auxiliary-component loading so managed `component_dose_result.json` sources satisfy the validated-dose contract instead of failing with `missing_validated_component_dose`.
+- Prevent auxiliary dose-only sources from creating duplicate ROI-history instances; primary Layer 1 remains the sole anatomical identity and mask authority.
+- Decode only masks required by the configured biological run instead of every rasterised structure in the Layer 1 archive.
+- Cache fraction-event statistics, hashes, course-history hashes, and maximum-fraction fields to prevent repeated full-volume scans and allocations.
+- Hash P/Q arrays in bounded chunks and stream deterministic cache archives instead of constructing full encoded byte copies in memory.
+- Avoid the maximum-fraction dose volume when neither field materialisation nor a high-dose warning requires it.
+- Release tumour-effect storage after survival conversion and omit six grid-sized TCP fields when full-map materialisation is disabled, including all TCP sensitivity iterations.
+- Add regression contracts for managed auxiliary Module 3 execution, selective mask loading, cached volume evidence, and scalar-only TCP equivalence.
+
 ## [2.2.0] - 2026-10-06
 
 - Add validated auxiliary treatment-component dose intake inside the primary LRT case without a second TPS-DVH, RTSTRUCT-mask, or case workflow.

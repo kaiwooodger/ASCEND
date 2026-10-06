@@ -242,7 +242,10 @@ def _normal_tissue_display_fields(
         effect, delivery_evidence = _course_effect(history, parameters)
     except ValueError:
         return {}, None
-    survival = np.exp(np.clip(-effect, math.log(np.finfo(np.float64).tiny), 0.0))
+    survival = np.empty_like(effect)
+    np.negative(effect, out=survival)
+    np.clip(survival, math.log(np.finfo(np.float64).tiny), 0.0, out=survival)
+    np.exp(survival, out=survival)
     return {
         "voxel_survival_MLQ_normal_tissue": np.asarray(survival, dtype=np.float32),
     }, {
@@ -310,7 +313,11 @@ def run_fraction_resolved_tumour_response(
             gate = GateResult("GATE_5_EUD_INVERSION", "BLOCKED", "EUD_INVERSION_FAILED", str(exc))
             return _blocked(MLQ_FORMALISM_ID, MLQ_FORMALISM_VERSION, f"EUD_INVERSION_FAILED: {exc}", [*gates, gate]), None
         gates.append(GateResult("GATE_5_EUD_INVERSION", "PASS", evidence=eud_record))
-    survival = np.exp(np.clip(-effect, math.log(np.finfo(np.float64).tiny), 0.0))
+    survival = np.empty_like(effect)
+    np.negative(effect, out=survival)
+    np.clip(survival, math.log(np.finfo(np.float64).tiny), 0.0, out=survival)
+    np.exp(survival, out=survival)
+    del effect
     regional = _regional_survival(case, masks, gtv, survival, mean_sf)
     artifacts: dict[str, Any] = {"materialisation_status": "not_materialised"}
     if materialise_fields:
@@ -388,7 +395,7 @@ def run_fraction_resolved_tumour_response(
         }),
     })
     result["result_id"] = f"{run_id}:3.1B:{result['input_hash'][:16]}"
-    state = {"history": history, "gtv_mask": gtv, "effect": effect, "survival": survival, "parameters": parameters,
+    state = {"history": history, "gtv_mask": gtv, "survival": survival, "parameters": parameters,
              "reference_schedule": schedule, "eud": result["tumour_eud_gy"], "result": result}
     return result, state
 
@@ -470,7 +477,11 @@ def run_tumour_alpha_beta_sensitivity(
                 solved = solve_effect_eud(equivalent_effect, parameters, list(schedule["delivery_times"]))
                 eud = float(solved["eud_gy"])
                 solver_status = str(solved["solver_status"])
-            survival = np.exp(np.clip(-effect, math.log(np.finfo(np.float64).tiny), 0.0))
+            survival = np.empty_like(effect)
+            np.negative(effect, out=survival)
+            np.clip(survival, math.log(np.finfo(np.float64).tiny), 0.0, out=survival)
+            np.exp(survival, out=survival)
+            del effect
             records.append({
                 "alpha_beta_gy": float(ratio), "alpha_per_gy": alpha, "beta_per_gy2": beta,
                 "sf2": raw["scenario_sf2"], "mean_tumour_survival_fraction": mean_sf,

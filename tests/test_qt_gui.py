@@ -213,7 +213,7 @@ class QtGuiTests(unittest.TestCase):
     def test_qt_workstation_has_complete_workflow(self) -> None:
         window = MainWindow()
         self.assertEqual(window.pages.count(), 12)
-        self.assertIn("ASCEND 2.2.0", window.windowTitle())
+        self.assertIn("ASCEND 2.3.0", window.windowTitle())
         self.assertEqual(window.navigation.count(), 16)
         buttons = [item.text() for item in window.pages.widget(5).findChildren(QPushButton)]
         self.assertIn("Run Spatial PVDR analysis", buttons)
@@ -359,9 +359,9 @@ class QtGuiTests(unittest.TestCase):
         window.close()
 
     def test_release_identity_is_the_200_production_workflow_interface(self) -> None:
-        self.assertEqual(__version__, "2.2.0")
+        self.assertEqual(__version__, "2.3.0")
         self.assertEqual(__release_series__, "ASCEND 2.x")
-        self.assertEqual(__release_name__, "Managed auxiliary component dose workflow")
+        self.assertEqual(__release_name__, "Memory-bounded auxiliary radiobiology workflow")
         self.assertIn("not clinically validated", __validation_scope__)
 
     def test_public_workstation_uses_modules_and_contains_no_layer_taxonomy(self) -> None:

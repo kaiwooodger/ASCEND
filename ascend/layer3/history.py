@@ -9,6 +9,7 @@ model is evaluated. Sequential components remain separate events.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import cached_property
 import hashlib
 import math
 from pathlib import Path
@@ -60,7 +61,8 @@ class FractionEvent:
     repeated_fraction_information: dict[str, Any] = field(default_factory=dict)
     provenance: dict[str, Any] = field(default_factory=dict)
 
-    def metadata(self) -> dict[str, Any]:
+    @cached_property
+    def _cached_metadata(self) -> dict[str, Any]:
         dose = np.asarray(self.combined_fraction_dose_field)
         return {
             "event_id": self.event_id,
@@ -84,6 +86,10 @@ class FractionEvent:
             "provenance": dict(self.provenance),
         }
 
+    def metadata(self) -> dict[str, Any]:
+        """Return immutable event evidence without rescanning the dose volume."""
+        return self._cached_metadata
+
 
 @dataclass(frozen=True)
 class FractionHistory:
@@ -96,15 +102,16 @@ class FractionHistory:
     warnings: tuple[str, ...]
     provenance: dict[str, Any]
 
-    @property
+    @cached_property
     def history_hash(self) -> str:
         return canonical_hash(self.metadata(include_hash=False))
 
-    @property
+    @cached_property
     def maximum_fraction_dose_field(self) -> np.ndarray:
         maximum = np.array(self.events[0].combined_fraction_dose_field, dtype=np.float32, copy=True)
         for event in self.events[1:]:
             np.maximum(maximum, np.asarray(event.combined_fraction_dose_field, dtype=np.float32), out=maximum)
+        maximum.setflags(write=False)
         return maximum
 
     def metadata(self, include_hash: bool = True) -> dict[str, Any]:
@@ -351,11 +358,13 @@ def _event(
     delivery_time = float(configured_times[0]) if configured_times and len(set(map(float, configured_times))) == 1 else None
     delivery_unit = str(configured_units[0]) if configured_units and len(set(map(str, configured_units))) == 1 else None
     event_id = f"F{biological_index:03d}_" + "_".join(components)
+    dose_field = np.ascontiguousarray(dose, dtype=np.float32)
+    dose_field.setflags(write=False)
     return FractionEvent(
         event_id=event_id, temporal_order=len(existing) + 1,
         biological_fraction_index=biological_index,
         physical_components=components, multiplicity=multiplicity,
-        combined_fraction_dose_field=np.ascontiguousarray(dose, dtype=np.float32),
+        combined_fraction_dose_field=dose_field,
         source_plan_identifiers=tuple(dict.fromkeys(source["plan_uid"] for source in sources)),
         source_dose_identifiers=tuple(dict.fromkeys(source["dose_uid"] for source in sources)),
         geometry_reference=next(iter({source["geometry_hash"] for source in sources})),

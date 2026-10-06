@@ -88,6 +88,7 @@ def compute_poisson_tcp(
     *,
     phi_repopulation: float = 0.0,
     spatial_partition: dict[str, np.ndarray] | None = None,
+    materialise_fields: bool = True,
 ) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
     """Aggregate validated survival into Poisson TCP without recalculating MLQ."""
     survival = np.asarray(survival_field, dtype=np.float64)
@@ -111,13 +112,11 @@ def compute_poisson_tcp(
         psi_selected = -np.log(selected)
     if np.any(psi_selected < 0) or np.isnan(psi_selected).any():
         raise ValueError("Derived tumour log-survival effect is invalid.")
-    radiation_mu = np.zeros(survival.shape, dtype=np.float64)
-    radiation_mu[tumour] = np.exp(math.log(initial_per_voxel) - psi_selected)
-    corrected_mu = np.zeros_like(radiation_mu)
-    corrected_mu[tumour] = np.exp(math.log(initial_per_voxel) - psi_selected + phi_repopulation)
+    radiation_selected = np.exp(math.log(initial_per_voxel) - psi_selected)
+    corrected_selected = radiation_selected * math.exp(phi_repopulation)
     initial = float(initial_per_voxel * int(tumour.sum()))
-    residual_radiation = float(np.sum(radiation_mu[tumour], dtype=np.float64))
-    residual_corrected = float(np.sum(corrected_mu[tumour], dtype=np.float64))
+    residual_radiation = float(np.sum(radiation_selected, dtype=np.float64))
+    residual_corrected = float(np.sum(corrected_selected, dtype=np.float64))
 
     def endpoint(residual: float) -> dict[str, Any]:
         ln_tcp = -residual
@@ -141,11 +140,12 @@ def compute_poisson_tcp(
             remainder = tumour & ~high & ~valley
             records = []
             for region_id, mask in (("VERTEX", high), ("VALLEY", valley), ("REMAINDER", remainder)):
-                burden = float(np.sum(corrected_mu[mask], dtype=np.float64))
+                selected_region = mask[tumour]
+                burden = float(np.sum(corrected_selected[selected_region], dtype=np.float64))
                 records.append({
                     "region_id": region_id, "voxel_count": int(mask.sum()),
                     "volume_cm3": float(mask.sum() * voxel_volume_cm3),
-                    "mean_radiation_survival_fraction": float(np.mean(survival[mask])) if mask.any() else None,
+                    "mean_radiation_survival_fraction": float(np.mean(selected[selected_region])) if mask.any() else None,
                     "expected_residual_clonogens": burden,
                     "residual_fraction": burden / residual_corrected if residual_corrected > 0 else 0.0,
                     "p0": math.exp(-burden) if burden < 745.0 else 0.0,
@@ -158,19 +158,29 @@ def compute_poisson_tcp(
                 "residual_fraction_sum": fraction_sum,
                 "region_semantics": "P0 values are compartment zero-survivor probabilities, not clinical compartment TCPs.",
             }
-    fields = {
-        "residual_clonogen_field_radiation_only": radiation_mu.astype(np.float32),
-        "residual_clonogen_field_repopulation_corrected": corrected_mu.astype(np.float32),
-        "residual_clonogen_density_repopulation_corrected": (corrected_mu / voxel_volume_cm3).astype(np.float32),
-        "net_clonogenic_multiplier": (survival * math.exp(phi_repopulation)).astype(np.float32),
-    }
-    fraction_field = np.zeros_like(corrected_mu, dtype=np.float64)
-    if residual_corrected > 0:
-        fraction_field[tumour] = corrected_mu[tumour] / residual_corrected
-    log_field = np.full_like(corrected_mu, np.nan, dtype=np.float64)
-    log_field[tumour] = np.log10(np.maximum(corrected_mu[tumour], np.finfo(np.float32).tiny))
-    fields["residual_clonogen_fraction_of_total"] = fraction_field.astype(np.float32)
-    fields["log10_residual_clonogen_burden"] = log_field.astype(np.float32)
+    fields: dict[str, np.ndarray] = {}
+    if materialise_fields:
+        radiation_mu = np.zeros(survival.shape, dtype=np.float32)
+        radiation_mu[tumour] = radiation_selected
+        corrected_mu = np.zeros(survival.shape, dtype=np.float32)
+        corrected_mu[tumour] = corrected_selected
+        corrected_density = np.empty_like(corrected_mu)
+        np.divide(corrected_mu, voxel_volume_cm3, out=corrected_density)
+        net_multiplier = np.empty(survival.shape, dtype=np.float32)
+        np.multiply(survival, math.exp(phi_repopulation), out=net_multiplier, casting="unsafe")
+        fraction_field = np.zeros(survival.shape, dtype=np.float32)
+        if residual_corrected > 0:
+            fraction_field[tumour] = corrected_selected / residual_corrected
+        log_field = np.full(survival.shape, np.nan, dtype=np.float32)
+        log_field[tumour] = np.log10(np.maximum(corrected_selected, np.finfo(np.float32).tiny))
+        fields = {
+            "residual_clonogen_field_radiation_only": radiation_mu,
+            "residual_clonogen_field_repopulation_corrected": corrected_mu,
+            "residual_clonogen_density_repopulation_corrected": corrected_density,
+            "net_clonogenic_multiplier": net_multiplier,
+            "residual_clonogen_fraction_of_total": fraction_field,
+            "log10_residual_clonogen_burden": log_field,
+        }
     return {
         "initial_clonogens": initial,
         "radiation_only": endpoint(residual_radiation),
@@ -259,11 +269,19 @@ def run_layer31d_tcp(
         partition = {"vertex": masks[high_key], "valley": masks[valley_key]}
     gates.append(_gate("VALID_SPATIAL_PARTITION", partition is not None, "VALID_SPATIAL_PARTITION_UNAVAILABLE",
                        {"vertex_key": high_key, "valley_key": valley_key}, optional=True))
-    summary, fields = compute_poisson_tcp(survival, tumour, voxel_cm3, density, phi_repopulation=phi, spatial_partition=partition)
+    should_materialise = case.configuration.layer31_materialise_full_maps_on_run if materialise_fields is None else bool(materialise_fields)
+    summary, fields = compute_poisson_tcp(
+        survival,
+        tumour,
+        voxel_cm3,
+        density,
+        phi_repopulation=phi,
+        spatial_partition=partition,
+        materialise_fields=should_materialise,
+    )
     if repopulation["status"] == "UNAVAILABLE":
         summary["repopulation_corrected"] = None
     artifacts: dict[str, Any] = {"materialisation_status": "not_materialised"}
-    should_materialise = case.configuration.layer31_materialise_full_maps_on_run if materialise_fields is None else bool(materialise_fields)
     if should_materialise:
         path = case.root / "derived" / "layer3_1" / f"{run_id}_tcp_fields.npz"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -320,7 +338,14 @@ def _sensitivity(summary: dict[str, Any], survival: np.ndarray, tumour: np.ndarr
         density = float(raw)
         if not math.isfinite(density) or density <= 0:
             raise ValueError("TCP sensitivity clonogen densities must be finite and positive.")
-        values, _fields = compute_poisson_tcp(survival, tumour, voxel_cm3, density, spatial_partition=partition)
+        values, _fields = compute_poisson_tcp(
+            survival,
+            tumour,
+            voxel_cm3,
+            density,
+            spatial_partition=partition,
+            materialise_fields=False,
+        )
         records.append({"parameter": "clonogen_density_per_cm3", "value": density,
                         "tcp_radiation_only": values["radiation_only"]["tcp"],
                         "expected_surviving_clonogens": values["radiation_only"]["expected_surviving_clonogens"]})
