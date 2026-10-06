@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import json
 import sys
-from uuid import uuid4
 from pathlib import Path
 from typing import Any, Callable
 
-from PySide6.QtCore import QCoreApplication, QObject, QRunnable, QStandardPaths, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Qt, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication,
@@ -29,10 +28,10 @@ from PySide6.QtWidgets import (
 )
 
 from ascend import __validation_scope__, __version__
-from ascend.app.controller import ApplicationController
 from ascend.gui.theme import StatusPill, apply_dark_theme, public_text
 from ascend.gui.screen_layout import show_maximised_on_current_screen
 from ascend.gui.workstation_biology_pages import WorkstationBiologyPagesMixin
+from ascend.gui.workstation_case_actions import WorkstationCaseActionsMixin
 from ascend.gui.workstation_case_pages import WorkstationCasePagesMixin
 from ascend.gui.workstation_configuration import WorkstationConfigurationMixin
 from ascend.gui.workstation_layer31_configuration import WorkstationLayer31Mixin
@@ -50,7 +49,6 @@ from ascend.gui.workstation_widgets import (
 from ascend.gui.workstation_widgets import (
     heading as _heading,
 )
-from ascend.models.case import ASCENDCase
 
 __all__ = ["GraphCanvas", "VerticesQACanvas", "MainWindow", "launch", "supporting_output_rows"]
 
@@ -129,6 +127,7 @@ class Worker(QRunnable):
 class MainWindow(
     WorkstationLifecycleMixin,
     WorkstationPageBuilderMixin,
+    WorkstationCaseActionsMixin,
     WorkstationCasePagesMixin,
     WorkstationPhysicalPagesMixin,
     WorkstationBiologyPagesMixin,
@@ -298,6 +297,8 @@ class MainWindow(
         path = QFileDialog.getExistingDirectory(self, "Select DICOM case directory")
         if path:
             self.source_path.setText(path)
+            if not self.case_name.text().strip():
+                self.case_name.setText(Path(path).name)
 
     def _browse_tps_csv(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -327,18 +328,6 @@ class MainWindow(
                     f"Selected Eclipse reference folder: {path}. Endpoint mapping will run after DICOM import."
                 )
 
-    def _import_case(self) -> None:
-        source = self.source_path.text().strip()
-        if not source:
-            QMessageBox.critical(self, "ASCEND", "Select a DICOM case directory.")
-            return
-        selected_reference = self.tps_csv.text().strip()
-        if selected_reference:
-            self._pending_eclipse_reference = selected_reference
-        data_root = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))
-        case_root = data_root / "cases" / f"{Path(source).name or 'case'}-{uuid4().hex[:12]}"
-        self._work(lambda: self.controller.import_case(source, case_root), self._after_case_loaded)
-
     def _select_dicom_chain(self) -> None:
         chain_id = self.chain_select.currentData()
         if not chain_id:
@@ -364,20 +353,6 @@ class MainWindow(
             return
         removed = self.controller.clear_layer1_cache(confirmed=True)
         self.import_summary.setPlainText(json.dumps({"removed_entries": removed}, indent=2))
-
-    def _open_case(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Open ASCEND case", filter="ASCEND case (ascend_case.json);;JSON (*.json)")
-        if not path:
-            return
-        try:
-            # Opening an existing case uses its own persisted reference and must
-            # not inherit a path displayed for a previously open case.
-            self._pending_eclipse_reference = None
-            self.tps_csv.clear()
-            self.controller = ApplicationController(ASCENDCase.load(path))
-            self._after_case_loaded(None)
-        except Exception as exc:
-            QMessageBox.critical(self, "ASCEND", str(exc))
 
     def _after_case_loaded(self, _value: Any) -> None:
         pending_reference = self._pending_eclipse_reference or self.tps_csv.text().strip() or None

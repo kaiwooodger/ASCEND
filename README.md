@@ -1,4 +1,4 @@
-# ASCEND 2.0.0
+# ASCEND 2.2.0
 
 ASCEND is a Qt 6 workstation for DICOM-RT validation, lattice-radiotherapy dosimetry, and research radiobiology. It separates the workflow into three purpose-led modules:
 
@@ -50,6 +50,36 @@ ASCEND uses a consistent Qt 6 Fusion dark theme on macOS, Windows, and Linux.
 
 The interface preserves this order in its navigation. Disabled or blocked actions indicate an unmet prerequisite; the adjacent status and warning panels state the required correction.
 
+## Physical RTDOSE summation
+
+The installed `ascend-sum-rtdose` utility creates a derived DICOM `MULTI_PLAN` RTDOSE from two complete-plan physical RTDOSE objects that already share one patient, Frame of Reference, and voxel geometry. It performs no registration, resampling, or dose warping.
+
+```bash
+ascend-sum-rtdose LRT_RTDose.dcm cERT_RTDose.dcm composite_RTDose.dcm
+```
+
+The output is suitable for physical composite-dose QA. It is not a substitute for the component inputs to Module 3. For LRT+cERT survival modelling, retain the validated primary LRT result and add cERT through the managed auxiliary-component intake below. ASCEND then preserves the two source doses and their separate fraction counts.
+
+## Managed auxiliary cERT dose
+
+ASCEND 2.2.0 no longer requires a second full ASCEND case when cERT is needed
+only as a dose source for an already validated LRT case.
+
+1. Open the validated primary LRT case.
+2. Confirm that the selected primary LRT treatment component has its actual
+   fraction count.
+3. On Module 1 Validation, select **Add auxiliary treatment component**.
+4. Select the cERT RTDOSE and the RTPLAN referenced by that RTDOSE.
+5. Review the managed component record before configuring Module 3 tissue and
+   tumour-model parameters.
+
+The intake fails closed unless the cERT files match the primary patient and
+validated physical grid exactly. It accepts a DICOM `PLAN` total or `FRACTION`
+dose, records which representation was supplied, and never registers,
+resamples, deforms, or warps dose. The immutable result is stored below
+`validated/components/cERT/` in the primary case. Primary Layer 1 masks remain
+the sole anatomical masks used by Module 3.
+
 ## Verification
 
 ```bash
@@ -65,7 +95,7 @@ Linux headless GUI tests require Xvfb and the OpenGL/EGL runtime libraries used 
 
 ## Release identity
 
-Production results must record the ASCEND version, exact 40-character Git commit, configuration hash, and parameter-set identifiers. The immutable 2.0.0 release tag is `v2.0.0-retrospective`. GitHub Actions reruns the complete verification suite, builds the wheel and source archive, verifies the wheel outside the checkout, creates SHA-256 checksums, and publishes the GitHub release.
+Production results must record the ASCEND version, exact 40-character Git commit, configuration hash, and parameter-set identifiers. The immutable 2.2.0 release tag is `v2.2.0-retrospective`. GitHub Actions reruns the complete verification suite, builds the wheel and source archive, verifies the wheel outside the checkout, creates SHA-256 checksums, and publishes the GitHub release.
 
 ## Scope and safety
 

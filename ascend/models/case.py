@@ -46,6 +46,7 @@ class ASCENDCase:
     selected_chain_id: str | None = None
     chain_selection: dict[str, Any] = field(default_factory=dict)
     selected_objects: dict[str, str | list[str] | None] = field(default_factory=dict)
+    auxiliary_component_doses: list[dict[str, Any]] = field(default_factory=list)
     configuration: CaseConfiguration = field(default_factory=CaseConfiguration)
     effective_structure_roles: dict[str, str | list[str]] = field(default_factory=dict)
     layer1_status: str = Layer1Status.NOT_RUN.value

@@ -18,6 +18,7 @@ from ascend.dicom.relationships import select_chain
 from ascend.dicom.roi import resolve_name
 from ascend.dicom.rtplan_config import apply_unambiguous_rtplan_prefill, extract_rtplan_configuration
 from ascend.layer1.service import Layer1Service
+from ascend.layer1.component_dose import validate_auxiliary_component_dose
 from ascend.layer1.cache import Layer1Cache
 from ascend.layer2.graph.service import Layer22Service, OutsideValidatedScope
 from ascend.layer2.metrics.service import Layer21Service
@@ -566,6 +567,116 @@ class ApplicationController:
             self.state.update(busy=False)
             case.save()
         return record
+
+    def add_auxiliary_component_dose(
+        self,
+        rtdose_path: str | Path,
+        rtplan_path: str | Path,
+        *,
+        component_id: str = "cERT",
+        fraction_count: int | None = None,
+    ) -> dict[str, Any]:
+        """Validate a dose-only component and register it with the primary course."""
+        case = self.require_case()
+        selected_id = case.configuration.selected_treatment_component_id
+        primary = next(
+            (item for item in case.configuration.treatment_components if item.get("component_id") == selected_id),
+            None,
+        )
+        if primary is None:
+            raise ValueError(
+                "AUXILIARY_COMPONENT_PRIMARY_COMPONENT_REQUIRED: select the primary LRT treatment component "
+                "and its fraction count before adding cERT."
+            )
+        if str(primary.get("component_id")) == str(component_id):
+            raise ValueError("Auxiliary component ID must differ from the selected primary component ID.")
+        try:
+            primary_fraction_count = int(primary.get("fraction_count"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("The selected primary LRT component requires a positive fraction count.") from exc
+        if primary_fraction_count <= 0:
+            raise ValueError("The selected primary LRT component requires a positive fraction count.")
+
+        payload = validate_auxiliary_component_dose(
+            case,
+            rtdose_path,
+            rtplan_path,
+            component_id=component_id,
+            fraction_count=fraction_count,
+        )
+        manifest = payload["manifest"]
+        summary = {
+            "component_id": payload["component_id"],
+            "run_id": payload["run_id"],
+            "status": payload["status"],
+            "result_path": payload["result_path"],
+            "fraction_count": payload["fraction_count"],
+            "dose_representation": payload["dose_representation"],
+            "dose_summation_type": payload["dose_summation_type"],
+            "rtdose_uid": manifest["rtdose_uid"],
+            "rtplan_uid": manifest["rtplan_uid"],
+            "geometry_hash": manifest["geometry_hash"],
+        }
+        case.auxiliary_component_doses = [
+            item for item in case.auxiliary_component_doses
+            if str(item.get("component_id")) != str(component_id)
+        ] + [summary]
+
+        auxiliary_component = {
+            "component_id": str(component_id),
+            "component_type": "CERT",
+            "dose_object_uid": manifest["rtdose_uid"],
+            "plan_uid": manifest["rtplan_uid"],
+            "fraction_count": int(payload["fraction_count"]),
+            "prescription_gy": payload.get("prescription_gy"),
+            "source": "RTPLAN",
+            "geometry_hash": manifest["geometry_hash"],
+            "prescription_source": "RTPLAN" if payload.get("prescription_gy") is not None else None,
+            "provenance": {
+                "component_dose_result_path": payload["result_path"],
+                "dose_representation": payload["dose_representation"],
+            },
+        }
+        case.configuration.treatment_components = [
+            item for item in case.configuration.treatment_components
+            if str(item.get("component_id")) != str(component_id)
+        ] + [auxiliary_component]
+        primary_source = {
+            "component_id": str(primary["component_id"]),
+            "fraction_dose_model": "identical_fractions",
+            "layer1_result_path": case.layer1.result_path,
+            "fraction_count": primary_fraction_count,
+            "dose_representation": "cumulative_course_total",
+        }
+        auxiliary_source = {
+            "component_id": str(component_id),
+            "fraction_dose_model": "identical_fractions",
+            "component_dose_result_path": payload["result_path"],
+            "fraction_count": int(payload["fraction_count"]),
+            "dose_representation": payload["dose_representation"],
+            "managed_source": True,
+        }
+        retained_sources = [
+            item for item in case.configuration.layer31_component_sources
+            if str(item.get("component_id")) not in {str(primary["component_id"]), str(component_id)}
+        ]
+        case.configuration.layer31_component_sources = [primary_source, auxiliary_source, *retained_sources]
+        case.configuration.treatment_approach = "LRT_SEQUENTIAL_CERT"
+        case.configuration.treatment_delivery_mode = "sequential_lrt_boost"
+        case.configuration.dose_context = "composite_course"
+        case.configuration.prescription_context = "composite_course"
+        case.configuration.validate()
+        case.configuration_hash = canonical_hash(case.configuration.to_dict())
+        self.invalidate(["layer2_1", "layer2_2", "layer3_1", "layer3_2"], "auxiliary component dose changed")
+        case.save()
+        self._log(
+            "auxiliary_component_validated",
+            "INFO",
+            "layer1",
+            f"Registered {component_id} from {manifest['rtdose_uid']} with {payload['fraction_count']} fraction(s)",
+        )
+        self.state.update(message=f"Auxiliary component {component_id} validated and registered")
+        return payload
 
     def run_layer21(self) -> LayerRun:
         """Execute layer21 and return its explicit calculation state and evidence."""

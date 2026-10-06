@@ -35,16 +35,35 @@ def refresh_layer31(self, case: ASCENDCase) -> None:
         + (f"  ·  {public_text(record.error)}" if record.error else "")
     )
     gate_rows: list[list[Any]] = []
-    for gate in history.get("gate_results", []):
+    stored_gates = history.get("gate_results") or result.get("gate_results") or []
+    for gate in stored_gates:
         gate_rows.append([gate.get("gate_id"), gate.get("status"), gate.get("reason_code") or gate.get("detail") or gate.get("evidence")])
+    workflow_reason = record.error or result.get("reason")
+    if workflow_reason and not stored_gates:
+        gate_rows.append(["Workflow", "BLOCKED", workflow_reason])
     branch_specs = (
-        ("Spatial BED/EQD2", result.get("layer3_1a_conventional_lq") or {}),
-        ("Tumour survival/EUD", result.get("layer3_1b_high_dose_sfrt_response") or {}),
-        ("Therapeutic ratio", result.get("layer3_1c_modelled_therapeutic_ratio") or {}),
-        ("Spatial MLQ-Poisson TCP", result.get("layer3_1d_tumour_control_probability") or {}),
+        ("Spatial BED/EQD2", result.get("layer3_1a_conventional_lq") or {}, True),
+        ("Tumour survival/EUD", result.get("layer3_1b_high_dose_sfrt_response") or {}, True),
+        (
+            "Therapeutic ratio (optional)",
+            result.get("layer3_1c_modelled_therapeutic_ratio") or {},
+            bool(case.configuration.layer31c_oar_rois),
+        ),
+        (
+            "Spatial MLQ-Poisson TCP (optional)",
+            result.get("layer3_1d_tumour_control_probability") or {},
+            bool(case.configuration.layer31_tcp_parameters),
+        ),
     )
-    for label, branch in branch_specs:
-        gate_rows.append([label, branch.get("status") or branch.get("calculation_status") or "NOT RUN", branch.get("reason") or ", ".join(branch.get("warnings", [])) or "No blocking reason recorded"])
+    for label, branch, required in branch_specs:
+        if not branch and not required:
+            gate_rows.append([label, "OPTIONAL — NOT CONFIGURED", "This optional branch does not block tumour survival."])
+            continue
+        state = branch.get("status") or branch.get("calculation_status") or "NOT RUN"
+        reason = branch.get("reason") or "; ".join(branch.get("blocking_reasons") or []) or ", ".join(branch.get("warnings", []))
+        if not reason:
+            reason = workflow_reason or ("Required branch has not run." if required else "Optional branch is not configured.")
+        gate_rows.append([label, state, reason])
     _set_table(self.layer31_gate_table, gate_rows, "Run Radiobiological response modelling to evaluate prerequisite gates.")
     _set_table(self.layer31_history_table, [[
         event.get("temporal_order"), event.get("event_id"), ", ".join(event.get("physical_components", [])),

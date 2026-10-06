@@ -4,6 +4,14 @@ All notable ASCEND changes are recorded here. Releases follow immutable Git tags
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-10-06
+
+- Add validated auxiliary treatment-component dose intake inside the primary LRT case without a second TPS-DVH, RTSTRUCT-mask, or case workflow.
+- Validate patient identity, RTPLAN–RTDOSE linkage, Frame of Reference, physical dose type and units, finite non-negative dose, exact primary-grid compatibility, fraction count, and PLAN-total versus FRACTION-dose representation before publication.
+- Publish immutable case-local `component_dose_result.json` and dose archives, then register primary LRT and auxiliary cERT sources automatically for fraction-resolved Module 3 calculation.
+- Show top-level failed biological gates and controller errors instead of `No blocking reason recorded`; label therapeutic-ratio and TCP branches as optional when unconfigured.
+- Add explicit cERT-only and auxiliary-component treatment modes, stable user-controlled case storage names, and saved-case discovery.
+
 ## [2.0.0] - 2026-10-02
 
 - Replace the internal layer taxonomy throughout the Qt and browser interfaces with a purpose-led three-module workflow: Module 1 Validation, Module 2 Dosimetry, and Module 3 Radiobiology.

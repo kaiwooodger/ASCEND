@@ -214,6 +214,33 @@ def serialise_geometry(value: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def validated_dose_geometry_payload(manifest: dict[str, Any], shape: tuple[int, ...]) -> dict[str, Any]:
+    """Return the shared identity payload for validated spatial dose accumulation.
+
+    Layer 1 results and auxiliary component-dose results use this exact
+    representation.  Keeping the identity contract here prevents an intake
+    preflight from accepting a grid that Module 3 would later reject.
+    """
+    geometry = manifest.get("validated_geometry") or {}
+    spacing = manifest.get("dose_grid", {}).get("voxel_spacing_mm")
+    required = ("origin", "normal", "offsets", "spacing", "shape")
+    if not isinstance(spacing, list) or len(spacing) != 3 or any(key not in geometry for key in required):
+        raise DoseGeometryError("BIOLOGICAL_UPSTREAM_GEOMETRY_INVALID")
+    if tuple(map(int, geometry["shape"])) != tuple(shape):
+        raise DoseGeometryError("BIOLOGICAL_UPSTREAM_GEOMETRY_INVALID")
+    return {
+        "origin": geometry["origin"],
+        "row_dir": geometry.get("row_dir", geometry.get("row_direction")),
+        "col_dir": geometry.get("col_dir", geometry.get("column_direction")),
+        "normal": geometry["normal"],
+        "offsets": geometry["offsets"],
+        "spacing": geometry["spacing"],
+        "spacing_zyx_mm": spacing,
+        "shape": list(shape),
+        "frame_of_reference_uid": manifest.get("frame_of_reference_uid"),
+    }
+
+
 def validate_classic_image_series(datasets: list[Any]) -> dict[str, Any]:
     """Validate classic image series and raise a controlled error when requirements are not met."""
     if len(datasets) < 2:
