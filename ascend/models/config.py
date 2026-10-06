@@ -13,9 +13,12 @@ from ascend.report_options import DEFAULT_PDF_REPORT_OPTIONS, PDF_REPORT_OPTIONS
 TREATMENT_DELIVERY_MODES = (
     "simultaneous_integrated_lrt", "integrated_lrt_cert",
     "sequential_lrt_boost", "composite_course", "conventional_only",
-    "partial_volume_lrt", "other", "unknown",
+    "auxiliary_component", "partial_volume_lrt", "other", "unknown",
 )
-TREATMENT_APPROACHES = ("LRT_ALONE", "LRT_SEQUENTIAL_CERT", "LRT_INTEGRATED", "UNKNOWN")
+TREATMENT_APPROACHES = (
+    "LRT_ALONE", "CERT_ONLY", "LRT_SEQUENTIAL_CERT", "LRT_INTEGRATED",
+    "AUXILIARY_COMPONENT", "UNKNOWN",
+)
 DOSE_CONTEXTS = (
     "lrt_component", "conventional_component", "complete_single_plan",
     "composite_course", "unknown",

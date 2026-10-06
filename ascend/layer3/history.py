@@ -16,6 +16,8 @@ from typing import Any
 
 import numpy as np
 
+from ascend.dicom.geometry import DoseGeometryError, validated_dose_geometry_payload
+from ascend.layer1.component_dose import load_auxiliary_component_dose
 from ascend.layer3.layer1_handoff import load_native_dose
 from ascend.treatment.models import TreatmentContext
 from ascend.validation.provenance import canonical_hash, file_hash
@@ -138,31 +140,29 @@ def _result_directory(value: Any) -> Path:
     return source.parent if source.name == "layer1_result.json" else source
 
 
-def _geometry_payload(manifest: dict[str, Any], shape: tuple[int, ...]) -> dict[str, Any]:
-    geometry = manifest.get("validated_geometry") or {}
-    spacing = manifest.get("dose_grid", {}).get("voxel_spacing_mm")
-    required = ("origin", "normal", "offsets", "spacing", "shape")
-    if not isinstance(spacing, list) or len(spacing) != 3 or any(key not in geometry for key in required):
-        raise ValueError("BIOLOGICAL_UPSTREAM_GEOMETRY_INVALID")
-    if tuple(map(int, geometry["shape"])) != tuple(shape):
-        raise ValueError("BIOLOGICAL_UPSTREAM_GEOMETRY_INVALID")
-    return {
-        "origin": geometry["origin"], "row_dir": geometry.get("row_dir", geometry.get("row_direction")),
-        "col_dir": geometry.get("col_dir", geometry.get("column_direction")),
-        "normal": geometry["normal"], "offsets": geometry["offsets"],
-        "spacing": geometry["spacing"], "spacing_zyx_mm": spacing,
-        "shape": list(shape), "frame_of_reference_uid": manifest.get("frame_of_reference_uid"),
-    }
-
-
 def _load_source(value: Any) -> dict[str, Any]:
-    directory = _result_directory(value)
-    result_path = directory / "layer1_result.json"
-    if not result_path.is_file():
-        raise ValueError("BIOLOGICAL_COMPONENT_DOSE_UNAVAILABLE")
-    result, dose = load_native_dose(directory)
+    source = Path(str(value or "")).expanduser()
+    auxiliary_path = (
+        source / "component_dose_result.json" if source.is_dir()
+        else source if source.name == "component_dose_result.json"
+        else None
+    )
+    if auxiliary_path is not None and auxiliary_path.is_file():
+        result, dose = load_auxiliary_component_dose(auxiliary_path)
+        result_path = auxiliary_path.resolve()
+        representation = str(result.get("dose_representation") or "")
+    else:
+        directory = _result_directory(value)
+        result_path = directory / "layer1_result.json"
+        if not result_path.is_file():
+            raise ValueError("BIOLOGICAL_COMPONENT_DOSE_UNAVAILABLE")
+        result, dose = load_native_dose(directory)
+        representation = "cumulative_course_total"
     manifest = result.get("manifest", {})
-    geometry = _geometry_payload(manifest, dose.shape)
+    try:
+        geometry = validated_dose_geometry_payload(manifest, dose.shape)
+    except DoseGeometryError as exc:
+        raise ValueError(str(exc)) from exc
     if not np.isfinite(dose).all() or np.any(dose < 0):
         raise ValueError("BIOLOGICAL_COMPONENT_DOSE_INVALID")
     dose_uid = str(manifest.get("rtdose_uid") or "")
@@ -174,6 +174,7 @@ def _load_source(value: Any) -> dict[str, Any]:
         "geometry": geometry, "geometry_hash": canonical_hash(geometry),
         "dose_uid": dose_uid, "plan_uid": plan_uid,
         "result_path": str(result_path), "result_hash": file_hash(result_path),
+        "dose_representation": representation,
     }
 
 
@@ -217,14 +218,23 @@ def reconstruct_fraction_history(
                 fractions = [source["dose"] for source in sources]
                 repeated = False
             elif method == "identical_fractions":
-                source = _load_source(component.get("layer1_result_path"))
+                source = _load_source(
+                    component.get("component_dose_result_path") or component.get("layer1_result_path")
+                )
                 sources = [source]
                 count = _positive_fraction_count(component.get("fraction_count"))
-                fraction_dose = (
-                    source["dose"]
-                    if count == 1
-                    else np.multiply(source["dose"], 1.0 / float(count), dtype=np.float32)
-                )
+                representation = str(component.get("dose_representation") or source["dose_representation"])
+                if source["dose_representation"] and representation != source["dose_representation"]:
+                    raise ValueError("BIOLOGICAL_DOSE_REPRESENTATION_CONFLICT")
+                if representation == "per_fraction":
+                    fraction_dose = source["dose"]
+                elif representation == "cumulative_course_total":
+                    fraction_dose = (
+                        source["dose"] if count == 1
+                        else np.multiply(source["dose"], 1.0 / float(count), dtype=np.float32)
+                    )
+                else:
+                    raise ValueError("BIOLOGICAL_DOSE_REPRESENTATION_UNRESOLVED")
                 fractions = [fraction_dose]
                 repeated = count > 1
             else:

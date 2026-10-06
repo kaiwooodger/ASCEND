@@ -447,7 +447,7 @@ class WorkstationBiologyPagesMixin:
         self.layer31_source_model = QComboBox()
         self.layer31_source_model.addItem("Repeated identical fractions", "identical_fractions")
         self.layer31_source_model.addItem("Explicit per-fraction validated doses", "explicit_fraction_doses")
-        add_source = QPushButton("Add validated component source")
+        add_source = QPushButton("Add managed validated component source")
         add_source.clicked.connect(self._add_layer31_component_source)
         remove_source = QPushButton("Remove selected source")
         remove_source.clicked.connect(self._remove_layer31_component_source)

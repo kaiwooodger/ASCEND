@@ -53,6 +53,21 @@ class WorkstationCasePagesMixin:
         row.addWidget(run)
         row.addWidget(open_case)
         layout.addLayout(row)
+        identity_row = QHBoxLayout()
+        self.case_name = QLineEdit()
+        self.case_name.setPlaceholderText("Stable case name; defaults to the DICOM folder name")
+        identity_row.addWidget(QLabel("Case storage name"))
+        identity_row.addWidget(self.case_name, 1)
+        layout.addLayout(identity_row)
+        recent_row = QHBoxLayout()
+        self.recent_case_select = QComboBox()
+        self.recent_case_select.addItem("No saved ASCEND cases found", None)
+        open_recent = QPushButton("Open selected case")
+        open_recent.clicked.connect(self._open_recent_case)
+        recent_row.addWidget(QLabel("Saved cases"))
+        recent_row.addWidget(self.recent_case_select, 1)
+        recent_row.addWidget(open_recent)
+        layout.addLayout(recent_row)
         chain_explanation = QLabel(
             "DICOM chain selection chooses one UID-linked RTDOSE → RTPLAN → RTSTRUCT → planning-image series. "
             "It prevents dose, prescription, contours, and images from different plans or exports being combined. "
@@ -115,8 +130,10 @@ class WorkstationCasePagesMixin:
         self.treatment_approach = QComboBox()
         for label, value in (
             ("LRT alone", "LRT_ALONE"),
+            ("cERT only", "CERT_ONLY"),
             ("Sequential LRT + cERT", "LRT_SEQUENTIAL_CERT"),
             ("Integrated / SIB LRT", "LRT_INTEGRATED"),
+            ("Auxiliary dose component", "AUXILIARY_COMPONENT"),
             ("Unknown / not established", "UNKNOWN"),
         ):
             self.treatment_approach.addItem(label, value)
@@ -483,6 +500,22 @@ class WorkstationCasePagesMixin:
         row.addWidget(self.layer1_status_pill)
         row.addWidget(self.layer1_card, 1)
         layout.addLayout(row)
+        component_card, component_layout = self._card(
+            "Auxiliary treatment-component doses",
+            "After primary LRT validation, add a cERT RTDOSE and its referenced RTPLAN. ASCEND validates identity, linkage, physical dose, fraction representation, and exact primary-grid compatibility without creating a second case or requiring another TPS DVH.",
+        )
+        component_actions = QHBoxLayout()
+        add_component = QPushButton("Add auxiliary treatment component")
+        add_component.clicked.connect(self._add_auxiliary_component)
+        component_actions.addWidget(add_component)
+        component_actions.addStretch()
+        component_layout.addLayout(component_actions)
+        self.auxiliary_component_table = _table(
+            ["Component", "State", "Fractions", "Dose representation", "RTDOSE UID", "RTPLAN UID", "Geometry", "Managed artifact"]
+        )
+        self.auxiliary_component_table.setMaximumHeight(180)
+        component_layout.addWidget(self.auxiliary_component_table)
+        layout.addWidget(component_card)
         self.layer1_banner = WarningBanner("No Validation and data preparation warnings recorded.")
         layout.addWidget(self.layer1_banner)
         self.layer1_tabs = QTabWidget()

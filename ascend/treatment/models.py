@@ -10,7 +10,10 @@ from types import MappingProxyType
 from typing import Any
 
 
-TREATMENT_APPROACHES = ("LRT_ALONE", "LRT_SEQUENTIAL_CERT", "LRT_INTEGRATED", "UNKNOWN")
+TREATMENT_APPROACHES = (
+    "LRT_ALONE", "CERT_ONLY", "LRT_SEQUENTIAL_CERT", "LRT_INTEGRATED",
+    "AUXILIARY_COMPONENT", "UNKNOWN",
+)
 COMPONENT_TYPES = (
     "LRT", "CERT", "OTHER",
     "lrt", "conventional_rt", "integrated_plan", "composite_course", "unknown",
@@ -147,6 +150,8 @@ class TreatmentContext:
                 "integrated_lrt_cert": "LRT_INTEGRATED",
                 "sequential_lrt_boost": "LRT_SEQUENTIAL_CERT",
                 "partial_volume_lrt": "LRT_ALONE",
+                "conventional_only": "CERT_ONLY",
+                "auxiliary_component": "AUXILIARY_COMPONENT",
             }.get(self.treatment_delivery_mode, "UNKNOWN")
         if approach not in TREATMENT_APPROACHES:
             raise ValueError(f"Unsupported treatment approach: {approach}")

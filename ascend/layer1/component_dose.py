@@ -1,0 +1,312 @@
+"""Validated dose-only intake for auxiliary treatment components.
+
+An auxiliary component contributes physical dose and fraction history to the
+primary case.  It does not own anatomical masks, TPS-DVH bindings, or a second
+ASCEND case.  The primary Layer 1 result remains the sole anatomical source.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import shutil
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pydicom
+from pydicom.uid import RTDoseStorage, RTPlanStorage
+
+from ascend import __version__
+from ascend.dicom.geometry import (
+    DoseGeometryError,
+    normalise_rtdose_geometry,
+    serialise_geometry,
+    validated_dose_geometry_payload,
+)
+from ascend.dicom.rtplan_config import extract_rtplan_configuration
+from ascend.layer1.artifacts import deterministic_npz
+from ascend.layer1.cache import atomic_publish_directory, cleanup_abandoned, make_read_only, temporary_path
+from ascend.models.case import ASCENDCase
+from ascend.models.status import CalculationStatus
+from ascend.validation.provenance import canonical_hash, file_hash, run_id, software_identity
+
+
+COMPONENT_DOSE_SCHEMA_VERSION = "ASCEND-auxiliary-component-dose-v1"
+SUPPORTED_SUMMATION_TYPES = {
+    "PLAN": "cumulative_course_total",
+    "FRACTION": "per_fraction",
+}
+
+
+class ComponentDoseValidationError(ValueError):
+    """Report a fail-closed auxiliary component intake condition."""
+
+
+def _required_text(dataset: Any, name: str, source: Path) -> str:
+    value = str(getattr(dataset, name, "") or "").strip()
+    if not value:
+        raise ComponentDoseValidationError(
+            f"AUXILIARY_COMPONENT_DICOM_ATTRIBUTE_MISSING: {source.name} lacks {name}."
+        )
+    return value
+
+
+def _positive_integer(value: Any, label: str) -> int:
+    try:
+        numeric = float(value)
+        integer = int(numeric)
+    except (TypeError, ValueError) as exc:
+        raise ComponentDoseValidationError(f"{label} must be a positive integer.") from exc
+    if not math.isfinite(numeric) or integer <= 0 or numeric != integer:
+        raise ComponentDoseValidationError(f"{label} must be a positive integer.")
+    return integer
+
+
+def _read_dicom(path: str | Path, modality: str, sop_class_uid: str) -> tuple[Path, Any]:
+    source = Path(path).expanduser().resolve()
+    if not source.is_file():
+        raise ComponentDoseValidationError(f"Auxiliary {modality} file does not exist: {source}")
+    try:
+        dataset = pydicom.dcmread(source)
+    except Exception as exc:
+        raise ComponentDoseValidationError(f"Cannot read auxiliary {modality} file {source}: {exc}") from exc
+    if str(getattr(dataset, "Modality", "")).upper() != modality:
+        raise ComponentDoseValidationError(f"{source.name} is not {modality}.")
+    if str(getattr(dataset, "SOPClassUID", "")) != sop_class_uid:
+        raise ComponentDoseValidationError(f"{source.name} does not use the DICOM {modality} storage class.")
+    return source, dataset
+
+
+def _primary_geometry(case: ASCENDCase) -> tuple[dict[str, Any], str]:
+    current = {
+        CalculationStatus.COMPLETED.value,
+        CalculationStatus.COMPLETED_WITH_WARNINGS.value,
+    }
+    if case.layer1.calculation_status not in current or not case.layer1.result:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PRIMARY_LAYER1_REQUIRED: open a current validated primary LRT case first."
+        )
+    manifest = case.layer1.result.get("manifest") or {}
+    shape = tuple((manifest.get("validated_geometry") or {}).get("shape") or ())
+    try:
+        payload = validated_dose_geometry_payload(manifest, shape)
+    except (DoseGeometryError, TypeError, ValueError) as exc:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PRIMARY_GEOMETRY_INVALID: the primary Layer 1 geometry is unavailable."
+        ) from exc
+    return payload, canonical_hash(payload)
+
+
+def _fraction_count(plan_path: Path, dose_path: Path, explicit: int | None) -> tuple[int, dict[str, Any]]:
+    evidence = extract_rtplan_configuration(str(plan_path), str(dose_path))
+    candidates = sorted({int(item["fractions"]) for item in evidence.get("fraction_candidates", [])})
+    if explicit is not None:
+        count = _positive_integer(explicit, "Auxiliary component fraction count")
+        if len(candidates) == 1 and candidates[0] != count:
+            raise ComponentDoseValidationError(
+                "AUXILIARY_COMPONENT_FRACTION_CONFLICT: explicit fraction count differs from RTPLAN."
+            )
+        return count, evidence
+    if len(candidates) != 1:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_FRACTION_UNRESOLVED: RTPLAN must contain one unambiguous planned fraction count."
+        )
+    return candidates[0], evidence
+
+
+def validate_auxiliary_component_dose(
+    case: ASCENDCase,
+    rtdose_path: str | Path,
+    rtplan_path: str | Path,
+    *,
+    component_id: str = "cERT",
+    fraction_count: int | None = None,
+) -> dict[str, Any]:
+    """Validate and atomically publish one dose-only component artifact."""
+    component = str(component_id).strip()
+    if not component:
+        raise ComponentDoseValidationError("Auxiliary component ID must be non-empty.")
+    primary_geometry, primary_geometry_hash = _primary_geometry(case)
+    dose_path, dose = _read_dicom(rtdose_path, "RTDOSE", str(RTDoseStorage))
+    plan_path, plan = _read_dicom(rtplan_path, "RTPLAN", str(RTPlanStorage))
+
+    expected_patient = str(case.case_id or "").strip()
+    dose_patient = _required_text(dose, "PatientID", dose_path)
+    plan_patient = _required_text(plan, "PatientID", plan_path)
+    if not expected_patient or dose_patient != expected_patient or plan_patient != expected_patient:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PATIENT_MISMATCH: RTDOSE, RTPLAN, and the primary case must have one PatientID."
+        )
+
+    dose_uid = _required_text(dose, "SOPInstanceUID", dose_path)
+    plan_uid = _required_text(plan, "SOPInstanceUID", plan_path)
+    references = {
+        str(getattr(item, "ReferencedSOPInstanceUID", "") or "").strip()
+        for item in getattr(dose, "ReferencedRTPlanSequence", [])
+    }
+    if plan_uid not in references:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PLAN_LINK_MISMATCH: RTDOSE does not reference the selected RTPLAN."
+        )
+
+    if str(getattr(dose, "DoseType", "")).upper() != "PHYSICAL":
+        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_DOSE_TYPE: DoseType must be PHYSICAL.")
+    summation_type = str(getattr(dose, "DoseSummationType", "")).upper()
+    representation = SUPPORTED_SUMMATION_TYPES.get(summation_type)
+    if representation is None:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_REPRESENTATION_UNSUPPORTED: DoseSummationType must be PLAN or FRACTION."
+        )
+
+    try:
+        geometry = normalise_rtdose_geometry(dose, validate_pixels=True)
+    except DoseGeometryError as exc:
+        raise ComponentDoseValidationError(str(exc)) from exc
+    serial_geometry = serialise_geometry(geometry)
+    frame_uid = _required_text(dose, "FrameOfReferenceUID", dose_path)
+    plan_frame_uid = str(getattr(plan, "FrameOfReferenceUID", "") or "").strip()
+    if plan_frame_uid and plan_frame_uid != frame_uid:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_FRAME_MISMATCH: RTPLAN and RTDOSE FrameOfReferenceUID values differ."
+        )
+    source_manifest = {
+        "validated_geometry": serial_geometry,
+        "dose_grid": {"voxel_spacing_mm": list(map(float, geometry["spacing_zyx_mm"]))},
+        "frame_of_reference_uid": frame_uid,
+    }
+    source_geometry = validated_dose_geometry_payload(source_manifest, tuple(geometry["shape"]))
+    source_geometry_hash = canonical_hash(source_geometry)
+    if source_geometry_hash != primary_geometry_hash:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_GEOMETRY_MISMATCH: cERT and primary LRT doses do not share the exact validated "
+            "Frame of Reference, origin, orientation, offsets, spacing, and shape; no resampling was performed."
+        )
+
+    count, plan_evidence = _fraction_count(plan_path, dose_path, fraction_count)
+    try:
+        dose_gy = np.multiply(np.asarray(dose.pixel_array), float(dose.DoseGridScaling), dtype=np.float32)
+    except Exception as exc:
+        raise ComponentDoseValidationError(
+            f"AUXILIARY_COMPONENT_DOSE_DECODE_FAILED: {exc}"
+        ) from exc
+    if dose_gy.ndim != 3 or tuple(dose_gy.shape) != tuple(geometry["shape"]):
+        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_DOSE_SHAPE_INVALID")
+    if not np.isfinite(dose_gy).all() or np.any(dose_gy < 0):
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_DOSE_INVALID: physical dose must be finite and non-negative."
+        )
+
+    identifier = run_id("COMPONENT")
+    safe_component = re.sub(r"[^A-Za-z0-9._-]+", "_", component) or "component"
+    parent = case.root / "validated" / "components" / safe_component
+    parent.mkdir(parents=True, exist_ok=True)
+    cleanup_abandoned(parent)
+    destination = parent / identifier
+    staging = temporary_path(parent, "c")
+    staging.mkdir()
+    try:
+        archive = staging / "component_dose.npz"
+        deterministic_npz(archive, {"dose_gy": dose_gy})
+        del dose_gy
+        prescriptions = sorted({
+            float(item["dose_gy"]) for item in plan_evidence.get("prescription_candidates", [])
+        })
+        prescription = prescriptions[0] if len(prescriptions) == 1 else None
+        result_path = destination / "component_dose_result.json"
+        payload = {
+            "schema_version": COMPONENT_DOSE_SCHEMA_VERSION,
+            "software_version": __version__,
+            "run_id": identifier,
+            "status": "PASS",
+            "calculation_status": CalculationStatus.COMPLETED.value,
+            "interpretation_status": "protocol_interpretable",
+            "component_id": component,
+            "component_type": "CERT" if component.upper() == "CERT" else "OTHER",
+            "fraction_count": count,
+            "dose_representation": representation,
+            "dose_summation_type": summation_type,
+            "prescription_gy": prescription,
+            "eligibility": {"layer3_component_eligible": True},
+            "manifest": {
+                **source_manifest,
+                "case_id": expected_patient,
+                "study_uid": str(getattr(dose, "StudyInstanceUID", "") or ""),
+                "rtdose_uid": dose_uid,
+                "rtplan_uid": plan_uid,
+                "component_id": component,
+                "fraction_count": count,
+                "dose_representation": representation,
+                "dose_summation_type": summation_type,
+                "geometry_identity": source_geometry,
+                "geometry_hash": source_geometry_hash,
+                "primary_layer1_run_id": case.layer1.run_id,
+                "primary_geometry_hash": primary_geometry_hash,
+                "component_dose_export": {
+                    "path": str(destination / archive.name),
+                    "sha256": file_hash(archive),
+                    "array_key": "dose_gy",
+                    "dtype": "float32",
+                    "array_order": "z,y,x",
+                },
+                "input_file_hashes": {
+                    "rtdose": file_hash(dose_path),
+                    "rtplan": file_hash(plan_path),
+                },
+                "source_files": {"rtdose": str(dose_path), "rtplan": str(plan_path)},
+                "rtplan_evidence": plan_evidence,
+            },
+            "validation": {
+                "patient_identity": "PASS",
+                "rtplan_rtdose_linkage": "PASS",
+                "frame_of_reference": "PASS",
+                "physical_dose_type_and_units": "PASS",
+                "finite_non_negative_dose": "PASS",
+                "primary_grid_compatibility": "PASS",
+                "course_fraction_count": "PASS",
+                "dose_representation": "PASS",
+            },
+            "provenance": {
+                **software_identity(),
+                "primary_case_root": str(case.root),
+                "primary_layer1_result_path": case.layer1.result_path,
+                "implicit_registration": False,
+                "implicit_resampling": False,
+                "anatomical_masks_source": "primary_layer1_only",
+            },
+        }
+        (staging / result_path.name).write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        atomic_publish_directory(staging, destination)
+        make_read_only(destination)
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    return {**payload, "result_path": str(result_path)}
+
+
+def load_auxiliary_component_dose(result_path: str | Path) -> tuple[dict[str, Any], np.ndarray]:
+    """Load and hash-verify one immutable auxiliary dose artifact."""
+    source = Path(result_path).expanduser().resolve()
+    if source.is_dir():
+        source = source / "component_dose_result.json"
+    if not source.is_file():
+        raise ComponentDoseValidationError("BIOLOGICAL_COMPONENT_DOSE_UNAVAILABLE")
+    payload = json.loads(source.read_text(encoding="utf-8"))
+    if payload.get("schema_version") != COMPONENT_DOSE_SCHEMA_VERSION:
+        raise ComponentDoseValidationError("BIOLOGICAL_COMPONENT_DOSE_SCHEMA_UNSUPPORTED")
+    if not payload.get("eligibility", {}).get("layer3_component_eligible"):
+        raise ComponentDoseValidationError("BIOLOGICAL_COMPONENT_DOSE_INELIGIBLE")
+    export = payload.get("manifest", {}).get("component_dose_export") or {}
+    archive = Path(str(export.get("path") or ""))
+    if not archive.is_file():
+        archive = source.parent / "component_dose.npz"
+    if not archive.is_file() or file_hash(archive) != export.get("sha256"):
+        raise ComponentDoseValidationError("BIOLOGICAL_COMPONENT_DOSE_HASH_MISMATCH")
+    with np.load(archive, allow_pickle=False) as stored:
+        if "dose_gy" not in stored:
+            raise ComponentDoseValidationError("BIOLOGICAL_COMPONENT_DOSE_ARRAY_MISSING")
+        dose = np.asarray(stored["dose_gy"], dtype=np.float32)
+    if dose.ndim != 3 or not np.isfinite(dose).all() or np.any(dose < 0):
+        raise ComponentDoseValidationError("BIOLOGICAL_COMPONENT_DOSE_INVALID")
+    return payload, dose

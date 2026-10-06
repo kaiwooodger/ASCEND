@@ -57,7 +57,7 @@ class WorkstationLayer31Mixin:
                     item.get("fraction_dose_model"),
                     "\n".join(item.get("fraction_layer1_result_paths", []))
                     if item.get("fraction_layer1_result_paths")
-                    else item.get("layer1_result_path"),
+                    else item.get("component_dose_result_path") or item.get("layer1_result_path"),
                 ]
                 for item in self._layer31_component_entries
             ],
@@ -74,7 +74,37 @@ class WorkstationLayer31Mixin:
         model = str(self.layer31_source_model.currentData())
         case = self.controller.case
         start = str(case.root if case else Path.cwd())
-        if model == "explicit_fraction_doses":
+        managed = next(
+            (
+                item for item in (case.auxiliary_component_doses if case else [])
+                if str(item.get("component_id")) == str(component_id)
+            ),
+            None,
+        )
+        primary_id = case.configuration.selected_treatment_component_id if case else None
+        if model == "identical_fractions" and managed:
+            record = {
+                "component_id": str(component_id),
+                "fraction_dose_model": model,
+                "component_dose_result_path": managed["result_path"],
+                "fraction_count": managed["fraction_count"],
+                "dose_representation": managed["dose_representation"],
+                "managed_source": True,
+            }
+        elif model == "identical_fractions" and str(component_id) == str(primary_id) and case and case.layer1.result_path:
+            component = next(
+                (item for item in case.configuration.treatment_components if item.get("component_id") == primary_id),
+                {},
+            )
+            record = {
+                "component_id": str(component_id),
+                "fraction_dose_model": model,
+                "layer1_result_path": case.layer1.result_path,
+                "fraction_count": component.get("fraction_count"),
+                "dose_representation": "cumulative_course_total",
+                "managed_source": True,
+            }
+        elif model == "explicit_fraction_doses":
             paths, _ = QFileDialog.getOpenFileNames(
                 self,
                 "Select one validated layer1_result.json per delivered fraction",

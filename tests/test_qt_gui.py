@@ -40,7 +40,7 @@ from ascend.gui.main_window import GraphCanvas, MainWindow, VerticesQACanvas, su
 from ascend.gui.layer31_viewer import Layer31Viewer, RegionalResultCard, SurvivalContributionBar
 from ascend.gui.layer32_viewer import Layer32ProfileCanvas
 from ascend.gui.theme import canonical_state
-from ascend.models.case import ASCENDCase
+from ascend.models.case import ASCENDCase, LayerRun
 from ascend.report_options import PDF_REPORT_OPTIONS
 from ascend.layer3.response.mlq import validate_mlq_parameter_set, with_scenario
 
@@ -213,7 +213,7 @@ class QtGuiTests(unittest.TestCase):
     def test_qt_workstation_has_complete_workflow(self) -> None:
         window = MainWindow()
         self.assertEqual(window.pages.count(), 12)
-        self.assertIn("ASCEND 2.0.0", window.windowTitle())
+        self.assertIn("ASCEND 2.2.0", window.windowTitle())
         self.assertEqual(window.navigation.count(), 16)
         buttons = [item.text() for item in window.pages.widget(5).findChildren(QPushButton)]
         self.assertIn("Run Spatial PVDR analysis", buttons)
@@ -252,9 +252,14 @@ class QtGuiTests(unittest.TestCase):
         window.layer32_enabled.setChecked(False)
         self.assertFalse(any("vascular" in item.placeholderText().lower() for item in window.pages.widget(8).findChildren(QLineEdit)))
         import_buttons = [item.text() for item in window.pages.widget(0).findChildren(QPushButton)]
+        validation_buttons = [item.text() for item in window.pages.widget(3).findChildren(QPushButton)]
         configuration_buttons = [item.text() for item in window.pages.widget(1).findChildren(QPushButton)]
         self.assertIn("Browse Eclipse file", import_buttons)
         self.assertIn("Browse Eclipse folder", import_buttons)
+        self.assertIn("Open selected case", import_buttons)
+        self.assertIn("Add auxiliary treatment component", validation_buttons)
+        self.assertGreaterEqual(window.treatment_approach.findData("CERT_ONLY"), 0)
+        self.assertGreaterEqual(window.treatment_approach.findData("AUXILIARY_COMPONENT"), 0)
         self.assertEqual(window.layer1_tabs.count(), 4)
         self.assertEqual(window.layer21_tabs.count(), 2)
         self.assertEqual([window.layer21_tabs.itemText(index) for index in range(2)], ["Supporting outputs", "Provenance"])
@@ -298,6 +303,42 @@ class QtGuiTests(unittest.TestCase):
         ))
         window.close()
 
+    def test_layer31_presenter_exposes_top_level_blocking_reason_and_optional_branches(self) -> None:
+        with TemporaryDirectory() as directory:
+            window = MainWindow()
+            case = ASCENDCase(directory, case_id="PRESENTATION-TEST")
+            case.layer3_1 = LayerRun(
+                "layer3_1",
+                calculation_status="blocked",
+                interpretation_status="not_interpretable",
+                error="BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED",
+                result={
+                    "status": "BLOCKED",
+                    "reason": "BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED",
+                    "gate_results": [
+                        {
+                            "gate_id": "GATE_1_FRACTION_HISTORY",
+                            "status": "BLOCKED",
+                            "reason_code": "BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED",
+                        }
+                    ],
+                },
+            )
+            window.controller = ApplicationController(case)
+            window._refresh_layer31(case)
+            table_text = [
+                window.layer31_gate_table.item(row, column).text()
+                for row in range(window.layer31_gate_table.rowCount())
+                for column in range(window.layer31_gate_table.columnCount())
+                if window.layer31_gate_table.item(row, column) is not None
+            ]
+            rendered = " | ".join(table_text)
+            self.assertIn("GATE_1_FRACTION_HISTORY", rendered)
+            self.assertIn("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED", rendered)
+            self.assertIn("OPTIONAL — NOT CONFIGURED", rendered)
+            self.assertNotIn("No blocking reason recorded", rendered)
+            window.close()
+
     def test_treatment_component_editor_is_structured_and_calculates_display_dose_per_fraction(self) -> None:
         window = MainWindow()
         window.component_id.setText("LRT")
@@ -318,9 +359,9 @@ class QtGuiTests(unittest.TestCase):
         window.close()
 
     def test_release_identity_is_the_200_production_workflow_interface(self) -> None:
-        self.assertEqual(__version__, "2.0.0")
+        self.assertEqual(__version__, "2.2.0")
         self.assertEqual(__release_series__, "ASCEND 2.x")
-        self.assertEqual(__release_name__, "Production workflow interface")
+        self.assertEqual(__release_name__, "Managed auxiliary component dose workflow")
         self.assertIn("not clinically validated", __validation_scope__)
 
     def test_public_workstation_uses_modules_and_contains_no_layer_taxonomy(self) -> None:

@@ -126,6 +126,7 @@ class WorkstationRefreshMixin:
 
     def refresh(self) -> None:
         """Handle refresh for the enclosing ASCEND workflow."""
+        self._refresh_recent_cases()
         case = self.controller.case
         if not case:
             self.header_case.setText("No case open")
@@ -201,6 +202,23 @@ class WorkstationRefreshMixin:
             str(item.get("level", "")).upper() in {"BLOCK", "BLOCKED"} or bool(item.get("blocks")) for item in findings
         )
         self.layer1_banner.set_messages(finding_messages, blocked=blocked)
+        _set_table(
+            self.auxiliary_component_table,
+            [
+                [
+                    item.get("component_id"),
+                    item.get("status"),
+                    item.get("fraction_count"),
+                    item.get("dose_representation"),
+                    item.get("rtdose_uid"),
+                    item.get("rtplan_uid"),
+                    item.get("geometry_hash"),
+                    item.get("result_path"),
+                ]
+                for item in case.auxiliary_component_doses
+            ],
+            "No auxiliary component dose has been validated for this primary case.",
+        )
         _set_table(
             self.layer1_findings,
             [[item.get("level"), item.get("check"), item.get("detail"), item.get("blocks", "")] for item in findings],
