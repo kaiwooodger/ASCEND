@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 
 from ascend.dicom.geometry import DoseGeometryError, validated_dose_geometry_payload
-from ascend.layer1.component_dose import load_auxiliary_component_dose
+from ascend.layer1.component_dose import dose_voxel_sha256, load_auxiliary_component_dose, same_numeric_dose_grid
 from ascend.layer3.layer1_handoff import load_native_dose
 from ascend.treatment.models import TreatmentContext
 from ascend.validation.provenance import canonical_hash, file_hash
@@ -158,6 +158,7 @@ def _load_source(value: Any) -> dict[str, Any]:
         result, dose = load_auxiliary_component_dose(auxiliary_path)
         result_path = auxiliary_path.resolve()
         representation = str(result.get("dose_representation") or "")
+        source_kind = "auxiliary_component"
     else:
         directory = _result_directory(value)
         result_path = directory / "layer1_result.json"
@@ -165,6 +166,7 @@ def _load_source(value: Any) -> dict[str, Any]:
             raise ValueError("BIOLOGICAL_COMPONENT_DOSE_UNAVAILABLE")
         result, dose = load_native_dose(directory)
         representation = "cumulative_course_total"
+        source_kind = "layer1"
     manifest = result.get("manifest", {})
     try:
         geometry = validated_dose_geometry_payload(manifest, dose.shape)
@@ -176,10 +178,23 @@ def _load_source(value: Any) -> dict[str, Any]:
     plan_uid = str(manifest.get("rtplan_uid") or "")
     if not dose_uid or not plan_uid:
         raise ValueError("BIOLOGICAL_SOURCE_IDENTIFIERS_UNRESOLVED")
+    voxel_hash = dose_voxel_sha256(dose)
+    recorded_hash = str(manifest.get("dose_voxel_sha256") or "")
+    if recorded_hash and recorded_hash != voxel_hash:
+        raise ValueError("BIOLOGICAL_COMPONENT_DOSE_VOXEL_HASH_MISMATCH")
+    uid_assumption = (
+        auxiliary_path is not None
+        and result.get("validation", {}).get("frame_of_reference") == "WARN_PRIMARY_FRAME_UID_ASSUMED"
+        and result.get("provenance", {}).get("frame_uid_assumption", {}).get("scope")
+        == "auxiliary_component_dose_intake_only"
+    )
     return {
         "dose": dose, "manifest": manifest,
         "geometry": geometry, "geometry_hash": canonical_hash(geometry),
         "dose_uid": dose_uid, "plan_uid": plan_uid,
+        "source_kind": source_kind,
+        "dose_voxel_sha256": voxel_hash,
+        "frame_uid_assumption": uid_assumption,
         "result_path": str(result_path), "result_hash": file_hash(result_path),
         "dose_representation": representation,
         "warnings": tuple(str(item) for item in result.get("warnings", []) if str(item).strip()),
@@ -208,7 +223,6 @@ def reconstruct_fraction_history(
         return FractionHistoryBuild("BLOCKED", gate.reason_code, (gate,), None)
     try:
         prepared: list[dict[str, Any]] = []
-        geometry_hashes: set[str] = set()
         for component_order, component in enumerate(configured_components):
             component_id = str(component.get("component_id") or "").strip()
             if not component_id:
@@ -248,12 +262,55 @@ def reconstruct_fraction_history(
                 repeated = count > 1
             else:
                 raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
-            geometry_hashes.update(source["geometry_hash"] for source in sources)
             prepared.append({
                 "component": component, "component_id": component_id, "component_order": component_order,
                 "fractions": fractions, "sources": sources, "fraction_count": count,
                 "repeated": repeated, "method": method,
             })
+        all_sources = [source for item in prepared for source in item["sources"]]
+        for first_index, first in enumerate(prepared):
+            for second in prepared[first_index + 1:]:
+                for first_source in first["sources"]:
+                    for second_source in second["sources"]:
+                        if first_source["result_path"] == second_source["result_path"]:
+                            raise ValueError("BIOLOGICAL_COMPONENT_DOSE_SOURCE_REUSED")
+                        if not (
+                            first_source["source_kind"] == "auxiliary_component"
+                            or second_source["source_kind"] == "auxiliary_component"
+                        ):
+                            continue
+                        if first_source["dose_uid"] == second_source["dose_uid"]:
+                            raise ValueError("BIOLOGICAL_COMPONENT_DOSE_UID_REUSED")
+                        if first_source["plan_uid"] == second_source["plan_uid"]:
+                            raise ValueError("BIOLOGICAL_COMPONENT_PLAN_UID_REUSED")
+                        if first_source["dose_voxel_sha256"] == second_source["dose_voxel_sha256"]:
+                            raise ValueError("BIOLOGICAL_COMPONENT_DOSE_VOXELS_DUPLICATED")
+        reference_source = next(
+            (source for source in all_sources if source["dose_uid"] == treatment_context.dose_object_uid),
+            all_sources[0],
+        )
+        geometry_hash = reference_source["geometry_hash"]
+        uid_assumptions = []
+        for source in all_sources:
+            if source["geometry_hash"] == geometry_hash:
+                continue
+            if (
+                source["frame_uid_assumption"]
+                and same_numeric_dose_grid(reference_source["geometry"], source["geometry"])
+            ):
+                uid_assumptions.append({
+                    "dose_uid": source["dose_uid"],
+                    "primary_frame_of_reference_uid": reference_source["geometry"].get("frame_of_reference_uid"),
+                    "auxiliary_frame_of_reference_uid": source["geometry"].get("frame_of_reference_uid"),
+                })
+                source["geometry_hash"] = geometry_hash
+                continue
+            gate = GateResult(
+                "GATE_2_SPATIAL_REGISTRATION", "BLOCKED", "BIOLOGICAL_SPATIAL_ACCUMULATION_UNRESOLVED",
+                "Contributing dose components do not share one numerical dose grid.",
+                {"primary_geometry_hash": geometry_hash, "component_geometry_hash": source["geometry_hash"]},
+            )
+            return FractionHistoryBuild("BLOCKED", gate.reason_code, tuple([*gates, gate]), None)
         source_warnings = tuple(dict.fromkeys(
             warning
             for item in prepared
@@ -269,21 +326,22 @@ def reconstruct_fraction_history(
             "GATE_0_UPSTREAM_DATA", "WARN" if source_warnings else "PASS", evidence={
                 "validated_component_count": len(prepared),
                 "source_dose_uids": sorted({source["dose_uid"] for item in prepared for source in item["sources"]}),
+                "component_sources": [
+                    {"component_id": item["component_id"], "fraction_count": item["fraction_count"],
+                     "dose_uid": source["dose_uid"], "plan_uid": source["plan_uid"],
+                     "dose_voxel_sha256": source["dose_voxel_sha256"],
+                     "dose_representation": source["dose_representation"]}
+                    for item in prepared for source in item["sources"]
+                ],
                 "patient_identity_statuses": identity_statuses,
                 "warnings": list(source_warnings),
             },
         ))
-        if len(geometry_hashes) != 1:
-            gate = GateResult(
-                "GATE_2_SPATIAL_REGISTRATION", "BLOCKED", "BIOLOGICAL_SPATIAL_ACCUMULATION_UNRESOLVED",
-                "Contributing dose components do not share one validated physical geometry.",
-                {"geometry_hashes": sorted(geometry_hashes)},
-            )
-            return FractionHistoryBuild("BLOCKED", gate.reason_code, tuple([*gates, gate]), None)
-        geometry_hash = next(iter(geometry_hashes))
         gates.append(GateResult(
-            "GATE_2_SPATIAL_REGISTRATION", "PASS", evidence={
-                "geometry_hash": geometry_hash, "registration": "identity_on_same_validated_geometry",
+            "GATE_2_SPATIAL_REGISTRATION", "WARN" if uid_assumptions else "PASS", evidence={
+                "geometry_hash": geometry_hash,
+                "registration": "assumed_same_coordinates_on_exact_numeric_grid" if uid_assumptions else "identity_on_same_validated_geometry",
+                "frame_uid_assumptions": uid_assumptions,
                 "implicit_registration": False, "implicit_resampling": False,
             },
         ))
@@ -329,7 +387,7 @@ def reconstruct_fraction_history(
                 "same_fraction_components_summed_first": grouping.startswith("same_fraction"),
             },
         ))
-        history_status = "WARN" if source_warnings else "PASS"
+        history_status = "WARN" if source_warnings or uid_assumptions else "PASS"
         history = FractionHistory(
             approach, tuple(events), geometry_hash, history_status, grouping, tuple(gates), source_warnings,
             {
@@ -337,6 +395,7 @@ def reconstruct_fraction_history(
                 "treatment_context_hash": treatment_context.context_hash,
                 "implicit_registration": False, "implicit_dose_warping": False,
                 "cumulative_dose_schedule_inference": False,
+                "frame_uid_assumptions": uid_assumptions,
             },
         )
         return FractionHistoryBuild(history_status, None, tuple(gates), history)
@@ -384,6 +443,11 @@ def _event(
         source_plan_identifiers=tuple(dict.fromkeys(source["plan_uid"] for source in sources)),
         source_dose_identifiers=tuple(dict.fromkeys(source["dose_uid"] for source in sources)),
         geometry_reference=next(iter({source["geometry_hash"] for source in sources})),
+        registration_reference=(
+            "assumed_same_coordinates_on_exact_numeric_grid"
+            if any(source["frame_uid_assumption"] for source in sources)
+            else "same_validated_physical_geometry"
+        ),
         delivery_time=delivery_time, delivery_time_unit=delivery_unit,
         repeated_fraction_information={
             "integrated_same_fraction": integrated,

@@ -16,12 +16,16 @@ from ascend.layer1.component_dose import (
     validate_auxiliary_component_dose,
 )
 from ascend.layer3.history import reconstruct_fraction_history
+from ascend.models.config import CaseConfiguration
 from ascend.treatment.models import TreatmentContext
 
 from .helpers import synthetic_case
 
 
-def _write_plan(path: Path, *, patient_id: str, frame_uid: str, plan_uid: str, fractions: int) -> None:
+def _write_plan(
+    path: Path, *, patient_id: str, frame_uid: str, plan_uid: str,
+    fractions: int, prescription_gy: float = 20.0,
+) -> None:
     meta = FileMetaDataset()
     meta.MediaStorageSOPClassUID = RTPlanStorage
     meta.MediaStorageSOPInstanceUID = plan_uid
@@ -43,7 +47,7 @@ def _write_plan(path: Path, *, patient_id: str, frame_uid: str, plan_uid: str, f
     reference = Dataset()
     reference.DoseReferenceNumber = 1
     reference.DoseReferenceType = "TARGET"
-    reference.TargetPrescriptionDose = 20.0
+    reference.TargetPrescriptionDose = prescription_gy
     plan.DoseReferenceSequence = Sequence([reference])
     plan.save_as(path, enforce_file_format=True)
 
@@ -57,10 +61,12 @@ def _write_dose(
     summation_type: str = "PLAN",
     spacing: float = 1.0,
     dose_gy: float = 20.0,
+    dose_uid: str | None = None,
+    pixels_gy: np.ndarray | None = None,
 ) -> None:
     meta = FileMetaDataset()
     meta.MediaStorageSOPClassUID = RTDoseStorage
-    meta.MediaStorageSOPInstanceUID = generate_uid()
+    meta.MediaStorageSOPInstanceUID = dose_uid or generate_uid()
     meta.TransferSyntaxUID = ExplicitVRLittleEndian
     dose = FileDataset(str(path), {}, file_meta=meta, preamble=b"\0" * 128)
     dose.SOPClassUID = RTDoseStorage
@@ -93,7 +99,11 @@ def _write_dose(
     dose.HighBit = 15
     dose.PixelRepresentation = 0
     dose.DoseGridScaling = 0.01
-    pixels = np.full(shape, round(dose_gy / 0.01), dtype="<u2")
+    pixels = (
+        np.full(shape, round(dose_gy / 0.01), dtype="<u2")
+        if pixels_gy is None
+        else np.rint(np.asarray(pixels_gy) / 0.01).astype("<u2")
+    )
     dose.PixelData = pixels.tobytes()
     dose.save_as(path, enforce_file_format=True)
 
@@ -203,14 +213,15 @@ def test_auxiliary_fraction_dose_is_not_divided_again(tmp_path: Path) -> None:
 
 def test_auxiliary_geometry_mismatch_fails_before_publication(tmp_path: Path) -> None:
     frame_uid = generate_uid()
+    cert_frame_uid = generate_uid()
     plan_uid = generate_uid()
     case = _primary_case(tmp_path, frame_uid)
     plan_path, dose_path = tmp_path / "cert-plan.dcm", tmp_path / "cert-dose.dcm"
-    _write_plan(plan_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=plan_uid, fractions=10)
+    _write_plan(plan_path, patient_id=case.case_id, frame_uid=cert_frame_uid, plan_uid=plan_uid, fractions=10)
     _write_dose(
         dose_path,
         patient_id=case.case_id,
-        frame_uid=frame_uid,
+        frame_uid=cert_frame_uid,
         plan_uid=plan_uid,
         spacing=1.5,
     )
@@ -218,6 +229,132 @@ def test_auxiliary_geometry_mismatch_fails_before_publication(tmp_path: Path) ->
         validate_auxiliary_component_dose(case, dose_path, plan_path)
     component_root = case.root / "validated" / "components"
     assert not component_root.exists() or not list(component_root.rglob("component_dose_result.json"))
+
+
+def test_managed_cert_45_gy_in_20_fractions_has_distinct_sources_and_not_double_lrt(tmp_path: Path) -> None:
+    primary_frame = generate_uid()
+    cert_frame = generate_uid()
+    plan_uid = generate_uid()
+    case = _primary_case(tmp_path, primary_frame)
+    plan_path, dose_path = tmp_path / "cert-plan.dcm", tmp_path / "cert-dose.dcm"
+    _write_plan(
+        plan_path, patient_id=case.case_id, frame_uid=cert_frame,
+        plan_uid=plan_uid, fractions=20, prescription_gy=45.0,
+    )
+    _write_dose(
+        dose_path, patient_id=case.case_id, frame_uid=cert_frame,
+        plan_uid=plan_uid, dose_gy=45.0,
+    )
+    controller = ApplicationController(case)
+    payload = controller.add_auxiliary_component_dose(dose_path, plan_path)
+    assert payload["status"] == "WARN"
+    assert payload["validation"]["frame_of_reference"] == "WARN_PRIMARY_FRAME_UID_ASSUMED"
+    assert payload["validation"]["primary_grid_compatibility"] == "PASS_NUMERIC_GRID_EXACT"
+    assert payload["fraction_count"] == 20
+    assert payload["prescription_gy"] == 45.0
+    assert payload["dose_per_fraction_gy"] == 2.25
+    assert payload["dose_representation"] == "cumulative_course_total"
+    assert case.configuration.treatment_components[1]["rx_low_gy"] == 45.0
+    assert case.configuration.treatment_components[1]["dose_object_uid"] != (
+        case.layer1.result["manifest"]["rtdose_uid"]
+    )
+    assert case.configuration.treatment_components[1]["plan_uid"] != (
+        case.layer1.result["manifest"]["rtplan_uid"]
+    )
+    assert payload["manifest"]["dose_voxel_sha256"] != payload["manifest"]["primary_dose_voxel_sha256"]
+    assert case.configuration.layer31_component_sources[1]["component_dose_result_path"] == payload["result_path"]
+
+    basis_result, components, history_build = controller.layer31_service.build_basis_with_history(case)
+    assert basis_result.reason is None
+    assert [component["component_id"] for component in components] == ["LRT", "cERT"]
+    history = history_build.history
+    assert history is not None
+    assert history.metadata()["number_of_biological_fraction_events"] == 21
+    assert [(event.physical_components, event.multiplicity) for event in history.events] == [
+        (("LRT",), 1), (("cERT",), 20),
+    ]
+    assert history.gate_results[1].status == "WARN"
+    assert np.isclose(history.events[1].combined_fraction_dose_field[0, 0, 0], 2.25)
+    assert np.isclose(basis_result.basis.p_map[0, 0, 0], 50.0)
+    assert np.isclose(basis_result.basis.p_map[10, 6, 6], 65.0)
+    assert np.isclose(basis_result.basis.q_map[0, 0, 0], 126.25)
+    assert np.isclose(basis_result.basis.q_map[10, 6, 6], 501.25)
+    assert basis_result.basis.source_hashes["LRT:dose:1"] != basis_result.basis.source_hashes["cERT:dose:1"]
+
+
+def test_auxiliary_rejects_reused_primary_uid_and_identical_voxel_field(tmp_path: Path) -> None:
+    frame_uid = generate_uid()
+    case = _primary_case(tmp_path, frame_uid)
+    primary_manifest = case.layer1.result["manifest"]
+    plan_path, dose_path = tmp_path / "cert-plan.dcm", tmp_path / "cert-dose.dcm"
+    new_plan_uid = generate_uid()
+    _write_plan(plan_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=new_plan_uid, fractions=20)
+    _write_dose(
+        dose_path, patient_id=case.case_id, frame_uid=frame_uid,
+        plan_uid=new_plan_uid, dose_uid=primary_manifest["rtdose_uid"],
+    )
+    with pytest.raises(ComponentDoseValidationError, match="PRIMARY_DOSE_REUSED"):
+        validate_auxiliary_component_dose(case, dose_path, plan_path)
+
+    _write_plan(
+        plan_path, patient_id=case.case_id, frame_uid=frame_uid,
+        plan_uid=primary_manifest["rtplan_uid"], fractions=20,
+    )
+    _write_dose(dose_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=primary_manifest["rtplan_uid"])
+    with pytest.raises(ComponentDoseValidationError, match="PRIMARY_PLAN_REUSED"):
+        validate_auxiliary_component_dose(case, dose_path, plan_path)
+
+    _write_plan(plan_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=new_plan_uid, fractions=20)
+    with np.load(primary_manifest["mask_export"]["path"], allow_pickle=False) as archive:
+        primary_dose = archive["dose_gy"]
+    _write_dose(
+        dose_path, patient_id=case.case_id, frame_uid=frame_uid,
+        plan_uid=new_plan_uid, pixels_gy=primary_dose,
+    )
+    with pytest.raises(ComponentDoseValidationError, match="PRIMARY_DOSE_REUSED"):
+        validate_auxiliary_component_dose(case, dose_path, plan_path)
+
+
+def test_remove_auxiliary_clears_sources_but_preserves_immutable_artifact(tmp_path: Path) -> None:
+    frame_uid = generate_uid()
+    plan_uid = generate_uid()
+    case = _primary_case(tmp_path, frame_uid)
+    plan_path, dose_path = tmp_path / "cert-plan.dcm", tmp_path / "cert-dose.dcm"
+    _write_plan(plan_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=plan_uid, fractions=20)
+    _write_dose(dose_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=plan_uid)
+    controller = ApplicationController(case)
+    payload = controller.add_auxiliary_component_dose(dose_path, plan_path)
+    controller.remove_auxiliary_component_dose()
+    assert case.auxiliary_component_doses == []
+    assert [source["component_id"] for source in case.configuration.layer31_component_sources] == ["LRT"]
+    assert [component["component_id"] for component in case.configuration.treatment_components] == ["LRT"]
+    assert Path(payload["result_path"]).is_file()
+
+
+def test_configuration_save_restores_managed_cert_and_primary_sources(tmp_path: Path) -> None:
+    frame_uid = generate_uid()
+    plan_uid = generate_uid()
+    case = _primary_case(tmp_path, frame_uid)
+    plan_path, dose_path = tmp_path / "cert-plan.dcm", tmp_path / "cert-dose.dcm"
+    _write_plan(
+        plan_path, patient_id=case.case_id, frame_uid=frame_uid,
+        plan_uid=plan_uid, fractions=20, prescription_gy=45.0,
+    )
+    _write_dose(dose_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=plan_uid, dose_gy=45.0)
+    controller = ApplicationController(case)
+    payload = controller.add_auxiliary_component_dose(dose_path, plan_path)
+    staged = CaseConfiguration.from_dict(case.configuration.to_dict())
+    staged.layer31_component_sources = [{
+        "component_id": "cERT",
+        "fraction_dose_model": "identical_fractions",
+        "layer1_result_path": case.layer1.result_path,
+        "fraction_count": 1,
+    }]
+    staged.treatment_components[1]["prescription_gy"] = 2.25
+    controller.configure(staged)
+    assert [source["component_id"] for source in case.configuration.layer31_component_sources] == ["LRT", "cERT"]
+    assert case.configuration.layer31_component_sources[1]["component_dose_result_path"] == payload["result_path"]
+    assert case.configuration.treatment_components[1]["prescription_gy"] == 45.0
 
 
 def test_auxiliary_plan_linkage_and_patient_identity_fail_closed(tmp_path: Path) -> None:

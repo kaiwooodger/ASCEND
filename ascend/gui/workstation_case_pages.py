@@ -508,10 +508,14 @@ class WorkstationCasePagesMixin:
         add_component = QPushButton("Add auxiliary treatment component")
         add_component.clicked.connect(self._add_auxiliary_component)
         component_actions.addWidget(add_component)
+        remove_component = QPushButton("Remove selected auxiliary component")
+        remove_component.clicked.connect(self._remove_auxiliary_component)
+        component_actions.addWidget(remove_component)
         component_actions.addStretch()
         component_layout.addLayout(component_actions)
         self.auxiliary_component_table = _table(
-            ["Component", "State", "Fractions", "Dose representation", "RTDOSE UID", "RTPLAN UID", "Geometry", "Managed artifact"]
+            ["Component", "State", "Fractions", "Rx Gy", "Gy/fraction", "Dose representation",
+             "RTDOSE UID", "RTPLAN UID", "Dose voxel SHA-256", "Geometry", "Managed artifact"]
         )
         self.auxiliary_component_table.setMaximumHeight(180)
         component_layout.addWidget(self.auxiliary_component_table)

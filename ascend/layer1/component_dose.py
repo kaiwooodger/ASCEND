@@ -8,11 +8,13 @@ ASCEND case.  The primary Layer 1 result remains the sole anatomical source.
 from __future__ import annotations
 
 import json
+import hashlib
 import math
 import re
 import shutil
 from pathlib import Path
 from typing import Any
+from zipfile import ZipFile
 
 import numpy as np
 import pydicom
@@ -44,6 +46,56 @@ SUPPORTED_SUMMATION_TYPES = {
 
 class ComponentDoseValidationError(ValueError):
     """Report a fail-closed auxiliary component intake condition."""
+
+
+def dose_voxel_sha256(dose_gy: np.ndarray) -> str:
+    """Hash the physical float32 voxel field, independently of DICOM encoding."""
+    array = np.ascontiguousarray(dose_gy, dtype=np.float32)
+    value = memoryview(array).cast("B")
+    digest = hashlib.sha256()
+    for start in range(0, len(value), 8 * 1024 * 1024):
+        digest.update(value[start:start + 8 * 1024 * 1024])
+    return digest.hexdigest()
+
+
+def _primary_dose_voxel_sha256(case: ASCENDCase) -> str:
+    """Hash the primary Layer 1 dose member without materialising its full array."""
+    export = (case.layer1.result or {}).get("manifest", {}).get("mask_export") or {}
+    archive_path = Path(str(export.get("path") or ""))
+    if not archive_path.is_file() or file_hash(archive_path) != export.get("sha256"):
+        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_PRIMARY_DOSE_UNAVAILABLE")
+    try:
+        with ZipFile(archive_path) as archive, archive.open("dose_gy.npy") as stream:
+            version = np.lib.format.read_magic(stream)
+            if version == (1, 0):
+                shape, fortran_order, dtype = np.lib.format.read_array_header_1_0(stream)
+            elif version == (2, 0):
+                shape, fortran_order, dtype = np.lib.format.read_array_header_2_0(stream)
+            else:
+                raise ValueError("Unsupported primary NPY header")
+            expected_shape = tuple((case.layer1.result or {}).get("manifest", {}).get("validated_geometry", {}).get("shape") or ())
+            if tuple(shape) != expected_shape or fortran_order or np.dtype(dtype) != np.dtype(np.float32):
+                raise ValueError("Invalid primary dose member")
+            remaining = int(np.prod(shape)) * np.dtype(dtype).itemsize
+            digest = hashlib.sha256()
+            while remaining:
+                chunk = stream.read(min(8 * 1024 * 1024, remaining))
+                if not chunk:
+                    raise ValueError("Truncated primary dose member")
+                digest.update(chunk)
+                remaining -= len(chunk)
+            return digest.hexdigest()
+    except (OSError, KeyError, ValueError) as exc:
+        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_PRIMARY_DOSE_UNAVAILABLE") from exc
+
+
+def same_numeric_dose_grid(first: dict[str, Any], second: dict[str, Any]) -> bool:
+    """Compare an already validated grid while excluding only its frame UID."""
+    return {
+        key: value for key, value in first.items() if key != "frame_of_reference_uid"
+    } == {
+        key: value for key, value in second.items() if key != "frame_of_reference_uid"
+    }
 
 
 def _required_text(dataset: Any, name: str, source: Path) -> str:
@@ -196,6 +248,17 @@ def validate_auxiliary_component_dose(
 
     dose_uid = _required_text(dose, "SOPInstanceUID", dose_path)
     plan_uid = _required_text(plan, "SOPInstanceUID", plan_path)
+    primary_manifest = (case.layer1.result or {}).get("manifest") or {}
+    if dose_uid == str(primary_manifest.get("rtdose_uid") or ""):
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT RTDOSE SOP Instance UID equals the primary LRT RTDOSE UID."
+        )
+    if plan_uid == str(primary_manifest.get("rtplan_uid") or ""):
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PRIMARY_PLAN_REUSED: cERT RTPLAN SOP Instance UID equals the primary LRT RTPLAN UID."
+        )
+    if file_hash(dose_path) == (primary_manifest.get("input_file_hashes") or {}).get("rtdose"):
+        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT RTDOSE file duplicates primary LRT.")
     references = {
         (
             str(getattr(item, "ReferencedSOPClassUID", "") or "").strip(),
@@ -235,10 +298,22 @@ def validate_auxiliary_component_dose(
     }
     source_geometry = validated_dose_geometry_payload(source_manifest, tuple(geometry["shape"]))
     source_geometry_hash = canonical_hash(source_geometry)
-    if source_geometry_hash != primary_geometry_hash:
+    same_grid = same_numeric_dose_grid(source_geometry, primary_geometry)
+    if not same_grid:
+        different_fields = [
+            key for key in ("origin", "row_dir", "col_dir", "normal", "offsets", "spacing", "spacing_zyx_mm", "shape")
+            if source_geometry.get(key) != primary_geometry.get(key)
+        ]
         raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_GEOMETRY_MISMATCH: cERT and primary LRT doses do not share the exact validated "
-            "Frame of Reference, origin, orientation, offsets, spacing, and shape; no resampling was performed."
+            "AUXILIARY_COMPONENT_GEOMETRY_MISMATCH: cERT and primary LRT dose grids differ in "
+            f"{', '.join(different_fields)} (LRT shape {primary_geometry.get('shape')}, "
+            f"cERT shape {source_geometry.get('shape')}). No resampling was performed."
+        )
+    frame_uid_mismatch = source_geometry_hash != primary_geometry_hash
+    if frame_uid_mismatch and component.upper() != "CERT":
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_FRAME_MISMATCH: only managed cERT intake permits an assumed "
+            "FrameOfReferenceUID mismatch on an exactly matching numerical dose grid."
         )
 
     count, plan_evidence = _fraction_count(plan_path, dose_path, fraction_count)
@@ -253,6 +328,12 @@ def validate_auxiliary_component_dose(
     if not np.isfinite(dose_gy).all() or np.any(dose_gy < 0):
         raise ComponentDoseValidationError(
             "AUXILIARY_COMPONENT_DOSE_INVALID: physical dose must be finite and non-negative."
+        )
+    voxel_hash = dose_voxel_sha256(dose_gy)
+    primary_voxel_hash = _primary_dose_voxel_sha256(case)
+    if voxel_hash == primary_voxel_hash:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT and LRT physical dose voxel hashes are identical."
         )
 
     identifier = run_id("COMPONENT")
@@ -276,6 +357,12 @@ def validate_auxiliary_component_dose(
             warnings.append(
                 "Primary and auxiliary PatientID values differ; the user explicitly attested that both DICOM "
                 "chains belong to the same patient. Verify this identity outside ASCEND before interpreting results."
+            )
+        if frame_uid_mismatch:
+            warnings.append(
+                "Primary LRT and auxiliary cERT FrameOfReferenceUID values differ. Only their numerical dose-grid "
+                "coordinates match; shared patient coordinates are assumed for this auxiliary cERT intake. "
+                "No registration or resampling was performed."
             )
         if private_varian_plan:
             warnings.append(
@@ -302,6 +389,7 @@ def validate_auxiliary_component_dose(
             "dose_representation": representation,
             "dose_summation_type": summation_type,
             "prescription_gy": prescription,
+            "dose_per_fraction_gy": prescription / count if prescription is not None else None,
             "eligibility": {"layer3_component_eligible": True},
             "manifest": {
                 **source_manifest,
@@ -322,6 +410,9 @@ def validate_auxiliary_component_dose(
                 "dose_summation_type": summation_type,
                 "geometry_identity": source_geometry,
                 "geometry_hash": source_geometry_hash,
+                "frame_uid_assumption_applied": frame_uid_mismatch,
+                "dose_voxel_sha256": voxel_hash,
+                "primary_dose_voxel_sha256": primary_voxel_hash,
                 "primary_layer1_run_id": case.layer1.run_id,
                 "primary_geometry_hash": primary_geometry_hash,
                 "component_dose_export": {
@@ -345,10 +436,12 @@ def validate_auxiliary_component_dose(
                     "WARN_VARIAN_PRIVATE_DUAL_LAYER_RTPLAN"
                     if private_varian_plan else "PASS"
                 ),
-                "frame_of_reference": "PASS",
+                "frame_of_reference": "WARN_PRIMARY_FRAME_UID_ASSUMED" if frame_uid_mismatch else "PASS",
                 "physical_dose_type_and_units": "PASS",
                 "finite_non_negative_dose": "PASS",
-                "primary_grid_compatibility": "PASS",
+                "primary_grid_compatibility": "PASS_NUMERIC_GRID_EXACT",
+                "distinct_primary_dose_and_plan_uids": "PASS",
+                "distinct_primary_dose_voxel_hash": "PASS",
                 "course_fraction_count": "PASS",
                 "dose_representation": "PASS",
             },
@@ -358,6 +451,13 @@ def validate_auxiliary_component_dose(
                 "primary_layer1_result_path": case.layer1.result_path,
                 "implicit_registration": False,
                 "implicit_resampling": False,
+                "frame_uid_assumption": {
+                    "applied": frame_uid_mismatch,
+                    "scope": "auxiliary_component_dose_intake_only",
+                    "primary_frame_of_reference_uid": primary_geometry.get("frame_of_reference_uid"),
+                    "auxiliary_frame_of_reference_uid": frame_uid,
+                    "numerical_grid_exact": same_grid,
+                },
                 "anatomical_masks_source": "primary_layer1_only",
                 "rtplan_storage_class_acceptance": {
                     "sop_class_uid": plan_storage_class_uid,

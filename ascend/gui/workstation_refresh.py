@@ -209,9 +209,12 @@ class WorkstationRefreshMixin:
                     item.get("component_id"),
                     item.get("status"),
                     item.get("fraction_count"),
+                    item.get("prescription_gy"),
+                    item.get("dose_per_fraction_gy"),
                     item.get("dose_representation"),
                     item.get("rtdose_uid"),
                     item.get("rtplan_uid"),
+                    item.get("dose_voxel_sha256"),
                     item.get("geometry_hash"),
                     item.get("result_path"),
                 ]
