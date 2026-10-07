@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+import pydicom
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
@@ -107,8 +108,42 @@ class WorkstationCaseActionsMixin:
         )
         if not plan_path:
             return
+        allow_patient_id_mismatch = False
+        patient_identity_attestation = None
+        try:
+            dose_header = pydicom.dcmread(dose_path, stop_before_pixels=True, specific_tags=["PatientID"])
+            plan_header = pydicom.dcmread(plan_path, stop_before_pixels=True, specific_tags=["PatientID"])
+            dose_patient = str(getattr(dose_header, "PatientID", "") or "").strip()
+            plan_patient = str(getattr(plan_header, "PatientID", "") or "").strip()
+            primary_patient = str(case.patient_metadata.get("patient_id") or case.case_id or "").strip()
+            if dose_patient and dose_patient == plan_patient and dose_patient != primary_patient:
+                decision = QMessageBox.question(
+                    self,
+                    "Confirm auxiliary patient identity",
+                    "The cERT RTDOSE and RTPLAN have the same PatientID, but it differs from the primary LRT "
+                    "case. Continue only after independently confirming that both DICOM chains belong to the "
+                    "same patient. The override will be stored permanently as a warning.",
+                    QMessageBox.Yes | QMessageBox.No,
+                    QMessageBox.No,
+                )
+                if decision != QMessageBox.Yes:
+                    return
+                allow_patient_id_mismatch = True
+                patient_identity_attestation = (
+                    "User confirmed in the ASCEND auxiliary-component intake that the primary LRT and auxiliary "
+                    "cERT DICOM chains belong to the same patient despite different PatientID values."
+                )
+        except (OSError, ValueError, AttributeError):
+            # The authoritative validator will report malformed or missing DICOM identity evidence.
+            pass
         self._work(
-            lambda: self.controller.add_auxiliary_component_dose(dose_path, plan_path, component_id="cERT"),
+            lambda: self.controller.add_auxiliary_component_dose(
+                dose_path,
+                plan_path,
+                component_id="cERT",
+                allow_primary_patient_id_mismatch=allow_patient_id_mismatch,
+                patient_identity_attestation=patient_identity_attestation,
+            ),
             self._after_auxiliary_component_added,
         )
 

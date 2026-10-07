@@ -4,6 +4,13 @@ All notable ASCEND changes are recorded here. Releases follow immutable Git tags
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-10-07
+
+- Permit a primary-versus-auxiliary PatientID mismatch only after explicit same-patient attestation in the managed cERT intake.
+- Continue to block auxiliary RTDOSE–RTPLAN PatientID disagreement, RTPLAN linkage mismatch, Frame of Reference mismatch, and dose-grid mismatch.
+- Store the primary and auxiliary PatientIDs, user attestation, warning state, and identity-validation outcome in the immutable component artifact.
+- Propagate the identity warning through the managed component summary, treatment-source provenance, fraction-history gate, and Module 3 evidence.
+
 ## [2.3.0] - 2026-10-07
 
 - Correct Module 3 auxiliary-component loading so managed `component_dose_result.json` sources satisfy the validated-dose contract instead of failing with `missing_validated_component_dose`.

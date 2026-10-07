@@ -182,6 +182,8 @@ def _load_source(value: Any) -> dict[str, Any]:
         "dose_uid": dose_uid, "plan_uid": plan_uid,
         "result_path": str(result_path), "result_hash": file_hash(result_path),
         "dose_representation": representation,
+        "warnings": tuple(str(item) for item in result.get("warnings", []) if str(item).strip()),
+        "patient_identity_status": str(result.get("validation", {}).get("patient_identity") or "PASS"),
     }
 
 
@@ -252,10 +254,23 @@ def reconstruct_fraction_history(
                 "fractions": fractions, "sources": sources, "fraction_count": count,
                 "repeated": repeated, "method": method,
             })
+        source_warnings = tuple(dict.fromkeys(
+            warning
+            for item in prepared
+            for source in item["sources"]
+            for warning in source["warnings"]
+        ))
+        identity_statuses = sorted({
+            source["patient_identity_status"]
+            for item in prepared
+            for source in item["sources"]
+        })
         gates.append(GateResult(
-            "GATE_0_UPSTREAM_DATA", "PASS", evidence={
+            "GATE_0_UPSTREAM_DATA", "WARN" if source_warnings else "PASS", evidence={
                 "validated_component_count": len(prepared),
                 "source_dose_uids": sorted({source["dose_uid"] for item in prepared for source in item["sources"]}),
+                "patient_identity_statuses": identity_statuses,
+                "warnings": list(source_warnings),
             },
         ))
         if len(geometry_hashes) != 1:
@@ -314,8 +329,9 @@ def reconstruct_fraction_history(
                 "same_fraction_components_summed_first": grouping.startswith("same_fraction"),
             },
         ))
+        history_status = "WARN" if source_warnings else "PASS"
         history = FractionHistory(
-            approach, tuple(events), geometry_hash, "PASS", grouping, tuple(gates), (),
+            approach, tuple(events), geometry_hash, history_status, grouping, tuple(gates), source_warnings,
             {
                 "algorithm_version": FRACTION_HISTORY_ALGORITHM_VERSION,
                 "treatment_context_hash": treatment_context.context_hash,
@@ -323,7 +339,7 @@ def reconstruct_fraction_history(
                 "cumulative_dose_schedule_inference": False,
             },
         )
-        return FractionHistoryBuild("PASS", None, tuple(gates), history)
+        return FractionHistoryBuild(history_status, None, tuple(gates), history)
     except ValueError as exc:
         reason = str(exc) or "BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED"
         gate_id = "GATE_2_SPATIAL_REGISTRATION" if reason == "BIOLOGICAL_SPATIAL_ACCUMULATION_UNRESOLVED" else (

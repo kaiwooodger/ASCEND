@@ -123,6 +123,8 @@ def validate_auxiliary_component_dose(
     *,
     component_id: str = "cERT",
     fraction_count: int | None = None,
+    allow_primary_patient_id_mismatch: bool = False,
+    patient_identity_attestation: str | None = None,
 ) -> dict[str, Any]:
     """Validate and atomically publish one dose-only component artifact."""
     component = str(component_id).strip()
@@ -135,10 +137,25 @@ def validate_auxiliary_component_dose(
     expected_patient = str(case.case_id or "").strip()
     dose_patient = _required_text(dose, "PatientID", dose_path)
     plan_patient = _required_text(plan, "PatientID", plan_path)
-    if not expected_patient or dose_patient != expected_patient or plan_patient != expected_patient:
+    if dose_patient != plan_patient:
         raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_PATIENT_MISMATCH: RTDOSE, RTPLAN, and the primary case must have one PatientID."
+            "AUXILIARY_COMPONENT_SOURCE_PATIENT_MISMATCH: the auxiliary RTDOSE and RTPLAN must have one PatientID."
         )
+    primary_patient_mismatch = not expected_patient or dose_patient != expected_patient
+    attestation = str(patient_identity_attestation or "").strip()
+    if primary_patient_mismatch and not allow_primary_patient_id_mismatch:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PATIENT_MISMATCH: the auxiliary RTDOSE/RTPLAN PatientID differs from the "
+            "primary case. Explicit same-patient attestation is required to continue."
+        )
+    if primary_patient_mismatch and not attestation:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PATIENT_ID_ATTESTATION_REQUIRED: record an explicit same-patient attestation."
+        )
+    patient_identity_status = (
+        "WARN_PRIMARY_PATIENT_ID_MISMATCH_OVERRIDDEN"
+        if primary_patient_mismatch else "PASS"
+    )
 
     dose_uid = _required_text(dose, "SOPInstanceUID", dose_path)
     plan_uid = _required_text(plan, "SOPInstanceUID", plan_path)
@@ -219,9 +236,14 @@ def validate_auxiliary_component_dose(
             "schema_version": COMPONENT_DOSE_SCHEMA_VERSION,
             "software_version": __version__,
             "run_id": identifier,
-            "status": "PASS",
-            "calculation_status": CalculationStatus.COMPLETED.value,
-            "interpretation_status": "protocol_interpretable",
+            "status": "WARN" if primary_patient_mismatch else "PASS",
+            "calculation_status": (
+                CalculationStatus.COMPLETED_WITH_WARNINGS.value
+                if primary_patient_mismatch else CalculationStatus.COMPLETED.value
+            ),
+            "interpretation_status": (
+                "provisional" if primary_patient_mismatch else "protocol_interpretable"
+            ),
             "component_id": component,
             "component_type": "CERT" if component.upper() == "CERT" else "OTHER",
             "fraction_count": count,
@@ -232,6 +254,7 @@ def validate_auxiliary_component_dose(
             "manifest": {
                 **source_manifest,
                 "case_id": expected_patient,
+                "auxiliary_patient_id": dose_patient,
                 "study_uid": str(getattr(dose, "StudyInstanceUID", "") or ""),
                 "rtdose_uid": dose_uid,
                 "rtplan_uid": plan_uid,
@@ -258,7 +281,7 @@ def validate_auxiliary_component_dose(
                 "rtplan_evidence": plan_evidence,
             },
             "validation": {
-                "patient_identity": "PASS",
+                "patient_identity": patient_identity_status,
                 "rtplan_rtdose_linkage": "PASS",
                 "frame_of_reference": "PASS",
                 "physical_dose_type_and_units": "PASS",
@@ -274,7 +297,18 @@ def validate_auxiliary_component_dose(
                 "implicit_registration": False,
                 "implicit_resampling": False,
                 "anatomical_masks_source": "primary_layer1_only",
+                "patient_identity_override": {
+                    "applied": primary_patient_mismatch,
+                    "primary_patient_id": expected_patient,
+                    "auxiliary_patient_id": dose_patient,
+                    "rtdose_rtplan_patient_id_match": True,
+                    "attestation": attestation if primary_patient_mismatch else None,
+                },
             },
+            "warnings": ([
+                "Primary and auxiliary PatientID values differ; the user explicitly attested that both DICOM "
+                "chains belong to the same patient. Verify this identity outside ASCEND before interpreting results."
+            ] if primary_patient_mismatch else []),
         }
         (staging / result_path.name).write_text(json.dumps(payload, indent=2), encoding="utf-8")
         atomic_publish_directory(staging, destination)

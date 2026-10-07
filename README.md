@@ -1,4 +1,4 @@
-# ASCEND 2.3.0
+# ASCEND 2.3.1
 
 ASCEND is a Qt 6 workstation for DICOM-RT validation, lattice-radiotherapy dosimetry, and research radiobiology. It separates the workflow into three purpose-led modules:
 
@@ -62,7 +62,7 @@ The output is suitable for physical composite-dose QA. It is not a substitute fo
 
 ## Managed auxiliary cERT dose
 
-ASCEND 2.3.0 does not require a second full ASCEND case when cERT is needed
+ASCEND 2.3.1 does not require a second full ASCEND case when cERT is needed
 only as a dose source for an already validated LRT case.
 
 1. Open the validated primary LRT case.
@@ -73,12 +73,18 @@ only as a dose source for an already validated LRT case.
 5. Review the managed component record before configuring Module 3 tissue and
    tumour-model parameters.
 
-The intake fails closed unless the cERT files match the primary patient and
-validated physical grid exactly. It accepts a DICOM `PLAN` total or `FRACTION`
-dose, records which representation was supplied, and never registers,
+The intake requires one internally consistent cERT RTDOSE/RTPLAN identity and
+the exact primary validated physical grid. It accepts a DICOM `PLAN` total or
+`FRACTION` dose, records which representation was supplied, and never registers,
 resamples, deforms, or warps dose. The immutable result is stored below
 `validated/components/cERT/` in the primary case. Primary Layer 1 masks remain
 the sole anatomical masks used by Module 3.
+
+If the auxiliary RTDOSE and RTPLAN match each other but their PatientID differs
+from the primary case, ASCEND permits an explicit same-patient attestation. The
+GUI requires confirmation and permanently records the mismatch, attestation,
+warning status, and both identifiers. RTDOSE–RTPLAN PatientID disagreement
+remains blocked, as do plan linkage, Frame of Reference, and grid mismatches.
 
 ## Verification
 
@@ -95,7 +101,7 @@ Linux headless GUI tests require Xvfb and the OpenGL/EGL runtime libraries used 
 
 ## Release identity
 
-Production results must record the ASCEND version, exact 40-character Git commit, configuration hash, and parameter-set identifiers. The immutable 2.3.0 release tag is `v2.3.0-retrospective`. GitHub Actions reruns the complete verification suite, builds the wheel and source archive, verifies the wheel outside the checkout, creates SHA-256 checksums, and publishes the GitHub release.
+Production results must record the ASCEND version, exact 40-character Git commit, configuration hash, and parameter-set identifiers. The immutable 2.3.1 release tag is `v2.3.1-retrospective`. GitHub Actions reruns the complete verification suite, builds the wheel and source archive, verifies the wheel outside the checkout, creates SHA-256 checksums, and publishes the GitHub release.
 
 ## Scope and safety
 
