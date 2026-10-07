@@ -34,6 +34,8 @@ from ascend.validation.provenance import canonical_hash, file_hash, run_id, soft
 
 
 COMPONENT_DOSE_SCHEMA_VERSION = "ASCEND-auxiliary-component-dose-v1"
+VARIAN_PRIVATE_RT_PLAN_STORAGE = "1.2.246.352.70.1.70"
+SUPPORTED_RT_PLAN_STORAGE_CLASSES = {str(RTPlanStorage), VARIAN_PRIVATE_RT_PLAN_STORAGE}
 SUPPORTED_SUMMATION_TYPES = {
     "PLAN": "cumulative_course_total",
     "FRACTION": "per_fraction",
@@ -64,7 +66,7 @@ def _positive_integer(value: Any, label: str) -> int:
     return integer
 
 
-def _read_dicom(path: str | Path, modality: str, sop_class_uid: str) -> tuple[Path, Any]:
+def _read_dicom(path: str | Path, modality: str, sop_class_uids: str | set[str]) -> tuple[Path, Any]:
     source = Path(path).expanduser().resolve()
     if not source.is_file():
         raise ComponentDoseValidationError(f"Auxiliary {modality} file does not exist: {source}")
@@ -74,9 +76,41 @@ def _read_dicom(path: str | Path, modality: str, sop_class_uid: str) -> tuple[Pa
         raise ComponentDoseValidationError(f"Cannot read auxiliary {modality} file {source}: {exc}") from exc
     if str(getattr(dataset, "Modality", "")).upper() != modality:
         raise ComponentDoseValidationError(f"{source.name} is not {modality}.")
-    if str(getattr(dataset, "SOPClassUID", "")) != sop_class_uid:
+    accepted = {sop_class_uids} if isinstance(sop_class_uids, str) else set(sop_class_uids)
+    actual_class = str(getattr(dataset, "SOPClassUID", ""))
+    if actual_class not in accepted:
         raise ComponentDoseValidationError(f"{source.name} does not use the DICOM {modality} storage class.")
+    file_meta_class = str(getattr(dataset.file_meta, "MediaStorageSOPClassUID", "") or "")
+    if file_meta_class and file_meta_class != actual_class:
+        raise ComponentDoseValidationError(
+            f"AUXILIARY_COMPONENT_STORAGE_CLASS_CONFLICT: {source.name} file-meta and dataset SOP classes differ."
+        )
     return source, dataset
+
+
+def _validate_varian_private_rtplan(plan: Any) -> set[str]:
+    """Fail closed unless the private plan has the expected dual-layer photon structure."""
+    if "VARIAN" not in str(getattr(plan, "Manufacturer", "")).upper():
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PRIVATE_RTPLAN_MANUFACTURER: private RT Plan Varian 1 Storage requires Varian provenance."
+        )
+    beams = list(getattr(plan, "BeamSequence", []))
+    if not beams or list(getattr(plan, "IonBeamSequence", [])):
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PRIVATE_RTPLAN_BEAM_SCHEMA: expected photon BeamSequence without IonBeamSequence."
+        )
+    device_types = {
+        str(getattr(device, "RTBeamLimitingDeviceType", "") or "").upper()
+        for beam in beams
+        for device in getattr(beam, "BeamLimitingDeviceSequence", [])
+    }
+    if not {"MLCX1", "MLCX2"}.issubset(device_types):
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PRIVATE_RTPLAN_DUAL_LAYER_MLC_REQUIRED: MLCX1 and MLCX2 were not both present."
+        )
+    if not list(getattr(plan, "FractionGroupSequence", [])):
+        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_PRIVATE_RTPLAN_FRACTION_GROUP_REQUIRED")
+    return device_types
 
 
 def _primary_geometry(case: ASCENDCase) -> tuple[dict[str, Any], str]:
@@ -132,7 +166,10 @@ def validate_auxiliary_component_dose(
         raise ComponentDoseValidationError("Auxiliary component ID must be non-empty.")
     primary_geometry, primary_geometry_hash = _primary_geometry(case)
     dose_path, dose = _read_dicom(rtdose_path, "RTDOSE", str(RTDoseStorage))
-    plan_path, plan = _read_dicom(rtplan_path, "RTPLAN", str(RTPlanStorage))
+    plan_path, plan = _read_dicom(rtplan_path, "RTPLAN", SUPPORTED_RT_PLAN_STORAGE_CLASSES)
+    plan_storage_class_uid = str(plan.SOPClassUID)
+    private_varian_plan = plan_storage_class_uid == VARIAN_PRIVATE_RT_PLAN_STORAGE
+    plan_device_types = _validate_varian_private_rtplan(plan) if private_varian_plan else set()
 
     expected_patient = str(case.case_id or "").strip()
     dose_patient = _required_text(dose, "PatientID", dose_path)
@@ -160,12 +197,15 @@ def validate_auxiliary_component_dose(
     dose_uid = _required_text(dose, "SOPInstanceUID", dose_path)
     plan_uid = _required_text(plan, "SOPInstanceUID", plan_path)
     references = {
-        str(getattr(item, "ReferencedSOPInstanceUID", "") or "").strip()
+        (
+            str(getattr(item, "ReferencedSOPClassUID", "") or "").strip(),
+            str(getattr(item, "ReferencedSOPInstanceUID", "") or "").strip(),
+        )
         for item in getattr(dose, "ReferencedRTPlanSequence", [])
     }
-    if plan_uid not in references:
+    if (plan_storage_class_uid, plan_uid) not in references:
         raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_PLAN_LINK_MISMATCH: RTDOSE does not reference the selected RTPLAN."
+            "AUXILIARY_COMPONENT_PLAN_LINK_MISMATCH: RTDOSE does not reference the selected RTPLAN class and instance."
         )
 
     if str(getattr(dose, "DoseType", "")).upper() != "PHYSICAL":
@@ -231,18 +271,30 @@ def validate_auxiliary_component_dose(
             float(item["dose_gy"]) for item in plan_evidence.get("prescription_candidates", [])
         })
         prescription = prescriptions[0] if len(prescriptions) == 1 else None
+        warnings = []
+        if primary_patient_mismatch:
+            warnings.append(
+                "Primary and auxiliary PatientID values differ; the user explicitly attested that both DICOM "
+                "chains belong to the same patient. Verify this identity outside ASCEND before interpreting results."
+            )
+        if private_varian_plan:
+            warnings.append(
+                "Auxiliary RTPLAN uses Varian private RT Plan Storage with validated MLCX1/MLCX2 dual-layer "
+                "photon semantics; results remain provisional."
+            )
+        has_warnings = bool(warnings)
         result_path = destination / "component_dose_result.json"
         payload = {
             "schema_version": COMPONENT_DOSE_SCHEMA_VERSION,
             "software_version": __version__,
             "run_id": identifier,
-            "status": "WARN" if primary_patient_mismatch else "PASS",
+            "status": "WARN" if has_warnings else "PASS",
             "calculation_status": (
                 CalculationStatus.COMPLETED_WITH_WARNINGS.value
-                if primary_patient_mismatch else CalculationStatus.COMPLETED.value
+                if has_warnings else CalculationStatus.COMPLETED.value
             ),
             "interpretation_status": (
-                "provisional" if primary_patient_mismatch else "protocol_interpretable"
+                "provisional" if has_warnings else "protocol_interpretable"
             ),
             "component_id": component,
             "component_type": "CERT" if component.upper() == "CERT" else "OTHER",
@@ -258,6 +310,12 @@ def validate_auxiliary_component_dose(
                 "study_uid": str(getattr(dose, "StudyInstanceUID", "") or ""),
                 "rtdose_uid": dose_uid,
                 "rtplan_uid": plan_uid,
+                "rtplan_storage_class_uid": plan_storage_class_uid,
+                "rtplan_storage_class_profile": (
+                    "varian_private_dual_layer_photon"
+                    if private_varian_plan else "dicom_rt_plan_storage"
+                ),
+                "rtplan_beam_limiting_device_types": sorted(plan_device_types),
                 "component_id": component,
                 "fraction_count": count,
                 "dose_representation": representation,
@@ -283,6 +341,10 @@ def validate_auxiliary_component_dose(
             "validation": {
                 "patient_identity": patient_identity_status,
                 "rtplan_rtdose_linkage": "PASS",
+                "rtplan_storage_class": (
+                    "WARN_VARIAN_PRIVATE_DUAL_LAYER_RTPLAN"
+                    if private_varian_plan else "PASS"
+                ),
                 "frame_of_reference": "PASS",
                 "physical_dose_type_and_units": "PASS",
                 "finite_non_negative_dose": "PASS",
@@ -297,6 +359,13 @@ def validate_auxiliary_component_dose(
                 "implicit_registration": False,
                 "implicit_resampling": False,
                 "anatomical_masks_source": "primary_layer1_only",
+                "rtplan_storage_class_acceptance": {
+                    "sop_class_uid": plan_storage_class_uid,
+                    "private_class": private_varian_plan,
+                    "manufacturer": str(getattr(plan, "Manufacturer", "") or ""),
+                    "dual_layer_mlc_verified": private_varian_plan,
+                    "ion_beam_sequence_absent": not bool(getattr(plan, "IonBeamSequence", [])),
+                },
                 "patient_identity_override": {
                     "applied": primary_patient_mismatch,
                     "primary_patient_id": expected_patient,
@@ -305,10 +374,7 @@ def validate_auxiliary_component_dose(
                     "attestation": attestation if primary_patient_mismatch else None,
                 },
             },
-            "warnings": ([
-                "Primary and auxiliary PatientID values differ; the user explicitly attested that both DICOM "
-                "chains belong to the same patient. Verify this identity outside ASCEND before interpreting results."
-            ] if primary_patient_mismatch else []),
+            "warnings": warnings,
         }
         (staging / result_path.name).write_text(json.dumps(payload, indent=2), encoding="utf-8")
         atomic_publish_directory(staging, destination)
