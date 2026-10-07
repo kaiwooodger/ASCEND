@@ -231,5 +231,59 @@ def test_auxiliary_plan_linkage_and_patient_identity_fail_closed(tmp_path: Path)
         validate_auxiliary_component_dose(case, dose_path, plan_path)
 
     _write_dose(dose_path, patient_id="OTHER", frame_uid=frame_uid, plan_uid=plan_uid)
+    with pytest.raises(ComponentDoseValidationError, match="SOURCE_PATIENT_MISMATCH"):
+        validate_auxiliary_component_dose(case, dose_path, plan_path)
+
+
+def test_primary_patient_id_mismatch_requires_and_records_explicit_attestation(tmp_path: Path) -> None:
+    frame_uid = generate_uid()
+    plan_uid = generate_uid()
+    case = _primary_case(tmp_path, frame_uid)
+    plan_path, dose_path = tmp_path / "cert-plan.dcm", tmp_path / "cert-dose.dcm"
+    _write_plan(plan_path, patient_id="AUXILIARY-ID", frame_uid=frame_uid, plan_uid=plan_uid, fractions=10)
+    _write_dose(dose_path, patient_id="AUXILIARY-ID", frame_uid=frame_uid, plan_uid=plan_uid)
+
     with pytest.raises(ComponentDoseValidationError, match="PATIENT_MISMATCH"):
         validate_auxiliary_component_dose(case, dose_path, plan_path)
+    with pytest.raises(ComponentDoseValidationError, match="ATTESTATION_REQUIRED"):
+        validate_auxiliary_component_dose(
+            case,
+            dose_path,
+            plan_path,
+            allow_primary_patient_id_mismatch=True,
+        )
+
+    payload = ApplicationController(case).add_auxiliary_component_dose(
+        dose_path,
+        plan_path,
+        allow_primary_patient_id_mismatch=True,
+        patient_identity_attestation="Verified against the institutional patient record by the importing user.",
+    )
+
+    assert payload["status"] == "WARN"
+    assert payload["calculation_status"] == "completed_with_warnings"
+    assert payload["interpretation_status"] == "provisional"
+    assert payload["validation"]["patient_identity"] == "WARN_PRIMARY_PATIENT_ID_MISMATCH_OVERRIDDEN"
+    override = payload["provenance"]["patient_identity_override"]
+    assert override == {
+        "applied": True,
+        "primary_patient_id": case.case_id,
+        "auxiliary_patient_id": "AUXILIARY-ID",
+        "rtdose_rtplan_patient_id_match": True,
+        "attestation": "Verified against the institutional patient record by the importing user.",
+    }
+    assert payload["warnings"]
+    assert case.auxiliary_component_doses[0]["patient_identity_status"] == (
+        "WARN_PRIMARY_PATIENT_ID_MISMATCH_OVERRIDDEN"
+    )
+
+    stored, dose = load_auxiliary_component_dose(payload["result_path"])
+    assert stored["validation"]["patient_identity"] == "WARN_PRIMARY_PATIENT_ID_MISMATCH_OVERRIDDEN"
+    assert np.allclose(dose, 20.0)
+
+    context = TreatmentContext.from_case(case.configuration, case.layer1.result["manifest"])
+    history = reconstruct_fraction_history(case.configuration.layer31_component_sources, context)
+    assert history.status == "WARN"
+    assert history.history is not None
+    assert history.history.warnings == tuple(payload["warnings"])
+    assert history.gate_results[0].status == "WARN"

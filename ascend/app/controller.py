@@ -575,6 +575,8 @@ class ApplicationController:
         *,
         component_id: str = "cERT",
         fraction_count: int | None = None,
+        allow_primary_patient_id_mismatch: bool = False,
+        patient_identity_attestation: str | None = None,
     ) -> dict[str, Any]:
         """Validate a dose-only component and register it with the primary course."""
         case = self.require_case()
@@ -603,6 +605,8 @@ class ApplicationController:
             rtplan_path,
             component_id=component_id,
             fraction_count=fraction_count,
+            allow_primary_patient_id_mismatch=allow_primary_patient_id_mismatch,
+            patient_identity_attestation=patient_identity_attestation,
         )
         manifest = payload["manifest"]
         summary = {
@@ -616,6 +620,7 @@ class ApplicationController:
             "rtdose_uid": manifest["rtdose_uid"],
             "rtplan_uid": manifest["rtplan_uid"],
             "geometry_hash": manifest["geometry_hash"],
+            "patient_identity_status": payload["validation"]["patient_identity"],
         }
         case.auxiliary_component_doses = [
             item for item in case.auxiliary_component_doses
@@ -635,6 +640,7 @@ class ApplicationController:
             "provenance": {
                 "component_dose_result_path": payload["result_path"],
                 "dose_representation": payload["dose_representation"],
+                "patient_identity_status": payload["validation"]["patient_identity"],
             },
         }
         case.configuration.treatment_components = [
@@ -671,11 +677,14 @@ class ApplicationController:
         case.save()
         self._log(
             "auxiliary_component_validated",
-            "INFO",
+            "WARN" if payload["status"] == "WARN" else "INFO",
             "layer1",
             f"Registered {component_id} from {manifest['rtdose_uid']} with {payload['fraction_count']} fraction(s)",
         )
-        self.state.update(message=f"Auxiliary component {component_id} validated and registered")
+        message = f"Auxiliary component {component_id} validated and registered"
+        if payload["status"] == "WARN":
+            message += " with an explicit PatientID mismatch override"
+        self.state.update(message=message)
         return payload
 
     def run_layer21(self) -> LayerRun:
