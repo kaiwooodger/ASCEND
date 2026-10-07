@@ -150,3 +150,14 @@ class WorkstationCaseActionsMixin:
     def _after_auxiliary_component_added(self, _payload: object) -> None:
         self._load_configuration()
         self.refresh()
+
+    def _remove_auxiliary_component(self) -> None:
+        case = self.controller.case
+        row = self.auxiliary_component_table.currentRow()
+        if case is None or row < 0 or row >= len(case.auxiliary_component_doses):
+            QMessageBox.information(self, "ASCEND", "Select an auxiliary component row to remove.")
+            return
+        component_id = str(case.auxiliary_component_doses[row].get("component_id") or "")
+        self.controller.remove_auxiliary_component_dose(component_id)
+        self._load_configuration()
+        self.refresh()

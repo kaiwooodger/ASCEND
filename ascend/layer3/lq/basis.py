@@ -17,6 +17,7 @@ from ascend.layer2.metrics.service import validated as layer21_handoff
 from ascend.layer1.component_dose import (
     COMPONENT_DOSE_SCHEMA_VERSION,
     load_auxiliary_component_dose,
+    same_numeric_dose_grid,
 )
 from ascend.validation.provenance import canonical_hash, file_hash
 
@@ -322,7 +323,10 @@ def build_basis(
     """
     if not components:
         return BasisBuildResult("blocked", "not_interpretable", "missing_treatment_components", (), None)
-    warnings = ("conventional_lq_high_dose_caution",)
+    warnings = tuple(dict.fromkeys((
+        "conventional_lq_high_dose_caution",
+        *(fraction_history.warnings if fraction_history is not None else ()),
+    )))
     try:
         prepared: list[dict[str, Any]] = []
         reference_geometry: dict[str, Any] | None = None
@@ -359,9 +363,12 @@ def build_basis(
                     reference_geometry = geometry
                     geometry_identity = this_identity
                 elif this_identity != geometry_identity:
-                    # Hash equality covers origin, directions, offsets, spacing,
-                    # shape, and Frame of Reference provenance as one contract.
-                    raise LQBasisError("incompatible_component_dose_geometry")
+                    if not (
+                        source_kind == "auxiliary_component"
+                        and manifest.get("frame_uid_assumption_applied") is True
+                        and same_numeric_dose_grid(reference_geometry, geometry)
+                    ):
+                        raise LQBasisError("incompatible_component_dose_geometry")
                 result_sha = file_hash(path)
                 dose_record = manifest.get("validated_native_dose", {})
                 component_export = manifest.get("component_dose_export", {})

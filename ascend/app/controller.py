@@ -359,6 +359,51 @@ class ApplicationController:
     def configure(self, configuration: CaseConfiguration) -> None:
         """Validate configuration and invalidate only affected downstream layers."""
         case = self.require_case()
+        # A managed cERT artifact is the authoritative dose source. Saving an
+        # older staged GUI row must not silently restore the old LRT source.
+        for managed in case.auxiliary_component_doses:
+            component_id = str(managed.get("component_id") or "")
+            canonical_component = next(
+                (item for item in case.configuration.treatment_components
+                 if str(item.get("component_id")) == component_id),
+                None,
+            )
+            if canonical_component is None:
+                continue
+            configuration.treatment_components = [
+                item for item in configuration.treatment_components
+                if str(item.get("component_id")) != component_id
+            ] + [dict(canonical_component)]
+            configuration.layer31_component_sources = [
+                item for item in configuration.layer31_component_sources
+                if str(item.get("component_id")) != component_id
+            ] + [{
+                "component_id": component_id,
+                "fraction_dose_model": "identical_fractions",
+                "component_dose_result_path": managed["result_path"],
+                "fraction_count": managed["fraction_count"],
+                "dose_representation": managed["dose_representation"],
+                "managed_source": True,
+            }]
+        if case.auxiliary_component_doses and case.layer1.result_path:
+            primary_id = str(case.configuration.selected_treatment_component_id or "")
+            primary = next(
+                (item for item in case.configuration.treatment_components
+                 if str(item.get("component_id")) == primary_id),
+                None,
+            )
+            if primary is not None:
+                configuration.layer31_component_sources = [{
+                    "component_id": primary_id,
+                    "fraction_dose_model": "identical_fractions",
+                    "layer1_result_path": case.layer1.result_path,
+                    "fraction_count": primary.get("fraction_count"),
+                    "dose_representation": "cumulative_course_total",
+                    "managed_source": True,
+                }, *[
+                    item for item in configuration.layer31_component_sources
+                    if str(item.get("component_id")) != primary_id
+                ]]
         rtstruct = case.selected_objects.get("rtstruct")
         if configuration.structure_roles and not configuration.structure_bindings and rtstruct:
             configuration.structure_bindings = _bindings_from_roles(str(rtstruct), configuration.structure_roles)
@@ -617,12 +662,16 @@ class ApplicationController:
             "fraction_count": payload["fraction_count"],
             "dose_representation": payload["dose_representation"],
             "dose_summation_type": payload["dose_summation_type"],
+            "prescription_gy": payload.get("prescription_gy"),
+            "dose_per_fraction_gy": payload.get("dose_per_fraction_gy"),
             "rtdose_uid": manifest["rtdose_uid"],
             "rtplan_uid": manifest["rtplan_uid"],
             "rtplan_storage_class_uid": manifest["rtplan_storage_class_uid"],
             "rtplan_storage_class_profile": manifest["rtplan_storage_class_profile"],
             "geometry_hash": manifest["geometry_hash"],
+            "dose_voxel_sha256": manifest["dose_voxel_sha256"],
             "patient_identity_status": payload["validation"]["patient_identity"],
+            "frame_of_reference_status": payload["validation"]["frame_of_reference"],
         }
         case.auxiliary_component_doses = [
             item for item in case.auxiliary_component_doses
@@ -636,6 +685,7 @@ class ApplicationController:
             "plan_uid": manifest["rtplan_uid"],
             "fraction_count": int(payload["fraction_count"]),
             "prescription_gy": payload.get("prescription_gy"),
+            "rx_low_gy": payload.get("prescription_gy"),
             "source": "RTPLAN",
             "geometry_hash": manifest["geometry_hash"],
             "prescription_source": "RTPLAN" if payload.get("prescription_gy") is not None else None,
@@ -686,9 +736,39 @@ class ApplicationController:
         )
         message = f"Auxiliary component {component_id} validated and registered"
         if payload["status"] == "WARN":
-            message += " with an explicit PatientID mismatch override"
+            message += " with provenance warnings"
         self.state.update(message=message)
         return payload
+
+    def remove_auxiliary_component_dose(self, component_id: str = "cERT") -> None:
+        """Detach a managed component while retaining its immutable audit artifact."""
+        case = self.require_case()
+        previous = len(case.auxiliary_component_doses)
+        case.auxiliary_component_doses = [
+            item for item in case.auxiliary_component_doses
+            if str(item.get("component_id")) != str(component_id)
+        ]
+        if len(case.auxiliary_component_doses) == previous:
+            raise ValueError(f"No managed auxiliary component {component_id!r} is registered.")
+        case.configuration.treatment_components = [
+            item for item in case.configuration.treatment_components
+            if str(item.get("component_id")) != str(component_id)
+        ]
+        case.configuration.layer31_component_sources = [
+            item for item in case.configuration.layer31_component_sources
+            if str(item.get("component_id")) != str(component_id)
+        ]
+        if not case.auxiliary_component_doses:
+            case.configuration.treatment_approach = "LRT_ALONE"
+            case.configuration.treatment_delivery_mode = "partial_volume_lrt"
+            case.configuration.dose_context = "lrt_component"
+            case.configuration.prescription_context = "component_specific"
+        case.configuration.validate()
+        case.configuration_hash = canonical_hash(case.configuration.to_dict())
+        self.invalidate(["layer2_1", "layer2_2", "layer3_1", "layer3_2"], "auxiliary component dose removed")
+        case.save()
+        self._log("auxiliary_component_removed", "INFO", "layer1", f"Detached {component_id}; artifact retained")
+        self.state.update(message=f"Auxiliary component {component_id} removed; validated artifact retained")
 
     def run_layer21(self) -> LayerRun:
         """Execute layer21 and return its explicit calculation state and evidence."""
