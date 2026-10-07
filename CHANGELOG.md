@@ -4,6 +4,12 @@ All notable ASCEND changes are recorded here. Releases follow immutable Git tags
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-10-07
+
+- Accept Varian private RT Plan Storage `1.2.246.352.70.1.70` for managed auxiliary dose intake when the RTDOSE references the exact class and instance.
+- Require Varian provenance, photon `BeamSequence`, `MLCX1` and `MLCX2`, no `IonBeamSequence`, and fraction-group evidence before private-class acceptance.
+- Record private-class acceptance as a provisional warning in component, treatment-source, and Module 3 provenance.
+
 ## [2.3.1] - 2026-10-07
 
 - Permit a primary-versus-auxiliary PatientID mismatch only after explicit same-patient attestation in the managed cERT intake.

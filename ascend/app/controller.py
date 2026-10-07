@@ -619,6 +619,8 @@ class ApplicationController:
             "dose_summation_type": payload["dose_summation_type"],
             "rtdose_uid": manifest["rtdose_uid"],
             "rtplan_uid": manifest["rtplan_uid"],
+            "rtplan_storage_class_uid": manifest["rtplan_storage_class_uid"],
+            "rtplan_storage_class_profile": manifest["rtplan_storage_class_profile"],
             "geometry_hash": manifest["geometry_hash"],
             "patient_identity_status": payload["validation"]["patient_identity"],
         }
@@ -641,6 +643,7 @@ class ApplicationController:
                 "component_dose_result_path": payload["result_path"],
                 "dose_representation": payload["dose_representation"],
                 "patient_identity_status": payload["validation"]["patient_identity"],
+                "rtplan_storage_class": payload["validation"]["rtplan_storage_class"],
             },
         }
         case.configuration.treatment_components = [
