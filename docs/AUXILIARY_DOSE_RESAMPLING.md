@@ -1,4 +1,4 @@
-# Auxiliary cERT physical-dose resampling (ASCEND 2.4.0)
+# Auxiliary cERT physical-dose resampling (ASCEND 2.4.1)
 
 ## Scope
 
@@ -8,13 +8,13 @@ This path maps a separately validated cERT physical RTDOSE onto the primary LRT 
 
 Select **Add auxiliary treatment component** in the validated primary LRT case, then choose the cERT RTDOSE and the exact RTPLAN it references. The normal auxiliary intake checks RTDOSE–RTPLAN identity and linkage, patient identity or explicit primary-versus-auxiliary attestation, physical Gy dose, finite non-negative voxels, distinct LRT/cERT dose and plan identifiers, course fraction count, and `PLAN`-total versus `FRACTION` representation. It does not reuse the primary LRT dose merely because the plan names differ.
 
-An exact grid remains the preferred path. If the grid differs, the workstation presents the differing fields and requires explicit confirmation. Resampling requires the same `FrameOfReferenceUID`; a differing UID is not treated as registered. Source and target geometry are validated independently. ASCEND blocks a target point more than half a source voxel outside any source axis or a target volume with over 2% of voxels outside the source grid. These software limits are not clinical acceptance criteria.
+An exact grid remains the preferred path. If the grid differs, the workstation presents the differing fields and requires explicit confirmation. Differing `FrameOfReferenceUID` values remain blocked by default. Only managed cERT intake permits a second, separate same-CT coordinate-identity attestation; this assumes an identity transform, not registration. The original UIDs and attestation are retained in the component artifact. Source and target geometry are validated independently. ASCEND blocks a target point more than half a source voxel outside any source axis or a target volume with over 2% of voxels outside the source grid. These software limits are not clinical acceptance criteria.
 
 ## Method and stored QA
 
 For each primary-grid voxel, the algorithm constructs its DICOM patient-coordinate position from `ImagePositionPatient`, `ImageOrientationPatient`, `PixelSpacing`, and `GridFrameOffsetVector`; projects that position into the source cERT grid; and performs trilinear interpolation. Descending source-frame order is preserved. A target coordinate marginally outside the source grid, within the acceptance limits, uses nearest-boundary support. The implementation processes one target frame at a time and stages output in a disk-backed array before immutable archive publication.
 
-The managed `component_dose_result.json` records the original and primary geometry identities and hashes, original and derived dose voxel hashes, algorithm version, interpolation and edge rules, source/target shapes and spacing, outside-voxel count/fraction, maximum extrapolation by axis, touched source faces and their maximum dose, and output dose extrema. `stored_dose_is_resampled` distinguishes the derived archive from the source DICOM UID. The Module 3 treatment history carries that QA and marks the spatial gate `WARN`; it does not silently call the geometries identical. The primary Layer 1 ROI masks and identities remain authoritative. LRT and cERT retain separate source doses and confirmed fraction counts before nonlinear biological calculation.
+The managed `component_dose_result.json` records the original and primary geometry identities and hashes, original and derived dose voxel hashes, algorithm version, interpolation and edge rules, source/target shapes and spacing, outside-voxel count/fraction, maximum extrapolation by axis, touched source faces and their maximum dose, and output dose extrema. For a differing-UID exception it also stores both UIDs and the attestation. `stored_dose_is_resampled` distinguishes the derived archive from the source DICOM UID. The Module 3 treatment history carries that QA and marks the spatial gate `WARN`; it does not silently call the geometries identical. The primary Layer 1 ROI masks and identities remain authoritative. LRT and cERT retain separate source doses and confirmed fraction counts before nonlinear biological calculation.
 
 ## Required independent QA
 

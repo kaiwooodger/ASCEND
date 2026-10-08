@@ -1,7 +1,8 @@
 """Explicit, bounded physical RTDOSE interpolation onto a validated dose lattice.
 
-This is same-Frame-of-Reference grid resampling, not image registration or
-clinical dose accumulation.  All coordinates are DICOM patient millimetres.
+This is grid resampling in a shared or explicitly attested identity coordinate
+system, not image registration or clinical dose accumulation. All coordinates
+are DICOM patient millimetres.
 """
 
 from __future__ import annotations
@@ -37,6 +38,8 @@ def resample_physical_dose_to_primary(
     source_geometry: dict[str, Any],
     target_geometry: dict[str, Any],
     output_path: str | Path,
+    *,
+    allow_attested_identity_frame: bool = False,
 ) -> tuple[np.memmap, dict[str, Any]]:
     """Trilinearly interpolate in patient coordinates, with bounded nearest-edge support.
 
@@ -53,10 +56,12 @@ def resample_physical_dose_to_primary(
         raise DoseResamplingError("AUXILIARY_COMPONENT_RESAMPLING_SOURCE_DOSE_INVALID")
     source_frame = str(source_geometry.get("frame_of_reference_uid") or "")
     target_frame = str(target_geometry.get("frame_of_reference_uid") or "")
-    if not source_frame or source_frame != target_frame:
+    if not source_frame or not target_frame or (
+        source_frame != target_frame and not allow_attested_identity_frame
+    ):
         raise DoseResamplingError(
             "AUXILIARY_COMPONENT_RESAMPLING_FRAME_MISMATCH: resampling requires an identical "
-            "FrameOfReferenceUID; ASCEND performs no registration."
+            "FrameOfReferenceUID or an explicit same-CT identity attestation; ASCEND performs no registration."
         )
 
     source_origin = _vector(source_geometry, "origin", 3)
@@ -174,7 +179,12 @@ def resample_physical_dose_to_primary(
         "algorithm_version": DOSE_RESAMPLING_VERSION,
         "method": "trilinear_patient_coordinate_interpolation",
         "edge_rule": "nearest_boundary_within_half_source_voxel",
-        "registration": "none_same_frame_of_reference_uid_required",
+        "registration": (
+            "user_attested_identity_coordinates_no_registration"
+            if source_frame != target_frame else "none_same_frame_of_reference_uid_required"
+        ),
+        "source_frame_of_reference_uid": source_frame,
+        "target_frame_of_reference_uid": target_frame,
         "source_shape_zyx": list(source_shape),
         "target_shape_zyx": list(target_shape),
         "source_spacing_zyx_mm": list(source_geometry["spacing_zyx_mm"]),

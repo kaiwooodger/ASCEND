@@ -184,7 +184,9 @@ def _load_source(value: Any) -> dict[str, Any]:
         raise ValueError("BIOLOGICAL_COMPONENT_DOSE_VOXEL_HASH_MISMATCH")
     uid_assumption = (
         auxiliary_path is not None
-        and result.get("validation", {}).get("frame_of_reference") == "WARN_PRIMARY_FRAME_UID_ASSUMED"
+        and result.get("validation", {}).get("frame_of_reference") in {
+            "WARN_PRIMARY_FRAME_UID_ASSUMED", "WARN_PRIMARY_FRAME_UID_IDENTITY_ATTESTED"
+        }
         and result.get("provenance", {}).get("frame_uid_assumption", {}).get("scope")
         == "auxiliary_component_dose_intake_only"
     )
@@ -201,6 +203,9 @@ def _load_source(value: Any) -> dict[str, Any]:
         "source_kind": source_kind,
         "dose_voxel_sha256": voxel_hash,
         "frame_uid_assumption": uid_assumption,
+        "frame_uid_assumption_details": (
+            result.get("provenance", {}).get("frame_uid_assumption", {}) if uid_assumption else {}
+        ),
         "result_path": str(result_path), "result_hash": file_hash(result_path),
         "dose_representation": representation,
         "warnings": tuple(str(item) for item in result.get("warnings", []) if str(item).strip()),
@@ -300,6 +305,14 @@ def reconstruct_fraction_history(
         uid_assumptions = []
         for source in all_sources:
             if source["geometry_hash"] == geometry_hash:
+                if source["frame_uid_assumption"]:
+                    details = source["frame_uid_assumption_details"]
+                    uid_assumptions.append({
+                        "dose_uid": source["dose_uid"],
+                        "primary_frame_of_reference_uid": details.get("primary_frame_of_reference_uid"),
+                        "auxiliary_frame_of_reference_uid": details.get("auxiliary_frame_of_reference_uid"),
+                        "identity_transform_attested": details.get("identity_transform_attested", False),
+                    })
                 continue
             if (
                 source["frame_uid_assumption"]
@@ -353,7 +366,10 @@ def reconstruct_fraction_history(
             "GATE_2_SPATIAL_REGISTRATION", "WARN" if uid_assumptions or resampled_sources else "PASS", evidence={
                 "geometry_hash": geometry_hash,
                 "registration": (
-                    "explicit_same_frame_resampling_to_primary" if resampled_sources
+                    "explicit_attested_identity_frame_resampling_to_primary"
+                    if any(source["resampling_qa"] and source["resampling_qa"].get("registration") ==
+                           "user_attested_identity_coordinates_no_registration" for source in all_sources)
+                    else "explicit_same_frame_resampling_to_primary" if resampled_sources
                     else "assumed_same_coordinates_on_exact_numeric_grid" if uid_assumptions
                     else "identity_on_same_validated_geometry"
                 ),
@@ -462,7 +478,9 @@ def _event(
         source_dose_identifiers=tuple(dict.fromkeys(source["dose_uid"] for source in sources)),
         geometry_reference=next(iter({source["geometry_hash"] for source in sources})),
         registration_reference=(
-            "assumed_same_coordinates_on_exact_numeric_grid"
+            "attested_identity_coordinates_with_resampling"
+            if any(source["frame_uid_assumption"] and source["resampling_qa"] for source in sources)
+            else "assumed_same_coordinates_on_exact_numeric_grid"
             if any(source["frame_uid_assumption"] for source in sources)
             else "same_validated_physical_geometry"
         ),

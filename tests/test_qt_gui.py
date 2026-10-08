@@ -296,6 +296,42 @@ class QtGuiTests(unittest.TestCase):
             self.assertTrue(add_component.call_args.kwargs["resample_to_primary"])
             window.close()
 
+    def test_auxiliary_resampling_different_frame_requires_separate_attestation(self) -> None:
+        with TemporaryDirectory() as directory:
+            case = ASCENDCase(directory, case_id="PRIMARY-ID")
+            case.layer1 = LayerRun(
+                "layer1", result_path=str(Path(directory) / "layer1_result.json"),
+                result={"manifest": {"frame_of_reference_uid": "PRIMARY-FRAME"}},
+            )
+            window = MainWindow()
+            window.controller = ApplicationController(case)
+            with (
+                patch.object(QFileDialog, "getOpenFileName", return_value=("/cert/RD.dcm", "")),
+                patch(
+                    "ascend.gui.workstation_case_actions.find_referenced_rtplan_in_dose_directory",
+                    return_value=Path("/cert/RP.dcm"),
+                ),
+                patch("ascend.gui.workstation_case_actions.auxiliary_grid_differences", return_value=["spacing"]),
+                patch(
+                    "ascend.gui.workstation_case_actions.pydicom.dcmread",
+                    side_effect=[
+                        SimpleNamespace(PatientID="PRIMARY-ID", FrameOfReferenceUID="CERT-FRAME"),
+                        SimpleNamespace(PatientID="PRIMARY-ID"),
+                    ],
+                ),
+                patch("ascend.gui.workstation_case_actions.QMessageBox.question", return_value=QMessageBox.Yes) as question,
+                patch.object(window.controller, "add_auxiliary_component_dose") as add_component,
+                patch.object(window, "_work") as work,
+            ):
+                window._add_auxiliary_component()
+                work.call_args.args[0]()
+            self.assertEqual(question.call_count, 2)
+            kwargs = add_component.call_args.kwargs
+            self.assertTrue(kwargs["resample_to_primary"])
+            self.assertTrue(kwargs["allow_frame_of_reference_mismatch"])
+            self.assertIn("same CT", kwargs["frame_identity_attestation"])
+            window.close()
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.application = QApplication.instance() or QApplication([])
@@ -303,7 +339,7 @@ class QtGuiTests(unittest.TestCase):
     def test_qt_workstation_has_complete_workflow(self) -> None:
         window = MainWindow()
         self.assertEqual(window.pages.count(), 12)
-        self.assertIn("ASCEND 2.4.0", window.windowTitle())
+        self.assertIn("ASCEND 2.4.1", window.windowTitle())
         self.assertEqual(window.navigation.count(), 16)
         buttons = [item.text() for item in window.pages.widget(5).findChildren(QPushButton)]
         self.assertIn("Run Spatial PVDR analysis", buttons)
@@ -449,7 +485,7 @@ class QtGuiTests(unittest.TestCase):
         window.close()
 
     def test_release_identity_is_the_200_production_workflow_interface(self) -> None:
-        self.assertEqual(__version__, "2.4.0")
+        self.assertEqual(__version__, "2.4.1")
         self.assertEqual(__release_series__, "ASCEND 2.x")
         self.assertEqual(__release_name__, "Explicit auxiliary dose resampling")
         self.assertIn("not clinically validated", __validation_scope__)

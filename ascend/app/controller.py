@@ -623,6 +623,8 @@ class ApplicationController:
         allow_primary_patient_id_mismatch: bool = False,
         patient_identity_attestation: str | None = None,
         resample_to_primary: bool = False,
+        allow_frame_of_reference_mismatch: bool = False,
+        frame_identity_attestation: str | None = None,
     ) -> dict[str, Any]:
         """Validate a dose-only component and register it with the primary course."""
         case = self.require_case()
@@ -654,6 +656,8 @@ class ApplicationController:
             allow_primary_patient_id_mismatch=allow_primary_patient_id_mismatch,
             patient_identity_attestation=patient_identity_attestation,
             resample_to_primary=resample_to_primary,
+            allow_frame_of_reference_mismatch=allow_frame_of_reference_mismatch,
+            frame_identity_attestation=frame_identity_attestation,
         )
         manifest = payload["manifest"]
         summary = {

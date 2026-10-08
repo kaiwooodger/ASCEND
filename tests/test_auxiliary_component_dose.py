@@ -300,6 +300,46 @@ def test_explicit_resampling_rejects_uncovered_primary_grid_and_frame_mismatch(t
         validate_auxiliary_component_dose(case, dose_path, plan_path, resample_to_primary=True)
 
 
+def test_attested_same_ct_frame_exception_resamples_and_preserves_evidence(tmp_path: Path) -> None:
+    primary_frame, cert_frame, plan_uid = generate_uid(), generate_uid(), generate_uid()
+    case = _primary_case(tmp_path, primary_frame)
+    plan_path, dose_path = tmp_path / "RP.cert.dcm", tmp_path / "RD.cert.dcm"
+    _write_plan(plan_path, patient_id=case.case_id, frame_uid=cert_frame, plan_uid=plan_uid, fractions=20)
+    _write_dose(
+        dose_path, patient_id=case.case_id, frame_uid=cert_frame, plan_uid=plan_uid,
+        spacing=2.0, offset_step=2.0, shape=(11, 11, 11), dose_gy=20.0,
+    )
+    with pytest.raises(ComponentDoseValidationError, match="RESAMPLING_FRAME_MISMATCH"):
+        validate_auxiliary_component_dose(case, dose_path, plan_path, resample_to_primary=True)
+    with pytest.raises(ComponentDoseValidationError, match="FRAME_IDENTITY_ATTESTATION_REQUIRED"):
+        validate_auxiliary_component_dose(
+            case, dose_path, plan_path, resample_to_primary=True,
+            allow_frame_of_reference_mismatch=True,
+        )
+
+    payload = ApplicationController(case).add_auxiliary_component_dose(
+        dose_path, plan_path, resample_to_primary=True,
+        allow_frame_of_reference_mismatch=True,
+        frame_identity_attestation="Same CT and contour overlays independently verified for this case.",
+    )
+    stored, dose = load_auxiliary_component_dose(payload["result_path"])
+    assert payload["status"] == "WARN"
+    assert dose.shape == (21, 21, 21)
+    assert np.allclose(dose, 20.0)
+    assert stored["manifest"]["frame_of_reference_uid"] == primary_frame
+    assert stored["manifest"]["source_geometry_identity"]["frame_of_reference_uid"] == cert_frame
+    assert stored["validation"]["frame_of_reference"] == "WARN_PRIMARY_FRAME_UID_IDENTITY_ATTESTED"
+    assert stored["provenance"]["frame_uid_assumption"]["identity_transform_attested"] is True
+    assert "Same CT" in stored["provenance"]["frame_uid_assumption"]["attestation"]
+    assert stored["provenance"]["resampling_qa"]["registration"] == "user_attested_identity_coordinates_no_registration"
+    context = TreatmentContext.from_case(case.configuration, case.layer1.result["manifest"])
+    history = reconstruct_fraction_history(case.configuration.layer31_component_sources, context).history
+    assert history is not None
+    assert history.gate_results[1].status == "WARN"
+    assert history.gate_results[1].evidence["registration"] == "explicit_attested_identity_frame_resampling_to_primary"
+    assert history.provenance["frame_uid_assumptions"][0]["identity_transform_attested"] is True
+
+
 def test_managed_cert_45_gy_in_20_fractions_has_distinct_sources_and_not_double_lrt(tmp_path: Path) -> None:
     primary_frame = generate_uid()
     cert_frame = generate_uid()

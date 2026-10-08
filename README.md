@@ -1,4 +1,4 @@
-# ASCEND 2.4.0
+# ASCEND 2.4.1
 
 ASCEND is a Qt 6 workstation for DICOM-RT validation, lattice-radiotherapy dosimetry, and research radiobiology. It separates the workflow into three purpose-led modules:
 
@@ -62,7 +62,7 @@ The output is suitable for physical composite-dose QA. It is not a substitute fo
 
 ## Managed auxiliary cERT dose
 
-ASCEND 2.4.0 does not require a second full ASCEND case when cERT is needed
+ASCEND 2.4.1 does not require a second full ASCEND case when cERT is needed
 only as a dose source for an already validated LRT case.
 
 1. Open the validated primary LRT case.
@@ -72,14 +72,16 @@ only as a dose source for an already validated LRT case.
 4. Select the cERT RTDOSE. ASCEND selects its referenced RTPLAN when exactly
    one matching plan is in the same folder; otherwise select that RTPLAN manually.
 5. If the validated grids differ, explicitly confirm cERT-to-LRT physical-dose
-   interpolation. ASCEND rejects unmatched Frames of Reference or inadequate
-   source-grid coverage. No registration is performed.
+   interpolation. Differing Frame of Reference UIDs require a separate explicit
+   same-CT coordinate-identity attestation. Inadequate source-grid coverage is
+   blocked. No image registration is performed.
 6. Review the managed component record and resampling QA before configuring Module 3 tissue and
    tumour-model parameters.
 
 The intake requires one internally consistent cERT RTDOSE/RTPLAN identity and
 either the exact primary validated physical grid or an explicitly confirmed,
-bounded same-Frame resampling onto it. It accepts a DICOM `PLAN` total or
+bounded resampling onto it. A differing Frame of Reference UID requires a second
+same-CT attestation and remains provisional. It accepts a DICOM `PLAN` total or
 `FRACTION` dose and records which representation was supplied. It never registers
 or deforms dose. The immutable result is stored below
 `validated/components/cERT/` in the primary case. Primary Layer 1 masks remain
@@ -90,7 +92,8 @@ from the primary case, ASCEND permits an explicit same-patient attestation. The
 GUI requires confirmation and permanently records the mismatch, attestation,
 warning status, and both identifiers. RTDOSE–RTPLAN PatientID disagreement
 and plan linkage remain blocked. A Frame-of-Reference mismatch remains blocked
-for resampling. Grid mismatch requires explicit confirmation and numerical QA.
+for resampling unless the separate same-CT identity exception is confirmed.
+Grid mismatch requires explicit confirmation and numerical QA.
 
 Resampled cERT is a derived dose array in the managed component artifact, not
 a newly generated DICOM RTDOSE. Module 3 retains separate LRT and cERT fraction
@@ -119,7 +122,7 @@ Linux headless GUI tests require Xvfb and the OpenGL/EGL runtime libraries used 
 
 ## Release identity
 
-Production results must record the ASCEND version, exact 40-character Git commit, configuration hash, and parameter-set identifiers. Version 2.4.0 is a branch update, not a GitHub Release or immutable tag; record the exact commit. The previous 2.3.3 release tag is `v2.3.3-retrospective`.
+Production results must record the ASCEND version, exact 40-character Git commit, configuration hash, and parameter-set identifiers. Version 2.4.1 is a branch update, not a GitHub Release or immutable tag; record the exact commit. The previous 2.3.3 release tag is `v2.3.3-retrospective`.
 
 ## Scope and safety
 

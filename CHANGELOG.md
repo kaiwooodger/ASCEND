@@ -4,6 +4,11 @@ All notable ASCEND changes are recorded here. Tagged releases are immutable; ret
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-10-08 (branch update; no release tag)
+
+- Permit managed cERT-to-LRT resampling across differing Frame of Reference UIDs only after a separate explicit same-CT coordinate-identity attestation; the default remains a hard stop.
+- Preserve both source UIDs, the identity assumption, attestation, original and mapped geometry hashes, bounded-resampling QA, and provisional Module 3 spatial warnings. No image registration or clinical validation is implied.
+
 ## [2.4.0] - 2026-10-08 (branch update; no release tag)
 
 - Add explicit, same-Frame-of-Reference trilinear interpolation of a validated auxiliary cERT RTDOSE onto the primary LRT dose lattice when the exported grids differ.

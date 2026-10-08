@@ -282,6 +282,8 @@ def validate_auxiliary_component_dose(
     allow_primary_patient_id_mismatch: bool = False,
     patient_identity_attestation: str | None = None,
     resample_to_primary: bool = False,
+    allow_frame_of_reference_mismatch: bool = False,
+    frame_identity_attestation: str | None = None,
 ) -> dict[str, Any]:
     """Validate and atomically publish one dose-only component artifact."""
     component = str(component_id).strip()
@@ -396,11 +398,20 @@ def validate_auxiliary_component_dose(
             f"{', '.join(different_fields)} (LRT shape {primary_geometry.get('shape')}, "
             f"cERT shape {source_geometry.get('shape')}). No resampling was performed; explicit consent is required."
         )
-    if use_resampling and frame_uid != str(primary_geometry.get("frame_of_reference_uid") or ""):
-        raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_RESAMPLING_FRAME_MISMATCH: cERT and primary LRT must have the same "
-            "FrameOfReferenceUID for coordinate-based resampling. No registration was performed."
-        )
+    primary_frame_uid = str(primary_geometry.get("frame_of_reference_uid") or "")
+    frame_uid_mismatch = frame_uid != primary_frame_uid
+    frame_attestation = str(frame_identity_attestation or "").strip()
+    if use_resampling and frame_uid_mismatch:
+        if component.upper() != "CERT" or not allow_frame_of_reference_mismatch:
+            raise ComponentDoseValidationError(
+                "AUXILIARY_COMPONENT_RESAMPLING_FRAME_MISMATCH: differing FrameOfReferenceUID values "
+                "require an explicit same-CT identity exception for managed cERT. No registration was performed."
+            )
+        if not frame_attestation:
+            raise ComponentDoseValidationError(
+                "AUXILIARY_COMPONENT_FRAME_IDENTITY_ATTESTATION_REQUIRED: independently confirm that "
+                "the primary LRT and cERT doses use the same CT patient-coordinate system."
+            )
     output_manifest = (
         {
             "validated_geometry": deepcopy(primary_manifest["validated_geometry"]),
@@ -411,8 +422,7 @@ def validate_auxiliary_component_dose(
     )
     output_geometry = primary_geometry if use_resampling else source_geometry
     output_geometry_hash = primary_geometry_hash if use_resampling else source_geometry_hash
-    frame_uid_mismatch = bool(not use_resampling and source_geometry_hash != primary_geometry_hash)
-    if frame_uid_mismatch and component.upper() != "CERT":
+    if frame_uid_mismatch and not use_resampling and component.upper() != "CERT":
         raise ComponentDoseValidationError(
             "AUXILIARY_COMPONENT_FRAME_MISMATCH: only managed cERT intake permits an assumed "
             "FrameOfReferenceUID mismatch on an exactly matching numerical dose grid."
@@ -451,7 +461,8 @@ def validate_auxiliary_component_dose(
         if use_resampling:
             try:
                 dose_gy, resampling_qa = resample_physical_dose_to_primary(
-                    dose_gy, source_geometry, primary_geometry, staging / "resampled_dose.npy"
+                    dose_gy, source_geometry, primary_geometry, staging / "resampled_dose.npy",
+                    allow_attested_identity_frame=frame_uid_mismatch and allow_frame_of_reference_mismatch,
                 )
             except DoseResamplingError as exc:
                 raise ComponentDoseValidationError(str(exc)) from exc
@@ -484,15 +495,27 @@ def validate_auxiliary_component_dose(
                 "chains belong to the same patient. Verify this identity outside ASCEND before interpreting results."
             )
         if frame_uid_mismatch:
-            warnings.append(
-                "Primary LRT and auxiliary cERT FrameOfReferenceUID values differ. Only their numerical dose-grid "
-                "coordinates match; shared patient coordinates are assumed for this auxiliary cERT intake. "
-                "No registration or resampling was performed."
-            )
+            if use_resampling:
+                warnings.append(
+                    "Primary LRT and auxiliary cERT FrameOfReferenceUID values differ. The user explicitly "
+                    "attested that both doses use the same CT patient-coordinate system. An identity transform "
+                    "was assumed for this managed cERT intake; no image registration was performed. "
+                    "Independent CT, contour, dose and DVH QA is required before interpretation."
+                )
+            else:
+                warnings.append(
+                    "Primary LRT and auxiliary cERT FrameOfReferenceUID values differ. Only their numerical dose-grid "
+                    "coordinates match; shared patient coordinates are assumed for this auxiliary cERT intake. "
+                    "No registration or resampling was performed."
+                )
         if use_resampling and resampling_qa is not None:
+            coordinate_context = (
+                "user-attested shared CT patient coordinates"
+                if frame_uid_mismatch else "the same Frame of Reference"
+            )
             warnings.append(
-                "Auxiliary cERT dose was explicitly trilinearly resampled onto the primary LRT grid in the "
-                "same Frame of Reference. "
+                f"Auxiliary cERT dose was explicitly trilinearly resampled onto the primary LRT grid using "
+                f"{coordinate_context}. "
                 f"{resampling_qa['extrapolated_target_fraction']:.3%} of target voxels used bounded nearest-edge "
                 "support (maximum source-face dose "
                 f"{resampling_qa['maximum_dose_on_touched_source_faces_gy']:.3f} Gy). "
@@ -575,7 +598,10 @@ def validate_auxiliary_component_dose(
                     "WARN_VARIAN_PRIVATE_DUAL_LAYER_RTPLAN"
                     if private_varian_plan else "PASS"
                 ),
-                "frame_of_reference": "WARN_PRIMARY_FRAME_UID_ASSUMED" if frame_uid_mismatch else "PASS",
+                "frame_of_reference": (
+                    "WARN_PRIMARY_FRAME_UID_IDENTITY_ATTESTED" if frame_uid_mismatch and use_resampling
+                    else "WARN_PRIMARY_FRAME_UID_ASSUMED" if frame_uid_mismatch else "PASS"
+                ),
                 "physical_dose_type_and_units": "PASS",
                 "finite_non_negative_dose": "PASS",
                 "primary_grid_compatibility": (
@@ -601,6 +627,8 @@ def validate_auxiliary_component_dose(
                     "primary_frame_of_reference_uid": primary_geometry.get("frame_of_reference_uid"),
                     "auxiliary_frame_of_reference_uid": frame_uid,
                     "numerical_grid_exact": same_grid,
+                    "identity_transform_attested": bool(use_resampling and frame_uid_mismatch),
+                    "attestation": frame_attestation if use_resampling and frame_uid_mismatch else None,
                 },
                 "anatomical_masks_source": "primary_layer1_only",
                 "rtplan_storage_class_acceptance": {

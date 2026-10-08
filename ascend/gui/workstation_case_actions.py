@@ -126,7 +126,8 @@ class WorkstationCaseActionsMixin:
                 "Explicit cERT dose resampling",
                 "The cERT and validated LRT grids differ in " + ", ".join(differing_grid_fields) + ".\n\n"
                 "Resample cERT physical dose by trilinear interpolation onto the primary LRT grid? "
-                "This requires the same Frame of Reference, permits only bounded edge extrapolation, "
+                "Differing Frame of Reference UIDs require a separate same-CT identity attestation. "
+                "This permits only bounded edge extrapolation, "
                 "records numerical QA, and remains provisional research output. "
                 "No registration is performed. Independent TPS dose/DVH QA is required.",
                 QMessageBox.Yes | QMessageBox.No,
@@ -137,8 +138,12 @@ class WorkstationCaseActionsMixin:
             resample_to_primary = True
         allow_patient_id_mismatch = False
         patient_identity_attestation = None
+        allow_frame_of_reference_mismatch = False
+        frame_identity_attestation = None
         try:
-            dose_header = pydicom.dcmread(dose_path, stop_before_pixels=True, specific_tags=["PatientID"])
+            dose_header = pydicom.dcmread(
+                dose_path, stop_before_pixels=True, specific_tags=["PatientID", "FrameOfReferenceUID"]
+            )
             plan_header = pydicom.dcmread(plan_path, stop_before_pixels=True, specific_tags=["PatientID"])
             dose_patient = str(getattr(dose_header, "PatientID", "") or "").strip()
             plan_patient = str(getattr(plan_header, "PatientID", "") or "").strip()
@@ -160,6 +165,29 @@ class WorkstationCaseActionsMixin:
                     "User confirmed in the ASCEND auxiliary-component intake that the primary LRT and auxiliary "
                     "cERT DICOM chains belong to the same patient despite different PatientID values."
                 )
+            primary_manifest = (case.layer1.result or {}).get("manifest") or {}
+            primary_frame = str(primary_manifest.get("frame_of_reference_uid") or "").strip()
+            auxiliary_frame = str(getattr(dose_header, "FrameOfReferenceUID", "") or "").strip()
+            if resample_to_primary and primary_frame and auxiliary_frame and primary_frame != auxiliary_frame:
+                decision = QMessageBox.question(
+                    self,
+                    "Confirm same-CT coordinate identity",
+                    "The LRT and cERT RTDOSE Frame of Reference UIDs differ. ASCEND cannot verify their "
+                    "coordinate identity from dose grids alone. Continue only if you independently verified "
+                    "that both plans use the same CT patient-coordinate system and checked their contours "
+                    "and dose overlays. ASCEND will assume an identity transform, perform bounded resampling, "
+                    "and permanently mark the result provisional. No image registration is performed.",
+                    QMessageBox.Yes | QMessageBox.No,
+                    QMessageBox.No,
+                )
+                if decision != QMessageBox.Yes:
+                    return
+                allow_frame_of_reference_mismatch = True
+                frame_identity_attestation = (
+                    "User confirmed in the ASCEND auxiliary-component intake that the primary LRT and cERT "
+                    "doses use the same CT patient-coordinate system despite different FrameOfReferenceUID "
+                    "values, after independent CT, contour and dose-overlay review."
+                )
         except (OSError, ValueError, AttributeError):
             # The authoritative validator will report malformed or missing DICOM identity evidence.
             pass
@@ -171,6 +199,8 @@ class WorkstationCaseActionsMixin:
                 allow_primary_patient_id_mismatch=allow_patient_id_mismatch,
                 patient_identity_attestation=patient_identity_attestation,
                 resample_to_primary=resample_to_primary,
+                allow_frame_of_reference_mismatch=allow_frame_of_reference_mismatch,
+                frame_identity_attestation=frame_identity_attestation,
             ),
             self._after_auxiliary_component_added,
         )
