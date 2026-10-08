@@ -216,6 +216,7 @@ class WorkstationRefreshMixin:
                     item.get("rtplan_uid"),
                     item.get("dose_voxel_sha256"),
                     item.get("geometry_hash"),
+                    item.get("resampling_status", "NOT_APPLIED"),
                     item.get("result_path"),
                 ]
                 for item in case.auxiliary_component_doses

@@ -267,6 +267,35 @@ class QtGuiTests(unittest.TestCase):
             self.assertEqual(add_component.call_args.args[:2], ("/cert/RD.dcm", "/cert/RP.dcm"))
             window.close()
 
+    def test_auxiliary_resampling_requires_explicit_confirmation(self) -> None:
+        with TemporaryDirectory() as directory:
+            case = ASCENDCase(directory, case_id="PRIMARY-ID")
+            case.layer1 = LayerRun("layer1", result_path=str(Path(directory) / "layer1_result.json"))
+            window = MainWindow()
+            window.controller = ApplicationController(case)
+            with (
+                patch.object(QFileDialog, "getOpenFileName", return_value=("/cert/RD.dcm", "")),
+                patch(
+                    "ascend.gui.workstation_case_actions.find_referenced_rtplan_in_dose_directory",
+                    return_value=Path("/cert/RP.dcm"),
+                ),
+                patch(
+                    "ascend.gui.workstation_case_actions.auxiliary_grid_differences",
+                    return_value=["spacing", "shape"],
+                ),
+                patch(
+                    "ascend.gui.workstation_case_actions.pydicom.dcmread",
+                    return_value=SimpleNamespace(PatientID="PRIMARY-ID"),
+                ),
+                patch("ascend.gui.workstation_case_actions.QMessageBox.question", return_value=QMessageBox.Yes),
+                patch.object(window.controller, "add_auxiliary_component_dose") as add_component,
+                patch.object(window, "_work") as work,
+            ):
+                window._add_auxiliary_component()
+                work.call_args.args[0]()
+            self.assertTrue(add_component.call_args.kwargs["resample_to_primary"])
+            window.close()
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.application = QApplication.instance() or QApplication([])
@@ -274,7 +303,7 @@ class QtGuiTests(unittest.TestCase):
     def test_qt_workstation_has_complete_workflow(self) -> None:
         window = MainWindow()
         self.assertEqual(window.pages.count(), 12)
-        self.assertIn("ASCEND 2.3.3", window.windowTitle())
+        self.assertIn("ASCEND 2.4.0", window.windowTitle())
         self.assertEqual(window.navigation.count(), 16)
         buttons = [item.text() for item in window.pages.widget(5).findChildren(QPushButton)]
         self.assertIn("Run Spatial PVDR analysis", buttons)
@@ -420,9 +449,9 @@ class QtGuiTests(unittest.TestCase):
         window.close()
 
     def test_release_identity_is_the_200_production_workflow_interface(self) -> None:
-        self.assertEqual(__version__, "2.3.3")
+        self.assertEqual(__version__, "2.4.0")
         self.assertEqual(__release_series__, "ASCEND 2.x")
-        self.assertEqual(__release_name__, "Varian dual-layer auxiliary plan compatibility")
+        self.assertEqual(__release_name__, "Explicit auxiliary dose resampling")
         self.assertIn("not clinically validated", __validation_scope__)
 
     def test_public_workstation_uses_modules_and_contains_no_layer_taxonomy(self) -> None:

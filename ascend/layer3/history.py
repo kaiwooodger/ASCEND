@@ -188,6 +188,12 @@ def _load_source(value: Any) -> dict[str, Any]:
         and result.get("provenance", {}).get("frame_uid_assumption", {}).get("scope")
         == "auxiliary_component_dose_intake_only"
     )
+    resampling_qa = result.get("provenance", {}).get("resampling_qa") if auxiliary_path is not None else None
+    if resampling_qa is not None and (
+        result.get("validation", {}).get("resampling") != "WARN_EXPLICIT_TRILINEAR_RESEARCH"
+        or resampling_qa.get("target_geometry_hash") != canonical_hash(geometry)
+    ):
+        raise ValueError("BIOLOGICAL_COMPONENT_RESAMPLING_PROVENANCE_INVALID")
     return {
         "dose": dose, "manifest": manifest,
         "geometry": geometry, "geometry_hash": canonical_hash(geometry),
@@ -199,6 +205,7 @@ def _load_source(value: Any) -> dict[str, Any]:
         "dose_representation": representation,
         "warnings": tuple(str(item) for item in result.get("warnings", []) if str(item).strip()),
         "patient_identity_status": str(result.get("validation", {}).get("patient_identity") or "PASS"),
+        "resampling_qa": resampling_qa,
     }
 
 
@@ -317,6 +324,10 @@ def reconstruct_fraction_history(
             for source in item["sources"]
             for warning in source["warnings"]
         ))
+        resampled_sources = [
+            {"dose_uid": source["dose_uid"], "resampling_qa": source["resampling_qa"]}
+            for source in all_sources if source["resampling_qa"] is not None
+        ]
         identity_statuses = sorted({
             source["patient_identity_status"]
             for item in prepared
@@ -334,15 +345,21 @@ def reconstruct_fraction_history(
                     for item in prepared for source in item["sources"]
                 ],
                 "patient_identity_statuses": identity_statuses,
+                "resampled_sources": resampled_sources,
                 "warnings": list(source_warnings),
             },
         ))
         gates.append(GateResult(
-            "GATE_2_SPATIAL_REGISTRATION", "WARN" if uid_assumptions else "PASS", evidence={
+            "GATE_2_SPATIAL_REGISTRATION", "WARN" if uid_assumptions or resampled_sources else "PASS", evidence={
                 "geometry_hash": geometry_hash,
-                "registration": "assumed_same_coordinates_on_exact_numeric_grid" if uid_assumptions else "identity_on_same_validated_geometry",
+                "registration": (
+                    "explicit_same_frame_resampling_to_primary" if resampled_sources
+                    else "assumed_same_coordinates_on_exact_numeric_grid" if uid_assumptions
+                    else "identity_on_same_validated_geometry"
+                ),
                 "frame_uid_assumptions": uid_assumptions,
                 "implicit_registration": False, "implicit_resampling": False,
+                "resampled_sources": resampled_sources,
             },
         ))
 
@@ -387,7 +404,7 @@ def reconstruct_fraction_history(
                 "same_fraction_components_summed_first": grouping.startswith("same_fraction"),
             },
         ))
-        history_status = "WARN" if source_warnings or uid_assumptions else "PASS"
+        history_status = "WARN" if source_warnings or uid_assumptions or resampled_sources else "PASS"
         history = FractionHistory(
             approach, tuple(events), geometry_hash, history_status, grouping, tuple(gates), source_warnings,
             {
@@ -396,6 +413,7 @@ def reconstruct_fraction_history(
                 "implicit_registration": False, "implicit_dose_warping": False,
                 "cumulative_dose_schedule_inference": False,
                 "frame_uid_assumptions": uid_assumptions,
+                "resampled_sources": resampled_sources,
             },
         )
         return FractionHistoryBuild(history_status, None, tuple(gates), history)

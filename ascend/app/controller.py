@@ -622,6 +622,7 @@ class ApplicationController:
         fraction_count: int | None = None,
         allow_primary_patient_id_mismatch: bool = False,
         patient_identity_attestation: str | None = None,
+        resample_to_primary: bool = False,
     ) -> dict[str, Any]:
         """Validate a dose-only component and register it with the primary course."""
         case = self.require_case()
@@ -652,6 +653,7 @@ class ApplicationController:
             fraction_count=fraction_count,
             allow_primary_patient_id_mismatch=allow_primary_patient_id_mismatch,
             patient_identity_attestation=patient_identity_attestation,
+            resample_to_primary=resample_to_primary,
         )
         manifest = payload["manifest"]
         summary = {
@@ -672,6 +674,8 @@ class ApplicationController:
             "dose_voxel_sha256": manifest["dose_voxel_sha256"],
             "patient_identity_status": payload["validation"]["patient_identity"],
             "frame_of_reference_status": payload["validation"]["frame_of_reference"],
+            "resampling_status": payload["validation"]["resampling"],
+            "resampling_qa": payload["provenance"]["resampling_qa"],
         }
         case.auxiliary_component_doses = [
             item for item in case.auxiliary_component_doses
@@ -694,6 +698,7 @@ class ApplicationController:
                 "dose_representation": payload["dose_representation"],
                 "patient_identity_status": payload["validation"]["patient_identity"],
                 "rtplan_storage_class": payload["validation"]["rtplan_storage_class"],
+                "resampling_status": payload["validation"]["resampling"],
             },
         }
         case.configuration.treatment_components = [
