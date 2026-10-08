@@ -4,6 +4,12 @@ All notable ASCEND changes are recorded here. Releases follow immutable Git tags
 
 ## [Unreleased]
 
+## [2.3.3] - 2026-10-08
+
+- Match the auxiliary cERT RTPLAN to the selected RTDOSE reference when both files are in one folder; start manual selection in the RTDOSE folder otherwise.
+- Report the selected, referenced, and primary RTPLAN identities on linkage failure, and detect a stale primary Layer 1 plan selection.
+- Preserve the distinct-source and fraction-history safeguards introduced after 2.3.2.
+
 ## [2.3.2] - 2026-10-07
 
 - Accept Varian private RT Plan Storage `1.2.246.352.70.1.70` for managed auxiliary dose intake when the RTDOSE references the exact class and instance.

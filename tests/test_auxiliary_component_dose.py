@@ -12,6 +12,7 @@ from pydicom.uid import ExplicitVRLittleEndian, RTDoseStorage, RTPlanStorage, ge
 from ascend.app.controller import ApplicationController
 from ascend.layer1.component_dose import (
     ComponentDoseValidationError,
+    find_referenced_rtplan_in_dose_directory,
     load_auxiliary_component_dose,
     validate_auxiliary_component_dose,
 )
@@ -370,6 +371,49 @@ def test_auxiliary_plan_linkage_and_patient_identity_fail_closed(tmp_path: Path)
     _write_dose(dose_path, patient_id="OTHER", frame_uid=frame_uid, plan_uid=plan_uid)
     with pytest.raises(ComponentDoseValidationError, match="SOURCE_PATIENT_MISMATCH"):
         validate_auxiliary_component_dose(case, dose_path, plan_path)
+
+
+def test_auxiliary_plan_discovery_uses_dose_reference_not_primary_plan(tmp_path: Path) -> None:
+    frame_uid = generate_uid()
+    case = _primary_case(tmp_path, frame_uid)
+    primary_plan = tmp_path / "RP.primary.dcm"
+    cert_plan = tmp_path / "RP.cert.dcm"
+    cert_dose = tmp_path / "RD.cert.dcm"
+    cert_uid = generate_uid()
+    _write_plan(
+        primary_plan, patient_id=case.case_id, frame_uid=frame_uid,
+        plan_uid=case.layer1.result["manifest"]["rtplan_uid"], fractions=1,
+    )
+    _write_plan(cert_plan, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=cert_uid, fractions=20)
+    _write_dose(cert_dose, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=cert_uid)
+
+    assert find_referenced_rtplan_in_dose_directory(cert_dose) == cert_plan.resolve()
+    cert_plan.unlink()
+    assert find_referenced_rtplan_in_dose_directory(cert_dose) is None
+    with pytest.raises(ComponentDoseValidationError, match="PLAN_LINK_MISMATCH") as failure:
+        validate_auxiliary_component_dose(case, cert_dose, primary_plan)
+    message = str(failure.value)
+    assert cert_uid in message
+    assert str(primary_plan) in message
+    assert case.layer1.result["manifest"]["rtplan_uid"] in message
+
+
+def test_auxiliary_rejects_stale_primary_layer1_plan_selection(tmp_path: Path) -> None:
+    frame_uid = generate_uid()
+    case = _primary_case(tmp_path, frame_uid)
+    selected_lrt_plan = tmp_path / "RP.selected-LRT.dcm"
+    cert_plan = tmp_path / "RP.cert.dcm"
+    cert_dose = tmp_path / "RD.cert.dcm"
+    selected_uid, cert_uid = generate_uid(), generate_uid()
+    _write_plan(selected_lrt_plan, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=selected_uid, fractions=1)
+    _write_plan(cert_plan, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=cert_uid, fractions=20)
+    _write_dose(cert_dose, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=cert_uid)
+    case.selected_objects["rtplan"] = str(selected_lrt_plan)
+
+    with pytest.raises(ComponentDoseValidationError, match="PRIMARY_VALIDATION_STALE") as failure:
+        validate_auxiliary_component_dose(case, cert_dose, cert_plan)
+    assert selected_uid in str(failure.value)
+    assert case.layer1.result["manifest"]["rtplan_uid"] in str(failure.value)
 
 
 def test_primary_patient_id_mismatch_requires_and_records_explicit_attestation(tmp_path: Path) -> None:

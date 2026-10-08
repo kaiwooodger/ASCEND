@@ -140,6 +140,53 @@ def _read_dicom(path: str | Path, modality: str, sop_class_uids: str | set[str])
     return source, dataset
 
 
+def _referenced_plan_identities(dose: Any) -> set[tuple[str, str]]:
+    return {
+        (
+            str(getattr(item, "ReferencedSOPClassUID", "") or "").strip(),
+            str(getattr(item, "ReferencedSOPInstanceUID", "") or "").strip(),
+        )
+        for item in getattr(dose, "ReferencedRTPlanSequence", [])
+    }
+
+
+def find_referenced_rtplan_in_dose_directory(rtdose_path: str | Path) -> Path | None:
+    """Select a same-directory RTPLAN only when its DICOM identity matches the RTDOSE."""
+    dose_path = Path(rtdose_path).expanduser().resolve()
+    if not dose_path.is_file():
+        return None
+    try:
+        dose = pydicom.dcmread(
+            dose_path, stop_before_pixels=True,
+            specific_tags=["Modality", "ReferencedRTPlanSequence"],
+        )
+        if str(getattr(dose, "Modality", "")).upper() != "RTDOSE":
+            return None
+        references = _referenced_plan_identities(dose)
+        if not references:
+            return None
+        candidates = sorted(
+            path for path in dose_path.parent.iterdir()
+            if path.is_file() and path.suffix.lower() == ".dcm"
+            and (path.name.upper().startswith("RP") or "PLAN" in path.name.upper())
+        )
+    except (OSError, ValueError, pydicom.errors.InvalidDicomError):
+        return None
+    matches: list[Path] = []
+    for candidate in candidates:
+        try:
+            plan = pydicom.dcmread(
+                candidate, stop_before_pixels=True,
+                specific_tags=["Modality", "SOPClassUID", "SOPInstanceUID"],
+            )
+        except (OSError, ValueError, pydicom.errors.InvalidDicomError):
+            continue
+        identity = (str(getattr(plan, "SOPClassUID", "")), str(getattr(plan, "SOPInstanceUID", "")))
+        if str(getattr(plan, "Modality", "")).upper() == "RTPLAN" and identity in references:
+            matches.append(candidate)
+    return matches[0] if len(matches) == 1 else None
+
+
 def _validate_varian_private_rtplan(plan: Any) -> set[str]:
     """Fail closed unless the private plan has the expected dual-layer photon structure."""
     if "VARIAN" not in str(getattr(plan, "Manufacturer", "")).upper():
@@ -249,27 +296,45 @@ def validate_auxiliary_component_dose(
     dose_uid = _required_text(dose, "SOPInstanceUID", dose_path)
     plan_uid = _required_text(plan, "SOPInstanceUID", plan_path)
     primary_manifest = (case.layer1.result or {}).get("manifest") or {}
+    primary_plan_uid = str(primary_manifest.get("rtplan_uid") or "")
+    selected_primary_path = Path(str(case.selected_objects.get("rtplan") or ""))
+    if selected_primary_path.is_file():
+        try:
+            selected_primary_plan = pydicom.dcmread(
+                selected_primary_path, stop_before_pixels=True, specific_tags=["SOPInstanceUID"],
+            )
+        except (OSError, ValueError, pydicom.errors.InvalidDicomError) as exc:
+            raise ComponentDoseValidationError(
+                f"AUXILIARY_COMPONENT_PRIMARY_PLAN_UNREADABLE: {selected_primary_path}"
+            ) from exc
+        selected_primary_uid = str(getattr(selected_primary_plan, "SOPInstanceUID", "") or "")
+        if selected_primary_uid != primary_plan_uid:
+            raise ComponentDoseValidationError(
+                "AUXILIARY_COMPONENT_PRIMARY_VALIDATION_STALE: selected primary RTPLAN "
+                f"{selected_primary_path} has UID {selected_primary_uid}, but validated Layer 1 records "
+                f"UID {primary_plan_uid}. Revalidate the selected LRT DICOM chain before adding cERT."
+            )
+    references = _referenced_plan_identities(dose)
+    if (plan_storage_class_uid, plan_uid) not in references:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PLAN_LINK_MISMATCH: the selected cERT RTDOSE does not reference the "
+            f"selected RTPLAN. RTDOSE: {dose_path} (references {sorted(references)}); "
+            f"selected RTPLAN: {plan_path} (class {plan_storage_class_uid}, UID {plan_uid}); "
+            f"validated primary LRT RTPLAN UID: {primary_plan_uid}. Select the RTPLAN referenced by this RTDOSE."
+        )
     if dose_uid == str(primary_manifest.get("rtdose_uid") or ""):
         raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT RTDOSE SOP Instance UID equals the primary LRT RTDOSE UID."
+            "AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT RTDOSE SOP Instance UID "
+            f"{dose_uid} equals the validated primary LRT RTDOSE UID ({dose_path})."
         )
-    if plan_uid == str(primary_manifest.get("rtplan_uid") or ""):
+    if plan_uid == primary_plan_uid:
         raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_PRIMARY_PLAN_REUSED: cERT RTPLAN SOP Instance UID equals the primary LRT RTPLAN UID."
+            "AUXILIARY_COMPONENT_PRIMARY_PLAN_REUSED: cERT RTPLAN SOP Instance UID "
+            f"{plan_uid} equals the validated primary LRT RTPLAN UID ({plan_path}). "
+            "The two plans cannot be distinguished by their DICOM identity."
         )
     if file_hash(dose_path) == (primary_manifest.get("input_file_hashes") or {}).get("rtdose"):
         raise ComponentDoseValidationError("AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT RTDOSE file duplicates primary LRT.")
-    references = {
-        (
-            str(getattr(item, "ReferencedSOPClassUID", "") or "").strip(),
-            str(getattr(item, "ReferencedSOPInstanceUID", "") or "").strip(),
-        )
-        for item in getattr(dose, "ReferencedRTPlanSequence", [])
-    }
-    if (plan_storage_class_uid, plan_uid) not in references:
-        raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_PLAN_LINK_MISMATCH: RTDOSE does not reference the selected RTPLAN class and instance."
-        )
 
     if str(getattr(dose, "DoseType", "")).upper() != "PHYSICAL":
         raise ComponentDoseValidationError("AUXILIARY_COMPONENT_DOSE_TYPE: DoseType must be PHYSICAL.")
