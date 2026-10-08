@@ -1,4 +1,4 @@
-# ASCEND 2.3.2
+# ASCEND 2.3.3
 
 ASCEND is a Qt 6 workstation for DICOM-RT validation, lattice-radiotherapy dosimetry, and research radiobiology. It separates the workflow into three purpose-led modules:
 
@@ -62,14 +62,15 @@ The output is suitable for physical composite-dose QA. It is not a substitute fo
 
 ## Managed auxiliary cERT dose
 
-ASCEND 2.3.2 does not require a second full ASCEND case when cERT is needed
+ASCEND 2.3.3 does not require a second full ASCEND case when cERT is needed
 only as a dose source for an already validated LRT case.
 
 1. Open the validated primary LRT case.
 2. Confirm that the selected primary LRT treatment component has its actual
    fraction count.
 3. On Module 1 Validation, select **Add auxiliary treatment component**.
-4. Select the cERT RTDOSE and the RTPLAN referenced by that RTDOSE.
+4. Select the cERT RTDOSE. ASCEND selects its referenced RTPLAN when exactly
+   one matching plan is in the same folder; otherwise select that RTPLAN manually.
 5. Review the managed component record before configuring Module 3 tissue and
    tumour-model parameters.
 
@@ -107,7 +108,7 @@ Linux headless GUI tests require Xvfb and the OpenGL/EGL runtime libraries used 
 
 ## Release identity
 
-Production results must record the ASCEND version, exact 40-character Git commit, configuration hash, and parameter-set identifiers. The immutable 2.3.2 release tag is `v2.3.2-retrospective`.
+Production results must record the ASCEND version, exact 40-character Git commit, configuration hash, and parameter-set identifiers. The immutable 2.3.3 release tag is `v2.3.3-retrospective`.
 
 ## Scope and safety
 

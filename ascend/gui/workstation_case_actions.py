@@ -11,6 +11,7 @@ from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from ascend.app.controller import ApplicationController
+from ascend.layer1.component_dose import find_referenced_rtplan_in_dose_directory
 from ascend.models.case import ASCENDCase
 
 
@@ -100,12 +101,16 @@ class WorkstationCaseActionsMixin:
         )
         if not dose_path:
             return
-        plan_path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Select RTPLAN referenced by the auxiliary cERT RTDOSE",
-            start,
-            "DICOM RT Plan (*.dcm *.DCM);;All files (*)",
-        )
+        matching_plan = find_referenced_rtplan_in_dose_directory(dose_path)
+        if matching_plan is not None:
+            plan_path = str(matching_plan)
+        else:
+            plan_path, _ = QFileDialog.getOpenFileName(
+                self,
+                "Select RTPLAN referenced by the auxiliary cERT RTDOSE",
+                str(Path(dose_path).parent),
+                "DICOM RT Plan (*.dcm *.DCM);;All files (*)",
+            )
         if not plan_path:
             return
         allow_patient_id_mismatch = False
