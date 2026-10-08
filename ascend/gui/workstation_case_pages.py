@@ -502,7 +502,7 @@ class WorkstationCasePagesMixin:
         layout.addLayout(row)
         component_card, component_layout = self._card(
             "Auxiliary treatment-component doses",
-            "After primary LRT validation, add a cERT RTDOSE and its referenced RTPLAN. ASCEND validates identity, linkage, physical dose, fraction representation, and exact primary-grid compatibility without creating a second case or requiring another TPS DVH.",
+            "After primary LRT validation, add a cERT RTDOSE and its referenced RTPLAN. ASCEND validates identity, linkage, physical dose, and fraction representation. A different grid requires explicit, bounded same-frame resampling consent and independent TPS QA; no second case or TPS DVH is required.",
         )
         component_actions = QHBoxLayout()
         add_component = QPushButton("Add auxiliary treatment component")
@@ -515,7 +515,7 @@ class WorkstationCasePagesMixin:
         component_layout.addLayout(component_actions)
         self.auxiliary_component_table = _table(
             ["Component", "State", "Fractions", "Rx Gy", "Gy/fraction", "Dose representation",
-             "RTDOSE UID", "RTPLAN UID", "Dose voxel SHA-256", "Geometry", "Managed artifact"]
+             "RTDOSE UID", "RTPLAN UID", "Dose voxel SHA-256", "Geometry", "Resampling", "Managed artifact"]
         )
         self.auxiliary_component_table.setMaximumHeight(180)
         component_layout.addWidget(self.auxiliary_component_table)

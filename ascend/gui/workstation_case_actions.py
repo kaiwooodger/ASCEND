@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from ascend.app.controller import ApplicationController
 from ascend.layer1.component_dose import find_referenced_rtplan_in_dose_directory
+from ascend.layer1.component_dose import ComponentDoseValidationError, auxiliary_grid_differences
 from ascend.models.case import ASCENDCase
 
 
@@ -113,6 +114,27 @@ class WorkstationCaseActionsMixin:
             )
         if not plan_path:
             return
+        resample_to_primary = False
+        try:
+            differing_grid_fields = auxiliary_grid_differences(case, dose_path)
+        except ComponentDoseValidationError:
+            # The authoritative intake reports malformed source or primary geometry.
+            differing_grid_fields = []
+        if differing_grid_fields:
+            decision = QMessageBox.question(
+                self,
+                "Explicit cERT dose resampling",
+                "The cERT and validated LRT grids differ in " + ", ".join(differing_grid_fields) + ".\n\n"
+                "Resample cERT physical dose by trilinear interpolation onto the primary LRT grid? "
+                "This requires the same Frame of Reference, permits only bounded edge extrapolation, "
+                "records numerical QA, and remains provisional research output. "
+                "No registration is performed. Independent TPS dose/DVH QA is required.",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            if decision != QMessageBox.Yes:
+                return
+            resample_to_primary = True
         allow_patient_id_mismatch = False
         patient_identity_attestation = None
         try:
@@ -148,6 +170,7 @@ class WorkstationCaseActionsMixin:
                 component_id="cERT",
                 allow_primary_patient_id_mismatch=allow_patient_id_mismatch,
                 patient_identity_attestation=patient_identity_attestation,
+                resample_to_primary=resample_to_primary,
             ),
             self._after_auxiliary_component_added,
         )

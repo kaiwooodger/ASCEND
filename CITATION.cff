@@ -1,12 +1,11 @@
 cff-version: 1.2.0
-message: "If you use ASCEND in research, cite the archived release and record its Git commit."
+message: "If you use ASCEND 2.4.0 in research, record its exact Git commit; this branch update has no release tag."
 title: "ASCEND: Lattice Radiotherapy Analysis Workstation"
 type: software
 authors:
   - family-names: Woodger
     given-names: Kai
-version: 2.3.3
-date-released: 2026-10-08
+version: 2.4.0
 repository-code: "https://github.com/kaiwooodger/ASCEND"
 keywords:
   - lattice radiotherapy

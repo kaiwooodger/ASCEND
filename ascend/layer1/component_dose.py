@@ -12,6 +12,7 @@ import hashlib
 import math
 import re
 import shutil
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 from zipfile import ZipFile
@@ -28,6 +29,7 @@ from ascend.dicom.geometry import (
     validated_dose_geometry_payload,
 )
 from ascend.dicom.rtplan_config import extract_rtplan_configuration
+from ascend.dicom.dose_resampling import DoseResamplingError, resample_physical_dose_to_primary
 from ascend.layer1.artifacts import deterministic_npz
 from ascend.layer1.cache import atomic_publish_directory, cleanup_abandoned, make_read_only, temporary_path
 from ascend.models.case import ASCENDCase
@@ -96,6 +98,27 @@ def same_numeric_dose_grid(first: dict[str, Any], second: dict[str, Any]) -> boo
     } == {
         key: value for key, value in second.items() if key != "frame_of_reference_uid"
     }
+
+
+_GRID_FIELDS = ("origin", "row_dir", "col_dir", "normal", "offsets", "spacing", "spacing_zyx_mm", "shape")
+
+
+def auxiliary_grid_differences(case: ASCENDCase, rtdose_path: str | Path) -> list[str]:
+    """Header-only preflight for explicit workstation resampling consent."""
+    primary, _ = _primary_geometry(case)
+    source = Path(rtdose_path).expanduser().resolve()
+    try:
+        dose = pydicom.dcmread(source, stop_before_pixels=True)
+        geometry = normalise_rtdose_geometry(dose, validate_pixels=False)
+        manifest = {
+            "validated_geometry": serialise_geometry(geometry),
+            "dose_grid": {"voxel_spacing_mm": list(map(float, geometry["spacing_zyx_mm"]))},
+            "frame_of_reference_uid": str(getattr(dose, "FrameOfReferenceUID", "") or ""),
+        }
+        candidate = validated_dose_geometry_payload(manifest, tuple(geometry["shape"]))
+    except (OSError, ValueError, DoseGeometryError, pydicom.errors.InvalidDicomError) as exc:
+        raise ComponentDoseValidationError(f"AUXILIARY_COMPONENT_GRID_PREFLIGHT_FAILED: {exc}") from exc
+    return [key for key in _GRID_FIELDS if candidate.get(key) != primary.get(key)]
 
 
 def _required_text(dataset: Any, name: str, source: Path) -> str:
@@ -258,6 +281,7 @@ def validate_auxiliary_component_dose(
     fraction_count: int | None = None,
     allow_primary_patient_id_mismatch: bool = False,
     patient_identity_attestation: str | None = None,
+    resample_to_primary: bool = False,
 ) -> dict[str, Any]:
     """Validate and atomically publish one dose-only component artifact."""
     component = str(component_id).strip()
@@ -364,17 +388,30 @@ def validate_auxiliary_component_dose(
     source_geometry = validated_dose_geometry_payload(source_manifest, tuple(geometry["shape"]))
     source_geometry_hash = canonical_hash(source_geometry)
     same_grid = same_numeric_dose_grid(source_geometry, primary_geometry)
-    if not same_grid:
-        different_fields = [
-            key for key in ("origin", "row_dir", "col_dir", "normal", "offsets", "spacing", "spacing_zyx_mm", "shape")
-            if source_geometry.get(key) != primary_geometry.get(key)
-        ]
+    different_fields = [key for key in _GRID_FIELDS if source_geometry.get(key) != primary_geometry.get(key)]
+    use_resampling = bool(not same_grid and resample_to_primary)
+    if not same_grid and not use_resampling:
         raise ComponentDoseValidationError(
             "AUXILIARY_COMPONENT_GEOMETRY_MISMATCH: cERT and primary LRT dose grids differ in "
             f"{', '.join(different_fields)} (LRT shape {primary_geometry.get('shape')}, "
-            f"cERT shape {source_geometry.get('shape')}). No resampling was performed."
+            f"cERT shape {source_geometry.get('shape')}). No resampling was performed; explicit consent is required."
         )
-    frame_uid_mismatch = source_geometry_hash != primary_geometry_hash
+    if use_resampling and frame_uid != str(primary_geometry.get("frame_of_reference_uid") or ""):
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_RESAMPLING_FRAME_MISMATCH: cERT and primary LRT must have the same "
+            "FrameOfReferenceUID for coordinate-based resampling. No registration was performed."
+        )
+    output_manifest = (
+        {
+            "validated_geometry": deepcopy(primary_manifest["validated_geometry"]),
+            "dose_grid": {"voxel_spacing_mm": list(primary_geometry["spacing_zyx_mm"])},
+            "frame_of_reference_uid": primary_geometry["frame_of_reference_uid"],
+        }
+        if use_resampling else source_manifest
+    )
+    output_geometry = primary_geometry if use_resampling else source_geometry
+    output_geometry_hash = primary_geometry_hash if use_resampling else source_geometry_hash
+    frame_uid_mismatch = bool(not use_resampling and source_geometry_hash != primary_geometry_hash)
     if frame_uid_mismatch and component.upper() != "CERT":
         raise ComponentDoseValidationError(
             "AUXILIARY_COMPONENT_FRAME_MISMATCH: only managed cERT intake permits an assumed "
@@ -394,9 +431,9 @@ def validate_auxiliary_component_dose(
         raise ComponentDoseValidationError(
             "AUXILIARY_COMPONENT_DOSE_INVALID: physical dose must be finite and non-negative."
         )
-    voxel_hash = dose_voxel_sha256(dose_gy)
+    source_voxel_hash = dose_voxel_sha256(dose_gy)
     primary_voxel_hash = _primary_dose_voxel_sha256(case)
-    if voxel_hash == primary_voxel_hash:
+    if source_voxel_hash == primary_voxel_hash:
         raise ComponentDoseValidationError(
             "AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT and LRT physical dose voxel hashes are identical."
         )
@@ -410,9 +447,32 @@ def validate_auxiliary_component_dose(
     staging = temporary_path(parent, "c")
     staging.mkdir()
     try:
+        resampling_qa: dict[str, Any] | None = None
+        if use_resampling:
+            try:
+                dose_gy, resampling_qa = resample_physical_dose_to_primary(
+                    dose_gy, source_geometry, primary_geometry, staging / "resampled_dose.npy"
+                )
+            except DoseResamplingError as exc:
+                raise ComponentDoseValidationError(str(exc)) from exc
+            resampling_qa["source_geometry_hash"] = source_geometry_hash
+            resampling_qa["target_geometry_hash"] = primary_geometry_hash
+            resampling_qa["source_dose_voxel_sha256"] = source_voxel_hash
+        voxel_hash = dose_voxel_sha256(dose_gy)
+        if voxel_hash == primary_voxel_hash:
+            raise ComponentDoseValidationError(
+                "AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: resampled cERT and LRT dose voxels are identical."
+            )
         archive = staging / "component_dose.npz"
         deterministic_npz(archive, {"dose_gy": dose_gy})
-        del dose_gy
+        if use_resampling:
+            dose_gy.flush()
+            mapped_file = dose_gy._mmap
+            del dose_gy
+            mapped_file.close()
+            (staging / "resampled_dose.npy").unlink()
+        else:
+            del dose_gy
         prescriptions = sorted({
             float(item["dose_gy"]) for item in plan_evidence.get("prescription_candidates", [])
         })
@@ -428,6 +488,16 @@ def validate_auxiliary_component_dose(
                 "Primary LRT and auxiliary cERT FrameOfReferenceUID values differ. Only their numerical dose-grid "
                 "coordinates match; shared patient coordinates are assumed for this auxiliary cERT intake. "
                 "No registration or resampling was performed."
+            )
+        if use_resampling and resampling_qa is not None:
+            warnings.append(
+                "Auxiliary cERT dose was explicitly trilinearly resampled onto the primary LRT grid in the "
+                "same Frame of Reference. "
+                f"{resampling_qa['extrapolated_target_fraction']:.3%} of target voxels used bounded nearest-edge "
+                "support (maximum source-face dose "
+                f"{resampling_qa['maximum_dose_on_touched_source_faces_gy']:.3f} Gy). "
+                "This research interpolation requires independent patient-specific TPS dose and DVH QA; "
+                "clinical validation is not established."
             )
         if private_varian_plan:
             warnings.append(
@@ -457,7 +527,7 @@ def validate_auxiliary_component_dose(
             "dose_per_fraction_gy": prescription / count if prescription is not None else None,
             "eligibility": {"layer3_component_eligible": True},
             "manifest": {
-                **source_manifest,
+                **output_manifest,
                 "case_id": expected_patient,
                 "auxiliary_patient_id": dose_patient,
                 "study_uid": str(getattr(dose, "StudyInstanceUID", "") or ""),
@@ -473,10 +543,14 @@ def validate_auxiliary_component_dose(
                 "fraction_count": count,
                 "dose_representation": representation,
                 "dose_summation_type": summation_type,
-                "geometry_identity": source_geometry,
-                "geometry_hash": source_geometry_hash,
+                "geometry_identity": output_geometry,
+                "geometry_hash": output_geometry_hash,
+                "source_geometry_identity": source_geometry,
+                "source_geometry_hash": source_geometry_hash,
                 "frame_uid_assumption_applied": frame_uid_mismatch,
                 "dose_voxel_sha256": voxel_hash,
+                "stored_dose_is_resampled": use_resampling,
+                "source_dose_voxel_sha256": source_voxel_hash,
                 "primary_dose_voxel_sha256": primary_voxel_hash,
                 "primary_layer1_run_id": case.layer1.run_id,
                 "primary_geometry_hash": primary_geometry_hash,
@@ -504,7 +578,10 @@ def validate_auxiliary_component_dose(
                 "frame_of_reference": "WARN_PRIMARY_FRAME_UID_ASSUMED" if frame_uid_mismatch else "PASS",
                 "physical_dose_type_and_units": "PASS",
                 "finite_non_negative_dose": "PASS",
-                "primary_grid_compatibility": "PASS_NUMERIC_GRID_EXACT",
+                "primary_grid_compatibility": (
+                    "WARN_EXPLICIT_RESAMPLING_TO_PRIMARY_GRID" if use_resampling else "PASS_NUMERIC_GRID_EXACT"
+                ),
+                "resampling": "WARN_EXPLICIT_TRILINEAR_RESEARCH" if use_resampling else "NOT_APPLIED",
                 "distinct_primary_dose_and_plan_uids": "PASS",
                 "distinct_primary_dose_voxel_hash": "PASS",
                 "course_fraction_count": "PASS",
@@ -516,6 +593,8 @@ def validate_auxiliary_component_dose(
                 "primary_layer1_result_path": case.layer1.result_path,
                 "implicit_registration": False,
                 "implicit_resampling": False,
+                "explicit_resampling": use_resampling,
+                "resampling_qa": resampling_qa,
                 "frame_uid_assumption": {
                     "applied": frame_uid_mismatch,
                     "scope": "auxiliary_component_dose_intake_only",

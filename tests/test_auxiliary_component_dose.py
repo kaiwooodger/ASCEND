@@ -12,6 +12,7 @@ from pydicom.uid import ExplicitVRLittleEndian, RTDoseStorage, RTPlanStorage, ge
 from ascend.app.controller import ApplicationController
 from ascend.layer1.component_dose import (
     ComponentDoseValidationError,
+    auxiliary_grid_differences,
     find_referenced_rtplan_in_dose_directory,
     load_auxiliary_component_dose,
     validate_auxiliary_component_dose,
@@ -64,6 +65,9 @@ def _write_dose(
     dose_gy: float = 20.0,
     dose_uid: str | None = None,
     pixels_gy: np.ndarray | None = None,
+    shape: tuple[int, int, int] = (21, 21, 21),
+    origin: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    offset_step: float = 1.0,
 ) -> None:
     meta = FileMetaDataset()
     meta.MediaStorageSOPClassUID = RTDoseStorage
@@ -84,14 +88,13 @@ def _write_dose(
     referenced_plan.ReferencedSOPClassUID = RTPlanStorage
     referenced_plan.ReferencedSOPInstanceUID = plan_uid
     dose.ReferencedRTPlanSequence = Sequence([referenced_plan])
-    shape = (21, 21, 21)
     dose.Rows = shape[1]
     dose.Columns = shape[2]
     dose.NumberOfFrames = shape[0]
-    dose.ImagePositionPatient = [0.0, 0.0, 0.0]
+    dose.ImagePositionPatient = list(origin)
     dose.ImageOrientationPatient = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
     dose.PixelSpacing = [spacing, spacing]
-    dose.GridFrameOffsetVector = [float(index) for index in range(shape[0])]
+    dose.GridFrameOffsetVector = [float(index) * offset_step for index in range(shape[0])]
     dose.FrameIncrementPointer = [0x3004000C]
     dose.SamplesPerPixel = 1
     dose.PhotometricInterpretation = "MONOCHROME2"
@@ -230,6 +233,71 @@ def test_auxiliary_geometry_mismatch_fails_before_publication(tmp_path: Path) ->
         validate_auxiliary_component_dose(case, dose_path, plan_path)
     component_root = case.root / "validated" / "components"
     assert not component_root.exists() or not list(component_root.rglob("component_dose_result.json"))
+
+
+def test_explicit_resampling_interpolates_to_primary_grid_and_records_qa(tmp_path: Path) -> None:
+    frame_uid = generate_uid()
+    plan_uid = generate_uid()
+    case = _primary_case(tmp_path, frame_uid)
+    plan_path, dose_path = tmp_path / "RP.cert.dcm", tmp_path / "RD.cert.dcm"
+    _write_plan(plan_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=plan_uid, fractions=20)
+    zz, yy, xx = np.indices((11, 11, 11), dtype=np.float32)
+    source_values = 1.0 + 0.6 * zz + 0.4 * yy + 0.2 * xx
+    _write_dose(
+        dose_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=plan_uid,
+        spacing=2.0, offset_step=2.0, shape=(11, 11, 11), pixels_gy=source_values,
+    )
+    assert set(auxiliary_grid_differences(case, dose_path)) == {"offsets", "spacing", "spacing_zyx_mm", "shape"}
+    with pytest.raises(ComponentDoseValidationError, match="GEOMETRY_MISMATCH"):
+        validate_auxiliary_component_dose(case, dose_path, plan_path)
+
+    payload = ApplicationController(case).add_auxiliary_component_dose(
+        dose_path, plan_path, resample_to_primary=True,
+    )
+    stored, resampled = load_auxiliary_component_dose(payload["result_path"])
+    target_z, target_y, target_x = np.indices((21, 21, 21), dtype=np.float32)
+    expected = 1.0 + 0.3 * target_z + 0.2 * target_y + 0.1 * target_x
+    assert resampled.shape == (21, 21, 21)
+    assert np.allclose(resampled, expected, atol=0.011)
+    assert payload["status"] == "WARN"
+    assert stored["manifest"]["validated_geometry"]["shape"] == [21, 21, 21]
+    assert stored["manifest"]["source_geometry_identity"]["shape"] == [11, 11, 11]
+    assert stored["validation"]["resampling"] == "WARN_EXPLICIT_TRILINEAR_RESEARCH"
+    qa = stored["provenance"]["resampling_qa"]
+    assert qa["extrapolated_target_voxels"] == 0
+    assert qa["source_dose_voxel_sha256"] != stored["manifest"]["dose_voxel_sha256"]
+    assert not (Path(payload["result_path"]).parent / "resampled_dose.npy").exists()
+
+    context = TreatmentContext.from_case(case.configuration, case.layer1.result["manifest"])
+    history = reconstruct_fraction_history(case.configuration.layer31_component_sources, context).history
+    assert history is not None
+    assert history.metadata()["number_of_biological_fraction_events"] == 21
+    assert history.gate_results[1].status == "WARN"
+    assert history.provenance["resampled_sources"][0]["dose_uid"] == stored["manifest"]["rtdose_uid"]
+
+
+def test_explicit_resampling_rejects_uncovered_primary_grid_and_frame_mismatch(tmp_path: Path) -> None:
+    frame_uid = generate_uid()
+    plan_uid = generate_uid()
+    case = _primary_case(tmp_path, frame_uid)
+    plan_path, dose_path = tmp_path / "RP.cert.dcm", tmp_path / "RD.cert.dcm"
+    _write_plan(plan_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=plan_uid, fractions=20)
+    _write_dose(
+        dose_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=plan_uid,
+        spacing=2.0, offset_step=2.0, shape=(10, 11, 11),
+    )
+    with pytest.raises(ComponentDoseValidationError, match="RESAMPLING_COVERAGE_INSUFFICIENT"):
+        validate_auxiliary_component_dose(case, dose_path, plan_path, resample_to_primary=True)
+    assert not list((case.root / "validated" / "components").rglob("component_dose_result.json"))
+
+    other_frame = generate_uid()
+    _write_plan(plan_path, patient_id=case.case_id, frame_uid=other_frame, plan_uid=plan_uid, fractions=20)
+    _write_dose(
+        dose_path, patient_id=case.case_id, frame_uid=other_frame, plan_uid=plan_uid,
+        spacing=2.0, offset_step=2.0, shape=(11, 11, 11),
+    )
+    with pytest.raises(ComponentDoseValidationError, match="RESAMPLING_FRAME_MISMATCH"):
+        validate_auxiliary_component_dose(case, dose_path, plan_path, resample_to_primary=True)
 
 
 def test_managed_cert_45_gy_in_20_fractions_has_distinct_sources_and_not_double_lrt(tmp_path: Path) -> None:

@@ -1,8 +1,15 @@
 # Changelog
 
-All notable ASCEND changes are recorded here. Releases follow immutable Git tags; retrospective analyses must record the exact tag and commit.
+All notable ASCEND changes are recorded here. Tagged releases are immutable; retrospective analyses must record the exact tag and commit. Untagged branch updates require the exact commit.
 
 ## [Unreleased]
+
+## [2.4.0] - 2026-10-08 (branch update; no release tag)
+
+- Add explicit, same-Frame-of-Reference trilinear interpolation of a validated auxiliary cERT RTDOSE onto the primary LRT dose lattice when the exported grids differ.
+- Require user confirmation, bounded edge coverage, validated physical units and source identity, distinct plan and dose sources, and immutable source/output geometry and dose hashes.
+- Record resampling QA and provisional research warnings in the component artifact and Module 3 fraction-history gates; preserve separate cERT and LRT fractions.
+- Keep exact-grid intake unchanged; do not perform registration, deformation, or implicit resampling.
 
 ## [2.3.3] - 2026-10-08
 
