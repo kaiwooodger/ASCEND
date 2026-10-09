@@ -15,6 +15,28 @@ from .helpers import synthetic_case
 
 
 class PdfReportTests(unittest.TestCase):
+    def test_enabled_incremental_lrt_result_is_labelled_as_modelled_not_clinical(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            case = synthetic_case(Path(directory))
+            case.layer3_1 = LayerRun(
+                "layer3_1", "completed_with_warnings", "provisional", "SYNTHETIC_L31",
+                parent_layer1_run_id=case.layer1.run_id,
+                result={
+                    "layer3_1b_high_dose_sfrt_response": {},
+                    "layer3_1b_incremental_lrt_comparison": {
+                        "enabled": True, "status": "WARN",
+                        "arms": {"cert_only": {"mean_tumour_survival_fraction": 0.2},
+                                 "cert_plus_lrt": {"mean_tumour_survival_fraction": 0.1}},
+                        "comparison": {"relative_sf_reduction_fraction": 0.5},
+                    },
+                },
+            )
+            report = _Report(case, {"layer31_tumour"})
+            report.section_layer31()
+            text = " ".join(item.getPlainText() for item in report.story if hasattr(item, "getPlainText"))
+            self.assertIn("Within-case cERT versus cERT + LRT", text)
+            self.assertIn("not observed clinical benefit or TCP", text)
+
     def test_layer32_pdf_includes_alpha_beta_source_and_sensitivity_records(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             case = synthetic_case(Path(directory))

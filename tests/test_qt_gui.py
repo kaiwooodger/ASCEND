@@ -294,6 +294,7 @@ class QtGuiTests(unittest.TestCase):
                 window._add_auxiliary_component()
                 work.call_args.args[0]()
             self.assertTrue(add_component.call_args.kwargs["resample_to_primary"])
+            self.assertTrue(add_component.call_args.kwargs["allow_roi_scoped_coverage"])
             window.close()
 
     def test_auxiliary_resampling_different_frame_requires_separate_attestation(self) -> None:
@@ -325,9 +326,10 @@ class QtGuiTests(unittest.TestCase):
             ):
                 window._add_auxiliary_component()
                 work.call_args.args[0]()
-            self.assertEqual(question.call_count, 2)
+            self.assertEqual(question.call_count, 3)
             kwargs = add_component.call_args.kwargs
             self.assertTrue(kwargs["resample_to_primary"])
+            self.assertTrue(kwargs["allow_roi_scoped_coverage"])
             self.assertTrue(kwargs["allow_frame_of_reference_mismatch"])
             self.assertIn("same CT", kwargs["frame_identity_attestation"])
             window.close()
@@ -339,7 +341,7 @@ class QtGuiTests(unittest.TestCase):
     def test_qt_workstation_has_complete_workflow(self) -> None:
         window = MainWindow()
         self.assertEqual(window.pages.count(), 12)
-        self.assertIn("ASCEND 2.4.1", window.windowTitle())
+        self.assertIn("ASCEND 2.4.2", window.windowTitle())
         self.assertEqual(window.navigation.count(), 16)
         buttons = [item.text() for item in window.pages.widget(5).findChildren(QPushButton)]
         self.assertIn("Run Spatial PVDR analysis", buttons)
@@ -358,6 +360,9 @@ class QtGuiTests(unittest.TestCase):
             ],
         )
         self.assertIsInstance(window.layer31b_contribution_bar, SurvivalContributionBar)
+        self.assertFalse(window.layer31_incremental_lrt_enabled.isChecked())
+        self.assertEqual(window.layer31_incremental_lrt_enabled.objectName(), "layer31IncrementalLrtToggle")
+        self.assertIsNotNone(window.layer31b_incremental_lrt)
         self.assertFalse(window.layer31b_contribution_bar.isHidden())
         if sys.platform == "darwin":
             viewer = Layer31Viewer()
@@ -485,9 +490,9 @@ class QtGuiTests(unittest.TestCase):
         window.close()
 
     def test_release_identity_is_the_200_production_workflow_interface(self) -> None:
-        self.assertEqual(__version__, "2.4.1")
+        self.assertEqual(__version__, "2.4.2")
         self.assertEqual(__release_series__, "ASCEND 2.x")
-        self.assertEqual(__release_name__, "Explicit auxiliary dose resampling")
+        self.assertEqual(__release_name__, "ROI-scoped cERT coverage and incremental LRT comparison")
         self.assertIn("not clinically validated", __validation_scope__)
 
     def test_public_workstation_uses_modules_and_contains_no_layer_taxonomy(self) -> None:

@@ -30,6 +30,7 @@ from ascend.dicom.geometry import (
 )
 from ascend.dicom.rtplan_config import extract_rtplan_configuration
 from ascend.dicom.dose_resampling import DoseResamplingError, resample_physical_dose_to_primary
+from ascend.layer1.coverage_scope import selected_module3_mask_keys
 from ascend.layer1.artifacts import deterministic_npz
 from ascend.layer1.cache import atomic_publish_directory, cleanup_abandoned, make_read_only, temporary_path
 from ascend.models.case import ASCENDCase
@@ -89,6 +90,85 @@ def _primary_dose_voxel_sha256(case: ASCENDCase) -> str:
             return digest.hexdigest()
     except (OSError, KeyError, ValueError) as exc:
         raise ComponentDoseValidationError("AUXILIARY_COMPONENT_PRIMARY_DOSE_UNAVAILABLE") from exc
+
+
+def _selected_module3_mask_union(case: ASCENDCase, shape: tuple[int, ...]) -> tuple[np.ndarray, dict[str, Any]]:
+    """Hash-check selected Layer 1 masks and form only their analytical union."""
+    layer1 = case.layer1.result or {}
+    manifest = layer1.get("manifest") or {}
+    keys = selected_module3_mask_keys(case, layer1)
+    gtv_key = case.effective_structure_roles.get("GTV")
+    if not isinstance(gtv_key, str) or gtv_key not in keys:
+        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_ROI_SCOPE_GTV_REQUIRED")
+    inventory = manifest.get("roi_inventory") or []
+    verified = {
+        str(item.get("canonical_mapping"))
+        for item in inventory
+        if item.get("rasterisation_status") == "rasterised"
+        and item.get("dvh_verification_status") == "verified"
+    }
+    if not keys or not keys <= verified:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_ROI_SCOPE_UNVERIFIED: every selected Module 3 ROI "
+            "must have a rasterised, TPS-DVH-verified primary Layer 1 mask."
+        )
+    export = manifest.get("mask_export") or {}
+    archive_path = Path(str(export.get("path") or ""))
+    if not archive_path.is_file() or file_hash(archive_path) != export.get("sha256"):
+        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_ROI_SCOPE_MASK_ARCHIVE_INVALID")
+    union = np.zeros(shape, dtype=bool)
+    hashes: dict[str, str] = {}
+    with np.load(archive_path, allow_pickle=False) as archive:
+        for key in sorted(keys):
+            if key not in archive:
+                raise ComponentDoseValidationError(f"AUXILIARY_COMPONENT_ROI_SCOPE_MASK_MISSING: {key}")
+            mask = np.asarray(archive[key], dtype=bool)
+            if mask.shape != shape:
+                raise ComponentDoseValidationError(f"AUXILIARY_COMPONENT_ROI_SCOPE_MASK_SHAPE_INVALID: {key}")
+            digest = hashlib.sha256(np.ascontiguousarray(mask, dtype=np.uint8).tobytes()).hexdigest()
+            expected = (export.get("structures") or {}).get(key, {}).get("mask_sha256")
+            if not expected or digest != expected:
+                raise ComponentDoseValidationError(f"AUXILIARY_COMPONENT_ROI_SCOPE_MASK_HASH_INVALID: {key}")
+            hashes[key] = digest
+            union |= mask
+            del mask
+    if not union.any():
+        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_ROI_SCOPE_EMPTY")
+    return union, {
+        "primary_layer1_run_id": case.layer1.run_id,
+        "primary_layer1_result_sha256": file_hash(Path(case.layer1.result_path or "")),
+        "primary_mask_archive_sha256": export["sha256"],
+        "selected_mask_sha256": hashes,
+        "selected_mask_voxels": int(np.count_nonzero(union)),
+    }
+
+
+def verify_roi_scoped_component_for_case(case: ASCENDCase, payload: dict[str, Any]) -> bool:
+    """Reject stale ROI-scoped cERT dose after mask or analysis-selection changes."""
+    qa = (payload.get("provenance") or {}).get("resampling_qa") or {}
+    if qa.get("coverage_mode") != "selected_module3_rois_only":
+        return False
+    scope = (payload.get("provenance") or {}).get("roi_coverage_scope") or {}
+    manifest = (case.layer1.result or {}).get("manifest") or {}
+    result_path = Path(case.layer1.result_path or "")
+    keys = selected_module3_mask_keys(case, case.layer1.result or {})
+    hashes = {
+        key: (manifest.get("mask_export") or {}).get("structures", {}).get(key, {}).get("mask_sha256")
+        for key in keys
+    }
+    if (
+        not scope
+        or not result_path.is_file()
+        or scope.get("primary_layer1_run_id") != case.layer1.run_id
+        or scope.get("primary_layer1_result_sha256") != file_hash(result_path)
+        or scope.get("primary_mask_archive_sha256") != (manifest.get("mask_export") or {}).get("sha256")
+        or scope.get("selected_mask_sha256") != hashes
+    ):
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_ROI_SCOPE_STALE: current Module 3 ROI selection or primary "
+            "Layer 1 masks differ from the cERT coverage validation. Re-add cERT after finalising the ROIs."
+        )
+    return True
 
 
 def same_numeric_dose_grid(first: dict[str, Any], second: dict[str, Any]) -> bool:
@@ -282,6 +362,7 @@ def validate_auxiliary_component_dose(
     allow_primary_patient_id_mismatch: bool = False,
     patient_identity_attestation: str | None = None,
     resample_to_primary: bool = False,
+    allow_roi_scoped_coverage: bool = False,
     allow_frame_of_reference_mismatch: bool = False,
     frame_identity_attestation: str | None = None,
 ) -> dict[str, Any]:
@@ -289,6 +370,11 @@ def validate_auxiliary_component_dose(
     component = str(component_id).strip()
     if not component:
         raise ComponentDoseValidationError("Auxiliary component ID must be non-empty.")
+    if allow_roi_scoped_coverage and (component.upper() != "CERT" or not resample_to_primary):
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_ROI_SCOPE_INVALID: ROI-scoped coverage is available only for "
+            "explicit managed cERT resampling."
+        )
     primary_geometry, primary_geometry_hash = _primary_geometry(case)
     dose_path, dose = _read_dicom(rtdose_path, "RTDOSE", str(RTDoseStorage))
     plan_path, plan = _read_dicom(rtplan_path, "RTPLAN", SUPPORTED_RT_PLAN_STORAGE_CLASSES)
@@ -458,6 +544,7 @@ def validate_auxiliary_component_dose(
     staging.mkdir()
     try:
         resampling_qa: dict[str, Any] | None = None
+        roi_coverage_scope: dict[str, Any] | None = None
         if use_resampling:
             try:
                 dose_gy, resampling_qa = resample_physical_dose_to_primary(
@@ -465,10 +552,26 @@ def validate_auxiliary_component_dose(
                     allow_attested_identity_frame=frame_uid_mismatch and allow_frame_of_reference_mismatch,
                 )
             except DoseResamplingError as exc:
-                raise ComponentDoseValidationError(str(exc)) from exc
+                if not allow_roi_scoped_coverage or not str(exc).startswith("AUXILIARY_COMPONENT_RESAMPLING_COVERAGE_INSUFFICIENT"):
+                    raise ComponentDoseValidationError(str(exc)) from exc
+                selected_union, roi_coverage_scope = _selected_module3_mask_union(case, tuple(primary_geometry["shape"]))
+                try:
+                    dose_gy, resampling_qa = resample_physical_dose_to_primary(
+                        dose_gy, source_geometry, primary_geometry, staging / "resampled_dose.npy",
+                        allow_attested_identity_frame=frame_uid_mismatch and allow_frame_of_reference_mismatch,
+                        required_roi_mask=selected_union,
+                        availability_path=staging / "dose_availability.npy",
+                    )
+                except DoseResamplingError as scoped_exc:
+                    raise ComponentDoseValidationError(str(scoped_exc)) from scoped_exc
+                finally:
+                    del selected_union
             resampling_qa["source_geometry_hash"] = source_geometry_hash
             resampling_qa["target_geometry_hash"] = primary_geometry_hash
             resampling_qa["source_dose_voxel_sha256"] = source_voxel_hash
+            if roi_coverage_scope is not None:
+                resampling_qa["selected_roi_mask_count"] = len(roi_coverage_scope["selected_mask_sha256"])
+                resampling_qa["selected_roi_mask_voxels"] = roi_coverage_scope["selected_mask_voxels"]
         voxel_hash = dose_voxel_sha256(dose_gy)
         if voxel_hash == primary_voxel_hash:
             raise ComponentDoseValidationError(
@@ -513,15 +616,25 @@ def validate_auxiliary_component_dose(
                 "user-attested shared CT patient coordinates"
                 if frame_uid_mismatch else "the same Frame of Reference"
             )
-            warnings.append(
-                f"Auxiliary cERT dose was explicitly trilinearly resampled onto the primary LRT grid using "
-                f"{coordinate_context}. "
-                f"{resampling_qa['extrapolated_target_fraction']:.3%} of target voxels used bounded nearest-edge "
-                "support (maximum source-face dose "
-                f"{resampling_qa['maximum_dose_on_touched_source_faces_gy']:.3f} Gy). "
-                "This research interpolation requires independent patient-specific TPS dose and DVH QA; "
-                "clinical validation is not established."
-            )
+            if roi_coverage_scope is not None:
+                warnings.append(
+                    "Auxiliary cERT dose was resampled only for currently selected Module 3 ROIs. "
+                    "Every selected ROI voxel was inside the cERT source grid; exterior primary-grid voxels "
+                    "are unavailable and contain a zero numerical placeholder, not a physical dose. "
+                    "Full-volume biological maps, map export and Layer 3.2 are blocked. "
+                    "Changing the selected ROIs or primary masks invalidates this component. "
+                    "Independent TPS dose and DVH QA is required; clinical validation is not established."
+                )
+            else:
+                warnings.append(
+                    f"Auxiliary cERT dose was explicitly trilinearly resampled onto the primary LRT grid using "
+                    f"{coordinate_context}. "
+                    f"{resampling_qa['extrapolated_target_fraction']:.3%} of target voxels used bounded nearest-edge "
+                    "support (maximum source-face dose "
+                    f"{resampling_qa['maximum_dose_on_touched_source_faces_gy']:.3f} Gy). "
+                    "This research interpolation requires independent patient-specific TPS dose and DVH QA; "
+                    "clinical validation is not established."
+                )
         if private_varian_plan:
             warnings.append(
                 "Auxiliary RTPLAN uses Varian private RT Plan Storage with validated MLCX1/MLCX2 dual-layer "
@@ -584,6 +697,16 @@ def validate_auxiliary_component_dose(
                     "dtype": "float32",
                     "array_order": "z,y,x",
                 },
+                "dose_availability_export": (
+                    {
+                        "path": str(destination / "dose_availability.npy"),
+                        "sha256": file_hash(staging / "dose_availability.npy"),
+                        "shape": list(primary_geometry["shape"]),
+                        "array_order": "z,y,x",
+                        "unavailable_value": 0,
+                    }
+                    if roi_coverage_scope is not None else None
+                ),
                 "input_file_hashes": {
                     "rtdose": file_hash(dose_path),
                     "rtplan": file_hash(plan_path),
@@ -605,9 +728,13 @@ def validate_auxiliary_component_dose(
                 "physical_dose_type_and_units": "PASS",
                 "finite_non_negative_dose": "PASS",
                 "primary_grid_compatibility": (
-                    "WARN_EXPLICIT_RESAMPLING_TO_PRIMARY_GRID" if use_resampling else "PASS_NUMERIC_GRID_EXACT"
+                    "WARN_ROI_SCOPED_RESAMPLING" if roi_coverage_scope is not None
+                    else "WARN_EXPLICIT_RESAMPLING_TO_PRIMARY_GRID" if use_resampling else "PASS_NUMERIC_GRID_EXACT"
                 ),
-                "resampling": "WARN_EXPLICIT_TRILINEAR_RESEARCH" if use_resampling else "NOT_APPLIED",
+                "resampling": (
+                    "WARN_EXPLICIT_TRILINEAR_ROI_SCOPED_RESEARCH" if roi_coverage_scope is not None
+                    else "WARN_EXPLICIT_TRILINEAR_RESEARCH" if use_resampling else "NOT_APPLIED"
+                ),
                 "distinct_primary_dose_and_plan_uids": "PASS",
                 "distinct_primary_dose_voxel_hash": "PASS",
                 "course_fraction_count": "PASS",
@@ -621,6 +748,7 @@ def validate_auxiliary_component_dose(
                 "implicit_resampling": False,
                 "explicit_resampling": use_resampling,
                 "resampling_qa": resampling_qa,
+                "roi_coverage_scope": roi_coverage_scope,
                 "frame_uid_assumption": {
                     "applied": frame_uid_mismatch,
                     "scope": "auxiliary_component_dose_intake_only",
@@ -681,4 +809,20 @@ def load_auxiliary_component_dose(result_path: str | Path) -> tuple[dict[str, An
         dose = np.asarray(stored["dose_gy"], dtype=np.float32)
     if dose.ndim != 3 or not np.isfinite(dose).all() or np.any(dose < 0):
         raise ComponentDoseValidationError("BIOLOGICAL_COMPONENT_DOSE_INVALID")
+    qa = (payload.get("provenance") or {}).get("resampling_qa") or {}
+    if qa.get("coverage_mode") == "selected_module3_rois_only":
+        availability_export = payload.get("manifest", {}).get("dose_availability_export") or {}
+        availability_path = Path(str(availability_export.get("path") or ""))
+        if not availability_path.is_file() or file_hash(availability_path) != availability_export.get("sha256"):
+            raise ComponentDoseValidationError("BIOLOGICAL_COMPONENT_DOSE_AVAILABILITY_HASH_MISMATCH")
+        availability = np.load(availability_path, mmap_mode="r", allow_pickle=False)
+        try:
+            if availability.shape != dose.shape or availability.dtype != np.uint8:
+                raise ComponentDoseValidationError("BIOLOGICAL_COMPONENT_DOSE_AVAILABILITY_INVALID")
+            for plane in range(dose.shape[0]):
+                valid = availability[plane]
+                if np.any((valid != 0) & (valid != 1)) or np.any(dose[plane][valid == 0] != 0):
+                    raise ComponentDoseValidationError("BIOLOGICAL_COMPONENT_DOSE_AVAILABILITY_INVALID")
+        finally:
+            availability._mmap.close()
     return payload, dose

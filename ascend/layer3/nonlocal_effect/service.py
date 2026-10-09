@@ -375,6 +375,8 @@ class Layer32Service:
 
     def run(self, case: ASCENDCase) -> LayerRun:
         """Calculate no-uptake fields, graph shifts, spill shells, and OAR summaries."""
+        if self.layer31_service._roi_scoped_components(case):
+            raise ValueError("ROI_SCOPED_CERT_LAYER32_UNAVAILABLE: cERT dose is unavailable outside selected Module 3 ROIs.")
         if not case.configuration.layer32_enabled:
             raise ValueError("Layer 3.2 is disabled. Enable the Layer 3.2 research model before running it.")
         self._require_dependencies(case)

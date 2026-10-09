@@ -192,7 +192,9 @@ def _load_source(value: Any) -> dict[str, Any]:
     )
     resampling_qa = result.get("provenance", {}).get("resampling_qa") if auxiliary_path is not None else None
     if resampling_qa is not None and (
-        result.get("validation", {}).get("resampling") != "WARN_EXPLICIT_TRILINEAR_RESEARCH"
+        result.get("validation", {}).get("resampling") not in {
+            "WARN_EXPLICIT_TRILINEAR_RESEARCH", "WARN_EXPLICIT_TRILINEAR_ROI_SCOPED_RESEARCH"
+        }
         or resampling_qa.get("target_geometry_hash") != canonical_hash(geometry)
     ):
         raise ValueError("BIOLOGICAL_COMPONENT_RESAMPLING_PROVENANCE_INVALID")

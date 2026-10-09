@@ -113,6 +113,22 @@ def refresh_layer31(self, case: ASCENDCase) -> None:
         ["Equivalent-effect difference", differences.get("equivalent_log_survival_effect_difference"), "dimensionless", "Positive means greater modelled log-survival effect for LRT+cERT"],
         ["EUD difference: LRT+cERT − LRT", differences.get("eud_difference_gy_lrt_plus_cert_minus_lrt"), "Gy", "Research comparison; not a clinical outcome"],
     ] if comparison else [], "No paired-course comparison is configured.")
+    incremental = result.get("layer3_1b_incremental_lrt_comparison") or {}
+    arms = incremental.get("arms") or {}
+    cert_arm = arms.get("cert_only") or {}
+    combined_arm = arms.get("cert_plus_lrt") or {}
+    increment = incremental.get("comparison") or {}
+    coverage = incremental.get("peripheral_target_coverage") or {}
+    _set_table(self.layer31b_incremental_lrt, [
+        ["Comparison state", incremental.get("status"), incremental.get("applicability_status"), incremental.get("reason") or incremental.get("comparison_scope")],
+        ["cERT-only mean GTV SF", cert_arm.get("mean_tumour_survival_fraction"), "dimensionless", cert_arm.get("fraction_count")],
+        ["cERT + LRT mean GTV SF", combined_arm.get("mean_tumour_survival_fraction"), "dimensionless", combined_arm.get("fraction_counts")],
+        ["Added LRT: relative GTV SF reduction", increment.get("relative_sf_reduction_fraction"), "fraction", "Provisional modelled effect; not clinical benefit"],
+        ["Added LRT: equivalent log-survival effect", increment.get("equivalent_log_survival_effect_difference"), "dimensionless", "Positive indicates greater modelled tumour cell kill"],
+        ["Added LRT: GTV mean dose", increment.get("gtv_mean_dose_difference_gy"), "Gy", "Physical dose on same validated GTV"],
+        ["T_L V95, cERT alone", coverage.get("cert_only_v95_pct"), "%", coverage.get("v95_threshold_gy") or incremental.get("peripheral_target_coverage_reason")],
+        ["T_L V95, cERT + LRT", coverage.get("cert_plus_lrt_v95_pct"), "%", coverage.get("v95_difference_percentage_points")],
+    ] if incremental and incremental.get("enabled") else [], "Within-case LRT comparison is disabled.")
     regional = (branch_b.get("regional_survival") or {}).get("records", [])
     self.layer31b_contribution_bar.set_records(regional)
     region_names = {"H": "High-dose vertices", "V": "Validated valley", "O": "Remaining tumour"}

@@ -111,6 +111,7 @@ class CaseConfiguration:
     layer31_normal_scenario: str | None = None
     layer31_tr_reference_schedule: dict[str, Any] = field(default_factory=dict)
     layer31_paired_course_reference_result_path: str | None = None
+    layer31_incremental_lrt_enabled: bool = False
     layer31_tcp_parameters: dict[str, Any] = field(default_factory=dict)
     layer31_visualisation_settings: dict[str, Any] = field(default_factory=lambda: {
         "method": "taubin_non_shrinking", "iterations": 12, "lambda": 0.25, "mu": -0.27,
@@ -300,6 +301,8 @@ class CaseConfiguration:
         if self.layer31_paired_course_reference_result_path is not None:
             if not isinstance(self.layer31_paired_course_reference_result_path, str) or not self.layer31_paired_course_reference_result_path.strip():
                 raise ValueError("Layer 3.1 paired-course reference result path must be a non-empty path.")
+        if not isinstance(self.layer31_incremental_lrt_enabled, bool):
+            raise ValueError("Layer 3.1 incremental LRT comparison toggle must be Boolean.")
         if not isinstance(self.layer31_tcp_parameters, dict):
             raise ValueError("Layer 3.1D TCP parameters must be a structured record.")
         if self.layer31_tcp_parameters:

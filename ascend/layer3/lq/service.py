@@ -17,6 +17,8 @@ from ascend.treatment.models import TreatmentContext
 from ascend.validation.provenance import base_provenance, canonical_hash, file_hash, run_id
 from ascend.layer3.history import GateResult, reconstruct_fraction_history
 from ascend.layer3.layer1_handoff import load_masks, load_result
+from ascend.layer1.coverage_scope import selected_module3_mask_keys
+from ascend.layer1.component_dose import ComponentDoseValidationError, verify_roi_scoped_component_for_case
 
 from .basis import _deterministic_npz, build_basis
 from .biological_metrics import build_biological_six_metrics
@@ -34,6 +36,7 @@ from ascend.layer3.response.course import (
 from ascend.layer3.response.mlq import MLQ_FORMALISM_ID, MLQ_FORMALISM_VERSION, TR_FORMALISM_ID, TR_FORMALISM_VERSION
 from ascend.layer3.response.associations import research_association_record
 from ascend.layer3.response.comparison import load_and_compare
+from ascend.layer3.response.incremental_lrt import compare_incremental_lrt
 from ascend.layer3.response.course import LAYER31B_SCOPE_EXCLUSIONS
 from ascend.layer3.tcp.service import run_layer31d_tcp
 
@@ -217,13 +220,14 @@ class Layer31Service:
         treatment_context: TreatmentContext,
         calculation_status: str,
         reason: str | None = None,
+        roi_scoped_coverage: bool = False,
     ) -> dict[str, Any]:
         # FractionHistory is the authoritative reconstruction of physical
         # fraction events.  Re-reading component totals here duplicated I/O
         # and could disagree with integrated same-fraction grouping.
         maximum = (
             float(np.max(fraction_history.maximum_fraction_dose_field))
-            if fraction_history is not None else None
+            if fraction_history is not None and not roi_scoped_coverage else None
         )
         threshold = case.configuration.layer31_lq_high_dose_warning_gy_per_fraction
         triggered = bool(threshold is not None and maximum is not None and maximum >= float(threshold))
@@ -337,39 +341,49 @@ class Layer31Service:
     @staticmethod
     def _required_mask_keys(case: ASCENDCase, layer1: dict[str, Any]) -> set[str]:
         """Resolve the smallest mask set needed by the configured Module 3 run."""
-        keys: set[str] = set()
-        for value in case.effective_structure_roles.values():
-            if isinstance(value, str):
-                keys.add(value)
-            elif isinstance(value, list):
-                keys.update(str(item) for item in value)
-        inventory = layer1.get("manifest", {}).get("roi_inventory", [])
-        canonical_by_identity = {
-            identity_key(item["roi_identity"]): str(item.get("canonical_mapping") or "")
-            for item in inventory
-            if item.get("roi_identity") and item.get("canonical_mapping")
-        }
-        for assignment in case.configuration.layer31_roi_parameters:
-            identity = assignment.get("roi_identity")
-            if isinstance(identity, dict):
-                canonical = canonical_by_identity.get(identity_key(identity))
-                if canonical:
-                    keys.add(canonical)
-        for identity in case.configuration.layer31c_oar_rois:
-            if isinstance(identity, dict):
-                canonical = canonical_by_identity.get(identity_key(identity))
-                if canonical:
-                    keys.add(canonical)
-        return keys
+        return selected_module3_mask_keys(case, layer1)
 
     def _load_required_masks(self, case: ASCENDCase) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
         directory = Path(case.layer1.result_path or "").parent
         layer1 = load_result(directory)
         return load_masks(directory, self._required_mask_keys(case, layer1))
 
+    @staticmethod
+    def _roi_scoped_components(case: ASCENDCase) -> list[dict[str, Any]]:
+        records: list[dict[str, Any]] = []
+        for source in case.configuration.layer31_component_sources:
+            path = Path(str(source.get("component_dose_result_path") or source.get("layer1_result_path") or ""))
+            if path.is_dir():
+                path = path / "component_dose_result.json"
+            if path.name != "component_dose_result.json" or not path.is_file():
+                continue
+            try:
+                payload = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise ComponentDoseValidationError("AUXILIARY_COMPONENT_ROI_SCOPE_ARTIFACT_UNREADABLE") from exc
+            if verify_roi_scoped_component_for_case(case, payload):
+                records.append({
+                    "component_id": source.get("component_id"),
+                    "result_path": str(path),
+                    "resampling_qa": payload["provenance"]["resampling_qa"],
+                    "roi_coverage_scope": payload["provenance"]["roi_coverage_scope"],
+                })
+        return records
+
     def build_basis_with_history(self, case: ASCENDCase) -> tuple[Any, list[dict[str, Any]], Any]:
         """Reconstruct fraction events once, then build/cache authoritative P/Q."""
         components = self._components(case)
+        try:
+            self._roi_scoped_components(case)
+        except ComponentDoseValidationError as exc:
+            from .models import BasisBuildResult
+            from ascend.layer3.history import FractionHistoryBuild
+            reason = str(exc)
+            gate = GateResult("GATE_0_UPSTREAM_DATA", "BLOCKED", reason)
+            return (
+                BasisBuildResult("blocked", "not_interpretable", reason, (), None), components,
+                FractionHistoryBuild("BLOCKED", reason, (gate,), None),
+            )
         treatment_context = TreatmentContext.from_case(
             case.configuration, (case.layer1.result or {}).get("manifest", {}),
         )
@@ -447,16 +461,22 @@ class Layer31Service:
             output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
             return LayerRun("layer3_1", "blocked", "not_interpretable", identifier, case.layer1.run_id, str(output), payload, list(basis_result.warnings), basis_result.reason)
         basis: LQBiologicalBasis = basis_result.basis
+        roi_scoped_components = self._roi_scoped_components(case)
+        roi_scoped_coverage = bool(roi_scoped_components)
         layer1, masks = self._load_required_masks(case)
         treatment_context = TreatmentContext.from_case(case.configuration, layer1.get("manifest", {}))
         fraction_history = history_build.history
+        tumour_state = None
         if fraction_history is not None:
             layer31b, tumour_state = run_fraction_resolved_tumour_response(
                 case, basis, layer1, masks, fraction_history, identifier,
-                materialise_fields=case.configuration.layer31_materialise_full_maps_on_run,
+                materialise_fields=case.configuration.layer31_materialise_full_maps_on_run and not roi_scoped_coverage,
             )
             layer31c = run_fraction_resolved_therapeutic_ratio(case, tumour_state, layer1, masks)
-            layer31d = run_layer31d_tcp(case, basis, layer1, masks, tumour_state, identifier)
+            layer31d = run_layer31d_tcp(
+                case, basis, layer1, masks, tumour_state, identifier,
+                materialise_fields=case.configuration.layer31_materialise_full_maps_on_run and not roi_scoped_coverage,
+            )
             alpha_beta_sensitivity = run_tumour_alpha_beta_sensitivity(
                 case, masks, fraction_history, tumour_state,
             )
@@ -512,6 +532,7 @@ class Layer31Service:
             layer31a = self._lq_formalism(
                 case, basis, assignments, [], fraction_history, treatment_context,
                 "blocked" if assignment_error else "not_run", lq_reason,
+                roi_scoped_coverage=roi_scoped_coverage,
             )
             if fraction_history is not None:
                 spatial_a = build_spatial_lq_result(
@@ -519,7 +540,7 @@ class Layer31Service:
                     self._viewer_geometry(layer1),
                     case.configuration.layer31_lq_high_dose_warning_gy_per_fraction,
                     dict(case.configuration.layer31_visualisation_settings.get("lq_high_dose_warning_criterion") or {}),
-                    materialise_fields=case.configuration.layer31_materialise_full_maps_on_run,
+                    materialise_fields=case.configuration.layer31_materialise_full_maps_on_run and not roi_scoped_coverage,
                 )
                 layer31a = self._merge_lq_spatial_result(layer31a, spatial_a)
             independent_completed = layer31b.get("applicability_status") == "APPLICABLE"
@@ -609,6 +630,7 @@ class Layer31Service:
             layer31a = self._lq_formalism(
                 case, basis, assignments, results, fraction_history, treatment_context,
                 "completed_with_warnings" if warnings else "completed",
+                roi_scoped_coverage=roi_scoped_coverage,
             )
             if fraction_history is not None:
                 assignment_masks = {
@@ -623,7 +645,7 @@ class Layer31Service:
                     assignment_masks, results, self._viewer_geometry(layer1),
                     case.configuration.layer31_lq_high_dose_warning_gy_per_fraction,
                     dict(case.configuration.layer31_visualisation_settings.get("lq_high_dose_warning_criterion") or {}),
-                    materialise_fields=case.configuration.layer31_materialise_full_maps_on_run,
+                    materialise_fields=case.configuration.layer31_materialise_full_maps_on_run and not roi_scoped_coverage,
                 )
                 layer31a = self._merge_lq_spatial_result(layer31a, spatial_a)
                 warnings.update(spatial_a.get("warnings", []))
@@ -659,6 +681,15 @@ class Layer31Service:
                 "provenance": base_provenance(case.configuration_hash or "", case.layer1.run_id),
             }
         fraction_record = payload.get("fraction_history") or {}
+        if roi_scoped_coverage:
+            payload["spatial_coverage"] = {
+                "status": "SELECTED_MODULE3_ROIS_ONLY",
+                "outside_cERT_grid": "unavailable_not_zero_dose",
+                "full_volume_maps_allowed": False,
+                "layer32_allowed": False,
+                "components": roi_scoped_components,
+            }
+            payload["warnings"] = sorted(set(payload.get("warnings", [])) | {"cERT_dose_unavailable_outside_selected_Module3_ROIs"})
         payload.setdefault("status", {
             "completed": "PASS", "completed_with_warnings": "WARN", "blocked": "BLOCKED",
             "not_run": "NOT_ASSESSED",
@@ -668,6 +699,9 @@ class Layer31Service:
         payload.setdefault("scope_exclusions", LAYER31B_SCOPE_EXCLUSIONS)
         payload["layer3_1b_paired_course_comparison"] = load_and_compare(
             payload, case.configuration.layer31_paired_course_reference_result_path,
+        )
+        payload["layer3_1b_incremental_lrt_comparison"] = compare_incremental_lrt(
+            case, fraction_history, tumour_state, layer1, masks,
         )
         payload.setdefault("provenance", base_provenance(case.configuration_hash or "", case.layer1.run_id))
         for branch in (layer31a, layer31b, layer31c, layer31d):
@@ -696,6 +730,8 @@ class Layer31Service:
         it only adds hash-verified presentation arrays to the same run record.
         """
         self._require_current_layer1(case)
+        if self._roi_scoped_components(case):
+            raise ValueError("ROI_SCOPED_CERT_FULL_VOLUME_MAPS_UNAVAILABLE")
         if not case.layer3_1.result or not case.layer3_1.run_id:
             raise ValueError("A completed Layer 3.1 run is required.")
         result = case.layer3_1.result
@@ -851,6 +887,8 @@ class Layer31Service:
         from ascend.reporting.eligibility import COMPLETED_STATES, require_current_result
 
         require_current_result(case, case.layer3_1)
+        if full_maps and self._roi_scoped_components(case):
+            raise ValueError("ROI_SCOPED_CERT_FULL_VOLUME_MAPS_UNAVAILABLE")
         if full_maps and case.layer3_1.calculation_status not in COMPLETED_STATES:
             raise ValueError("Full-map export requires a current completed Layer 3.1 calculation.")
         output = Path(destination); output.mkdir(parents=True, exist_ok=True)

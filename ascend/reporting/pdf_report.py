@@ -346,6 +346,22 @@ class _Report:
                 self.heading(title)
                 self.pairs(_flatten(result.get(key) or {}))
                 if option == "layer31_tumour":
+                    incremental = result.get("layer3_1b_incremental_lrt_comparison") or {}
+                    if incremental.get("enabled"):
+                        self.heading("Within-case cERT versus cERT + LRT", 2)
+                        self.note(
+                            "Research-model counterfactual on the same validated GTV; not observed clinical benefit or TCP. "
+                            "cERT and LRT retain separate fraction histories."
+                        )
+                        self.pairs(_flatten({
+                            "status": incremental.get("status"),
+                            "reason": incremental.get("reason"),
+                            "arms": incremental.get("arms"),
+                            "comparison": incremental.get("comparison"),
+                            "peripheral_target_coverage": incremental.get("peripheral_target_coverage"),
+                            "peripheral_target_coverage_reason": incremental.get("peripheral_target_coverage_reason"),
+                            "provenance": incremental.get("provenance"),
+                        }))
                     regional = ((result.get(key) or {}).get("regional_survival") or {})
                     self.heading("Regional tumour survival decomposition", 2)
                     self.note(

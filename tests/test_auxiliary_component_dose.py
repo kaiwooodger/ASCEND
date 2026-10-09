@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import math
+import json
 
 import numpy as np
 import pydicom
@@ -18,10 +20,13 @@ from ascend.layer1.component_dose import (
     validate_auxiliary_component_dose,
 )
 from ascend.layer3.history import reconstruct_fraction_history
+from ascend.layer3.lq.service import Layer31Service
+from ascend.layer3.response.mlq import mlq_effect
+from ascend.validation.provenance import file_hash
 from ascend.models.config import CaseConfiguration
 from ascend.treatment.models import TreatmentContext
 
-from .helpers import synthetic_case
+from .helpers import mask_hash, synthetic_case
 
 
 def _write_plan(
@@ -127,6 +132,27 @@ def _primary_case(tmp_path: Path, frame_uid: str):
     return case
 
 
+def _restrict_primary_analysis_masks(case) -> None:
+    """Keep all Module 3 roles inside an otherwise smaller cERT dose grid."""
+    manifest = case.layer1.result["manifest"]
+    archive_path = Path(manifest["mask_export"]["path"])
+    with np.load(archive_path, allow_pickle=False) as stored:
+        arrays = {key: np.asarray(stored[key]).copy() for key in stored.files}
+    gtv = np.zeros((21, 21, 21), dtype=np.uint8)
+    gtv[4:17, 4:17, 4:17] = 1
+    high = arrays["VTVH"].astype(np.uint8) * gtv
+    arrays.update({"GTV": gtv, "PTVLOW": gtv.copy(), "VTVH": high,
+                   "VTVL": (gtv.astype(bool) & ~high.astype(bool)).astype(np.uint8)})
+    np.savez_compressed(archive_path, **arrays)
+    manifest["mask_export"]["sha256"] = file_hash(archive_path)
+    for key in ("GTV", "PTVLOW", "VTVH", "VTVL"):
+        mask = arrays[key].astype(bool)
+        manifest["mask_export"]["structures"][key]["mask_sha256"] = mask_hash(mask)
+        manifest["mask_export"]["structures"][key]["voxel_count"] = int(mask.sum())
+    Path(case.layer1.result_path).write_text(json.dumps(case.layer1.result, indent=2), encoding="utf-8")
+    case.save()
+
+
 def test_auxiliary_plan_total_is_published_and_registered(tmp_path: Path) -> None:
     frame_uid = generate_uid()
     plan_uid = generate_uid()
@@ -183,6 +209,76 @@ def test_complete_layer31_basis_accepts_managed_auxiliary_component(tmp_path: Pa
     assert record.error is None
     assert record.result is not None
     assert record.result.get("reason") != "missing_validated_component_dose"
+
+
+def test_optional_incremental_lrt_compares_cert_only_with_combined_course(tmp_path: Path) -> None:
+    frame_uid, plan_uid = generate_uid(), generate_uid()
+    case = _primary_case(tmp_path, frame_uid)
+    plan_path, dose_path = tmp_path / "cert-plan.dcm", tmp_path / "cert-dose.dcm"
+    _write_plan(plan_path, patient_id=case.case_id, frame_uid=frame_uid, plan_uid=plan_uid,
+                fractions=20, prescription_gy=45.0)
+    _write_dose(dose_path, patient_id=case.case_id, frame_uid=frame_uid,
+                plan_uid=plan_uid, dose_gy=45.0)
+    ApplicationController(case).add_auxiliary_component_dose(dose_path, plan_path)
+    parameters = {
+        "parameter_set_id": "synthetic-cert-lrt", "parameter_source": "synthetic test",
+        "model_source": "specified test equation", "alpha_per_gy": 0.3,
+        "beta_per_gy2": 0.03, "delta_per_gy": 0.02,
+        "repair_half_time": 0.5, "treatment_delivery_time": 0.2,
+        "time_unit": "hours",
+    }
+    case.configuration.layer31_mlq_tumour_parameters = parameters
+    case.configuration.layer31_incremental_lrt_enabled = True
+    record = Layer31Service().run(case).result
+    comparison = record["layer3_1b_incremental_lrt_comparison"]
+    assert comparison["status"] == "WARN"
+    assert comparison["arms"]["cert_only"]["fraction_count"] == 20
+    assert comparison["arms"]["cert_plus_lrt"]["fraction_counts"] == {"cERT": 20, "LRT": 1}
+    expected_cert_sf = math.exp(-20 * mlq_effect(np.asarray([2.25]), parameters)[0])
+    assert comparison["arms"]["cert_only"]["mean_tumour_survival_fraction"] == pytest.approx(expected_cert_sf)
+    assert comparison["arms"]["cert_plus_lrt"]["mean_tumour_survival_fraction"] == pytest.approx(
+        record["layer3_1b_high_dose_sfrt_response"]["mean_tumour_survival_fraction"]
+    )
+    assert comparison["comparison"]["relative_sf_reduction_fraction"] > 0
+    assert comparison["arms"]["cert_only"]["gtv_physical_dose"]["dose_mean_gy"] == pytest.approx(45.0)
+    assert comparison["arms"]["cert_plus_lrt"]["gtv_physical_dose"]["dose_min_gy"] == pytest.approx(50.0)
+    coverage = comparison["peripheral_target_coverage"]
+    assert coverage["cert_only_v95_pct"] == pytest.approx(100.0)
+    assert coverage["cert_plus_lrt_v95_pct"] == pytest.approx(100.0)
+    assert coverage["v95_threshold_gy"] == pytest.approx(42.75)
+    assert comparison["provenance"]["cert_plan_uids"] != comparison["provenance"]["lrt_plan_uids"]
+    assert next(row for row in record["workflow_branches"]
+                if row["branch"] == "cERT versus cERT + LRT")["complete"]
+
+    case.configuration.layer31_incremental_lrt_enabled = False
+    disabled = Layer31Service().run(case).result["layer3_1b_incremental_lrt_comparison"]
+    assert disabled["status"] == "NOT_ASSESSED"
+    assert disabled["arms"] == {}
+
+
+def test_incremental_lrt_toggle_blocks_without_separate_cert_source(tmp_path: Path) -> None:
+    case = _primary_case(tmp_path, generate_uid())
+    case.configuration.layer31_incremental_lrt_enabled = True
+    case.configuration.layer31_mlq_tumour_parameters = {
+        "parameter_set_id": "synthetic-lrt-only", "parameter_source": "synthetic test",
+        "model_source": "specified test equation", "alpha_per_gy": 0.3,
+        "beta_per_gy2": 0.03, "delta_per_gy": 0.02,
+        "repair_half_time": 0.5, "treatment_delivery_time": 0.2,
+        "time_unit": "hours",
+    }
+    result = Layer31Service().run(case).result
+    comparison = result["layer3_1b_incremental_lrt_comparison"]
+    assert comparison["status"] == "BLOCKED"
+    assert comparison["reason"] == "SEPARATE_SEQUENTIAL_LRT_AND_CERT_EVENTS_REQUIRED"
+    assert result["workflow_status"] == "partial"
+    assert any("cERT versus cERT + LRT" in reason for reason in result["blocking_reasons"])
+
+
+def test_incremental_lrt_toggle_round_trips_with_case_configuration() -> None:
+    configuration = CaseConfiguration(layer31_incremental_lrt_enabled=True)
+    restored = CaseConfiguration.from_dict(configuration.to_dict())
+    restored.validate()
+    assert restored.layer31_incremental_lrt_enabled is True
 
 
 def test_auxiliary_fraction_dose_is_not_divided_again(tmp_path: Path) -> None:
@@ -298,6 +394,78 @@ def test_explicit_resampling_rejects_uncovered_primary_grid_and_frame_mismatch(t
     )
     with pytest.raises(ComponentDoseValidationError, match="RESAMPLING_FRAME_MISMATCH"):
         validate_auxiliary_component_dose(case, dose_path, plan_path, resample_to_primary=True)
+
+
+def test_roi_scoped_resampling_keeps_selected_rois_and_blocks_full_maps(tmp_path: Path) -> None:
+    frame_uid, plan_uid = generate_uid(), generate_uid()
+    case = _primary_case(tmp_path, frame_uid)
+    _restrict_primary_analysis_masks(case)
+    plan_path, dose_path = tmp_path / "RP.cert.dcm", tmp_path / "RD.cert.dcm"
+    _write_plan(plan_path, patient_id=case.case_id, frame_uid=frame_uid,
+                plan_uid=plan_uid, fractions=20, prescription_gy=45.0)
+    _write_dose(dose_path, patient_id=case.case_id, frame_uid=frame_uid,
+                plan_uid=plan_uid, shape=(17, 17, 17), origin=(2.0, 2.0, 2.0), dose_gy=45.0)
+
+    controller = ApplicationController(case)
+    payload = controller.add_auxiliary_component_dose(
+        dose_path, plan_path, resample_to_primary=True, allow_roi_scoped_coverage=True,
+    )
+    qa = payload["provenance"]["resampling_qa"]
+    assert qa["coverage_mode"] == "selected_module3_rois_only"
+    assert qa["unavailable_target_fraction"] > 0.02
+    assert qa["extrapolated_target_voxels"] == 0
+    assert payload["validation"]["resampling"] == "WARN_EXPLICIT_TRILINEAR_ROI_SCOPED_RESEARCH"
+    stored, mapped_dose = load_auxiliary_component_dose(payload["result_path"])
+    availability = np.load(stored["manifest"]["dose_availability_export"]["path"], allow_pickle=False)
+    assert availability[0, 0, 0] == 0
+    assert mapped_dose[0, 0, 0] == 0.0
+    assert availability[10, 10, 10] == 1
+    assert mapped_dose[10, 10, 10] == pytest.approx(45.0)
+    assert stored["provenance"]["roi_coverage_scope"]["selected_mask_sha256"]["GTV"]
+
+    case.configuration.layer31_mlq_tumour_parameters = {
+        "parameter_set_id": "synthetic-roi-scoped", "parameter_source": "synthetic test",
+        "model_source": "specified test equation", "alpha_per_gy": 0.3,
+        "beta_per_gy2": 0.03, "delta_per_gy": 0.02,
+        "repair_half_time": 0.5, "treatment_delivery_time": 0.2,
+        "time_unit": "hours",
+    }
+    case.configuration.layer31_incremental_lrt_enabled = True
+    case.configuration.layer31_materialise_full_maps_on_run = True
+    record = controller.run_layer31()
+    assert record.result["spatial_coverage"]["status"] == "SELECTED_MODULE3_ROIS_ONLY"
+    assert record.result["layer3_1b_incremental_lrt_comparison"]["status"] == "WARN"
+    assert record.result["layer3_1b_high_dose_sfrt_response"]["artifacts"]["materialisation_status"] == "not_materialised"
+    with pytest.raises(ValueError, match="ROI_SCOPED_CERT_FULL_VOLUME_MAPS_UNAVAILABLE"):
+        controller.layer31_service.materialise_visualisation_fields(case)
+    with pytest.raises(ValueError, match="ROI_SCOPED_CERT_FULL_VOLUME_MAPS_UNAVAILABLE"):
+        controller.layer31_service.export(
+            case, tmp_path / "map-exports",
+            full_maps=[({"rtstruct_sop_instance_uid": "1.2.4", "roi_number": 1}, 10.0)],
+        )
+    with pytest.raises(ValueError, match="ROI_SCOPED_CERT_LAYER32_UNAVAILABLE"):
+        controller.layer32_service.run(case)
+
+    case.effective_structure_roles["T_L"] = "changed-analysis-target"
+    stale = controller.layer31_service.run(case)
+    assert stale.calculation_status == "blocked"
+    assert "AUXILIARY_COMPONENT_ROI_SCOPE_STALE" in (stale.error or "")
+
+
+def test_roi_scoped_resampling_still_rejects_uncovered_gtv(tmp_path: Path) -> None:
+    frame_uid, plan_uid = generate_uid(), generate_uid()
+    case = _primary_case(tmp_path, frame_uid)
+    plan_path, dose_path = tmp_path / "RP.cert.dcm", tmp_path / "RD.cert.dcm"
+    _write_plan(plan_path, patient_id=case.case_id, frame_uid=frame_uid,
+                plan_uid=plan_uid, fractions=20)
+    _write_dose(dose_path, patient_id=case.case_id, frame_uid=frame_uid,
+                plan_uid=plan_uid, shape=(17, 17, 17), origin=(2.0, 2.0, 2.0))
+    with pytest.raises(ComponentDoseValidationError, match="ROI_COVERAGE_INSUFFICIENT"):
+        validate_auxiliary_component_dose(
+            case, dose_path, plan_path,
+            resample_to_primary=True, allow_roi_scoped_coverage=True,
+        )
+    assert not list((case.root / "validated" / "components").rglob("component_dose_result.json"))
 
 
 def test_attested_same_ct_frame_exception_resamples_and_preserves_evidence(tmp_path: Path) -> None:

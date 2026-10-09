@@ -604,6 +604,17 @@ class WorkstationBiologyPagesMixin:
         paired_row.addWidget(paired_select)
         paired_row.addWidget(paired_clear)
         config_layout.addLayout(paired_row)
+        self.layer31_incremental_lrt_enabled = QCheckBox(
+            "Compare cERT alone with cERT + LRT in this case"
+        )
+        self.layer31_incremental_lrt_enabled.setObjectName("layer31IncrementalLrtToggle")
+        config_layout.addWidget(self.layer31_incremental_lrt_enabled)
+        incremental_note = QLabel(
+            "Optional modelled incremental LRT effect on the same validated GTV. Requires separate sequential cERT and LRT fraction events. Reports physical target coverage when T_L and the cERT prescription are available. Not observed clinical benefit or TCP."
+        )
+        incremental_note.setObjectName("sectionDescription")
+        incremental_note.setWordWrap(True)
+        config_layout.addWidget(incremental_note)
         tcp_title = QLabel("Tumour control probability — Configure direct-clonogenic Poisson TCP")
         tcp_title.setObjectName("sectionTitle")
         config_layout.addWidget(tcp_title)
@@ -700,6 +711,8 @@ class WorkstationBiologyPagesMixin:
         survival_layout.addWidget(self.layer31b_summary)
         self.layer31b_comparison = _table(["Paired-course output", "Value", "State", "Evidence"])
         survival_layout.addWidget(self.layer31b_comparison)
+        self.layer31b_incremental_lrt = _table(["Within-case LRT addition", "Value", "Units / state", "Evidence"])
+        survival_layout.addWidget(self.layer31b_incremental_lrt)
         lq_table_title = QLabel("Stored spatial BED/EQD2 ROI summaries")
         lq_table_title.setObjectName("sectionTitle")
         survival_layout.addWidget(lq_table_title)

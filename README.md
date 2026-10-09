@@ -1,4 +1,4 @@
-# ASCEND 2.4.1
+# ASCEND 2.4.2
 
 ASCEND is a Qt 6 workstation for DICOM-RT validation, lattice-radiotherapy dosimetry, and research radiobiology. It separates the workflow into three purpose-led modules:
 
@@ -62,7 +62,7 @@ The output is suitable for physical composite-dose QA. It is not a substitute fo
 
 ## Managed auxiliary cERT dose
 
-ASCEND 2.4.1 does not require a second full ASCEND case when cERT is needed
+ASCEND 2.4.2 does not require a second full ASCEND case when cERT is needed
 only as a dose source for an already validated LRT case.
 
 1. Open the validated primary LRT case.
@@ -73,8 +73,11 @@ only as a dose source for an already validated LRT case.
    one matching plan is in the same folder; otherwise select that RTPLAN manually.
 5. If the validated grids differ, explicitly confirm cERT-to-LRT physical-dose
    interpolation. Differing Frame of Reference UIDs require a separate explicit
-   same-CT coordinate-identity attestation. Inadequate source-grid coverage is
-   blocked. No image registration is performed.
+   same-CT coordinate-identity attestation. If full-grid coverage fails, a
+   separately confirmed ROI-scoped fallback requires every selected Module 3
+   ROI inside the cERT grid. Uncovered exterior voxels are unavailable, not
+   valid zero dose; full-volume biological maps and Module 3.2 are disabled.
+   No image registration is performed.
 6. Review the managed component record and resampling QA before configuring Module 3 tissue and
    tumour-model parameters.
 
@@ -101,6 +104,12 @@ counts; the result is provisional research output. Verify the interpolated
 physical dose and composite DVH independently against the TPS before biological
 interpretation. See [auxiliary dose resampling](docs/AUXILIARY_DOSE_RESAMPLING.md).
 
+Module 3 can optionally compare cERT alone with cERT + LRT on the same validated
+GTV and separate fraction histories. The result reports modelled tumour-cell
+survival differences and, when available, physical T_L V95 against the cERT
+prescription. It is a counterfactual research calculation, not observed clinical
+benefit or TCP.
+
 Auxiliary intake accepts standard DICOM RT Plan Storage and the Varian private
 RT Plan Storage class `1.2.246.352.70.1.70`. Private-class acceptance requires
 matching RTDOSE class-and-instance references, Varian manufacturer provenance,
@@ -122,7 +131,7 @@ Linux headless GUI tests require Xvfb and the OpenGL/EGL runtime libraries used 
 
 ## Release identity
 
-Production results must record the ASCEND version, exact 40-character Git commit, configuration hash, and parameter-set identifiers. Version 2.4.1 is a branch update, not a GitHub Release or immutable tag; record the exact commit. The previous 2.3.3 release tag is `v2.3.3-retrospective`.
+Production results must record the ASCEND version, exact 40-character Git commit, configuration hash, and parameter-set identifiers. Version 2.4.2 is a branch update, not a GitHub Release or immutable tag; record the exact commit. The previous 2.3.3 release tag is `v2.3.3-retrospective`.
 
 ## Scope and safety
 

@@ -24,6 +24,9 @@ def summarise_workflow(payload: dict, configuration: CaseConfiguration) -> None:
     if configuration.layer31_tumour_alpha_beta_sensitivity.get("enabled"):
         branches["tumour alpha/beta sensitivity"] = "layer3_1b_tumour_alpha_beta_sensitivity"
         required.add("tumour alpha/beta sensitivity")
+    if configuration.layer31_incremental_lrt_enabled:
+        branches["cERT versus cERT + LRT"] = "layer3_1b_incremental_lrt_comparison"
+        required.add("cERT versus cERT + LRT")
     rows = []
     reasons = []
     for label, key in branches.items():

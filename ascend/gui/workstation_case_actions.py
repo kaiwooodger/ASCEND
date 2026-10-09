@@ -115,6 +115,7 @@ class WorkstationCaseActionsMixin:
         if not plan_path:
             return
         resample_to_primary = False
+        allow_roi_scoped_coverage = False
         try:
             differing_grid_fields = auxiliary_grid_differences(case, dose_path)
         except ComponentDoseValidationError:
@@ -136,6 +137,17 @@ class WorkstationCaseActionsMixin:
             if decision != QMessageBox.Yes:
                 return
             resample_to_primary = True
+            scoped_decision = QMessageBox.question(
+                self,
+                "ROI-scoped cERT coverage fallback",
+                "If the cERT RTDOSE does not cover the entire LRT grid, allow an ROI-scoped fallback? "
+                "ASCEND will require every currently selected Module 3 ROI inside the cERT grid, "
+                "mark exterior dose unavailable, and disable full-volume biological maps and Module 3.2. "
+                "Changing selected ROIs later will require re-adding cERT. This remains research-only.",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            allow_roi_scoped_coverage = scoped_decision == QMessageBox.Yes
         allow_patient_id_mismatch = False
         patient_identity_attestation = None
         allow_frame_of_reference_mismatch = False
@@ -199,6 +211,7 @@ class WorkstationCaseActionsMixin:
                 allow_primary_patient_id_mismatch=allow_patient_id_mismatch,
                 patient_identity_attestation=patient_identity_attestation,
                 resample_to_primary=resample_to_primary,
+                allow_roi_scoped_coverage=allow_roi_scoped_coverage,
                 allow_frame_of_reference_mismatch=allow_frame_of_reference_mismatch,
                 frame_identity_attestation=frame_identity_attestation,
             ),

@@ -477,6 +477,7 @@ class WorkstationConfigurationMixin:
                 layer31_normal_scenario=None if normal_scenario == "Not configured" else normal_scenario,
                 layer31_tr_reference_schedule=comparator_schedule,
                 layer31_paired_course_reference_result_path=self.layer31_paired_course_path.text().strip() or None,
+                layer31_incremental_lrt_enabled=self.layer31_incremental_lrt_enabled.isChecked(),
                 layer31_tcp_parameters=tcp_parameters,
                 layer31_visualisation_settings=visualisation_settings,
                 layer31_materialise_full_maps_on_run=previous.layer31_materialise_full_maps_on_run,
@@ -719,6 +720,7 @@ class WorkstationConfigurationMixin:
         self.layer31_tr_delivery_time.setText("" if schedule.get("delivery_time") is None else str(schedule["delivery_time"]))
         self.layer31_tr_source.setText(str(schedule.get("source") or ""))
         self.layer31_paired_course_path.setText(config.layer31_paired_course_reference_result_path or "")
+        self.layer31_incremental_lrt_enabled.setChecked(config.layer31_incremental_lrt_enabled)
         tcp = config.layer31_tcp_parameters
         self.layer31_tcp_density.setText("" if tcp.get("clonogen_density_per_cm3") is None else str(tcp["clonogen_density_per_cm3"]))
         self.layer31_tcp_units.setCurrentText(str(tcp.get("units") or "clonogens/cm3"))
