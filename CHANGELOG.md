@@ -9,6 +9,7 @@ All notable ASCEND changes are recorded here. Tagged releases are immutable; ret
 - Scope auxiliary cERT coverage validation to the biological ROI set required by the configured run while retaining explicit source, geometry, and coverage provenance.
 - Add incremental LRT biological comparison records for composite-course interpretation without replacing the separately preserved cERT and LRT fraction histories.
 - Synchronise package, export, citation, browser, and release-test version identity at 2.4.2.
+- Shard the complete Windows GUI test workload deterministically so every portability test runs without exceeding a monolithic hosted-runner timeout.
 
 ## [2.4.1] - 2026-10-08 (branch update; no release tag)
 

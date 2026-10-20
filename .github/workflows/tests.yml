@@ -103,15 +103,24 @@ jobs:
         run: xvfb-run -a python -m pytest -q
 
   cross-platform:
-    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }} / ${{ matrix.suite }}
     needs: quality
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.11", "3.12"]
+        include:
+          - {os: ubuntu-latest, python-version: "3.11", suite: full, shard: 0, report: true}
+          - {os: ubuntu-latest, python-version: "3.12", suite: full, shard: 0, report: true}
+          - {os: macos-latest, python-version: "3.11", suite: full, shard: 0, report: true}
+          - {os: macos-latest, python-version: "3.12", suite: full, shard: 0, report: true}
+          - {os: windows-latest, python-version: "3.11", suite: core, shard: 0, report: true}
+          - {os: windows-latest, python-version: "3.11", suite: gui-1, shard: 0, report: false}
+          - {os: windows-latest, python-version: "3.11", suite: gui-2, shard: 1, report: false}
+          - {os: windows-latest, python-version: "3.12", suite: core, shard: 0, report: true}
+          - {os: windows-latest, python-version: "3.12", suite: gui-1, shard: 0, report: false}
+          - {os: windows-latest, python-version: "3.12", suite: gui-2, shard: 1, report: false}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -141,18 +150,35 @@ jobs:
           ascend --help
       - name: Generate scientific and runtime report
         id: scientific-report
+        if: matrix.report
         continue-on-error: true
         run: >-
           python -m tests.cross_platform_report
           "${{ runner.temp }}/scientific-${{ runner.os }}-py${{ matrix.python-version }}.json"
       - name: Run complete suite under Xvfb
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.suite == 'full'
         run: xvfb-run -a python -m pytest -q
       - name: Run complete suite offscreen
-        if: runner.os != 'Linux'
+        if: runner.os == 'macOS' && matrix.suite == 'full'
         run: python -m pytest -q
+      - name: Run Windows non-GUI suite offscreen
+        if: runner.os == 'Windows' && matrix.suite == 'core'
+        run: python -m pytest -q --ignore=tests/test_qt_gui.py
+      - name: Run deterministic Windows GUI shard offscreen
+        if: runner.os == 'Windows' && startsWith(matrix.suite, 'gui-')
+        shell: pwsh
+        run: |
+          $collected = python -m pytest --collect-only -q tests/test_qt_gui.py
+          $nodes = @($collected | Where-Object { $_ -match '^tests/test_qt_gui\.py::' })
+          $selected = @()
+          for ($index = [int]'${{ matrix.shard }}'; $index -lt $nodes.Count; $index += 2) {
+            $selected += $nodes[$index]
+          }
+          if ($selected.Count -eq 0) { throw 'No Qt GUI tests selected for this shard.' }
+          python -m pytest -q @selected
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload scientific reproducibility report
-        if: always()
+        if: always() && matrix.report
         uses: actions/upload-artifact@v7
         with:
           name: scientific-${{ runner.os }}-py${{ matrix.python-version }}
@@ -160,7 +186,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Enforce scientific report generation
-        if: always() && steps.scientific-report.outcome != 'success'
+        if: always() && matrix.report && steps.scientific-report.outcome != 'success'
         run: python -c "raise SystemExit('Scientific report generation failed before comparison.')"
 
   scientific-comparison:
