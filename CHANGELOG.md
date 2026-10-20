@@ -10,6 +10,7 @@ All notable ASCEND changes are recorded here. Tagged releases are immutable; ret
 - Add incremental LRT biological comparison records for composite-course interpretation without replacing the separately preserved cERT and LRT fraction histories.
 - Synchronise package, export, citation, browser, and release-test version identity at 2.4.2.
 - Shard the complete Windows GUI test workload deterministically so every portability test runs without exceeding a monolithic hosted-runner timeout.
+- Destroy the shared Qt application explicitly after the test session so native Qt/VTK teardown cannot convert a complete pass into a process-level crash.
 
 ## [2.4.1] - 2026-10-08 (branch update; no release tag)
 
