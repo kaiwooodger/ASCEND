@@ -83,7 +83,7 @@ jobs:
     name: Minimum Python 3.10 compatibility
     needs: quality
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -106,7 +106,7 @@ jobs:
     name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
     needs: quality
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:

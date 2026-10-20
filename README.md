@@ -131,7 +131,7 @@ Linux headless GUI tests require Xvfb and the OpenGL/EGL runtime libraries used 
 
 ## Release identity
 
-Production results must record the ASCEND version, exact 40-character Git commit, configuration hash, and parameter-set identifiers. Version 2.4.2 is a branch update, not a GitHub Release or immutable tag; record the exact commit. The previous 2.3.3 release tag is `v2.3.3-retrospective`.
+Production results must record the ASCEND version, exact 40-character Git commit, configuration hash, and parameter-set identifiers. The immutable ASCEND 2.4.2 release tag is `v2.4.2-retrospective`; record both that tag and its exact commit.
 
 ## Scope and safety
 

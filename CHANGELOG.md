@@ -4,6 +4,12 @@ All notable ASCEND changes are recorded here. Tagged releases are immutable; ret
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-10-20
+
+- Scope auxiliary cERT coverage validation to the biological ROI set required by the configured run while retaining explicit source, geometry, and coverage provenance.
+- Add incremental LRT biological comparison records for composite-course interpretation without replacing the separately preserved cERT and LRT fraction histories.
+- Synchronise package, export, citation, browser, and release-test version identity at 2.4.2.
+
 ## [2.4.1] - 2026-10-08 (branch update; no release tag)
 
 - Permit managed cERT-to-LRT resampling across differing Frame of Reference UIDs only after a separate explicit same-CT coordinate-identity attestation; the default remains a hard stop.
