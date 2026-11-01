@@ -1,0 +1,43 @@
+# ASCEND documentation
+
+This index separates current ASCEND 2.4.2 guidance from historical release and engineering records.
+
+## Start here
+
+- [Project overview and setup](../README.md)
+- [ASCEND 2.4.2 release record](RELEASE_2.4.2.md)
+- [Current validation status](VALIDATION_STATUS.md)
+- [Code and package map](CODE_DOCUMENTATION.md)
+- [Contributor workflow](CONTRIBUTOR_WORKFLOW.md)
+- [Public repository settings](GITHUB_REPOSITORY_SETTINGS.md)
+
+## Data and validation workflows
+
+- [DICOM ingestion](DICOM_INGESTION_V2.md)
+- [Eclipse DVH import](ECLIPSE_DVH_IMPORT.md)
+- [Eclipse DVH validation](ECLIPSE_DVH_VALIDATION.md)
+- [Eclipse volume diagnostics](ECLIPSE_VOLUME_DIAGNOSTICS.md)
+- [Auxiliary cERT source QA](AUXILIARY_CERT_SOURCE_QA.md)
+- [Auxiliary dose resampling](AUXILIARY_DOSE_RESAMPLING.md)
+- [Biological RTSTRUCT export](BIOLOGICAL_RTSTRUCT_WORKFLOW.md)
+
+## Scientific modules
+
+- [Module 2.1 supporting outputs](LAYER21_SUPPORTING_OUTPUTS.md)
+- [Module 3.1 fraction-event model](LAYER31_FRACTION_EVENT_ENGINEERING_REPORT.md)
+- [Module 3.1 LQ, BED, and EQD2](LAYER31_LQ_BED_EQD2.md)
+- [Module 3.1 spatial viewer](LAYER31_SPATIAL_BIOLOGY_VIEWER.md)
+- [Module 3.2 non-local effect](LAYER32_NONLOCAL_EFFECT.md)
+- [OAR zero-distance handling](OAR_VERTEX_ZERO_DISTANCE_AUDIT.md)
+
+## Architecture and performance
+
+- [Architecture baseline](ARCHITECTURE_BASELINE.md)
+- [Architecture refactor record](ASCEND_ARCHITECTURAL_REFACTOR_REPORT.md)
+- [Performance baseline](PERFORMANCE_BASELINE.md)
+- [Regression report](REGRESSION_REPORT.md)
+- [Module 3 memory and performance audit](MODULE3_MEMORY_PERFORMANCE_AUDIT_2.3.0.md)
+
+## Historical records
+
+Files named `RELEASE_<version>.md`, dated audit reports, figure sources, and version-specific engineering reports are retained for provenance. They describe the named historical release and do not override the current 2.4.2 documentation or validation status.

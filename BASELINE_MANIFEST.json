@@ -1,4 +1,6 @@
 {
+  "manifest_purpose": "Frozen historical scientific-source baseline; not the current package release identity",
+  "current_package_version": "2.4.2",
   "baseline": "ASCEND 0.5.x — Production-robust DICOM + Qt workstation baseline",
   "release_version": "0.5.0",
   "release_series": "ASCEND 0.5.x",

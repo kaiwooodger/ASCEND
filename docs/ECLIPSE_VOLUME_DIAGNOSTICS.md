@@ -27,3 +27,16 @@ python -m ascend.cli \
 The command returns exit code `4` because the original software-agreement failures remain preserved after investigation. Exit code `2` indicates the diagnostic could not be constructed.
 
 No CERR evidence is required or fabricated. No acceptance criterion, formal comparison record, Layer 1 result, or locked scientific source is modified.
+
+## Effective boundary-offset sensitivity
+
+When Eclipse binary masks are unavailable, volume differences may additionally be reported as an equal-component-sphere effective boundary offset. For total source volume `Vs`, Eclipse reference volume `Ve`, and `N` components identified in the ASCEND reconstruction:
+
+```text
+r(V, N) = (3 × 1000 × V / (4πN))^(1/3) mm
+effective source expansion = r(Vs, N) - r(Ve, N)
+```
+
+Positive values mean the source representation is effectively expanded relative to Eclipse. The transform is exact under the declared equal-sphere model. It is not a measured surface displacement, an inferred Eclipse contour-to-voxel rule, or permission to revise a failed formal comparison.
+
+Use `rank_stability_under_uniform_offset` to test comparative volume rankings. It solves every pairwise crossing analytically over the declared offset interval; endpoint sampling alone is not treated as proof.

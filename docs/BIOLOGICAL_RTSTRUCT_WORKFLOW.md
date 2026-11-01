@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-ASCEND 2.3.2 converts current, hash-verified Module 3 voxel fields into a new
+ASCEND 2.4.2 converts current, hash-verified Module 3 voxel fields into a new
 derived RTSTRUCT for research visualisation in a DICOM-RT consumer. The output
 contains threshold contours, not the complete scalar field. NPZ/VTI remains the
 authoritative continuous biological result.
@@ -110,6 +110,6 @@ same-filesystem atomic rename. Failed exports do not publish a partial package.
 The generated file implements the DICOM RT Structure Set contract and is
 computationally tested with ASCEND's synthetic classic-CT chains, including
 oblique geometry. Import behaviour must still be checked against the exact
-institutional TPS version before research deployment. ASCEND 2.3.2 does not
+institutional TPS version before research deployment. ASCEND 2.4.2 does not
 claim clinical validation, treatment-planning approval, or biological-model
 calibration.

@@ -1,101 +1,74 @@
 # Contributor workflow policy
 
-## Branch naming policy
+## Branch naming
 
-Use exactly one canonical branch format:
+Use this format:
 
 ```text
 <type>/<kebab-case-description>
 ```
 
-Allowed `<type>` values:
-- `feature`
-- `fix`
-- `docs`
-- `chore`
-- `refactor`
-- `test`
-- `release`
-- `hotfix`
+Allowed types are `feature`, `fix`, `docs`, `chore`, `refactor`, `test`, `release`, and `hotfix`.
 
-Enforced rules:
-- Lowercase only.
-- Hyphen-separated description only (`kebab-case`).
-- No underscores, dots, spaces, or uppercase variants.
-- Prefix aliases are not allowed (`feat/`, `bugfix/`, `doc/`, and similar near-duplicates are rejected).
+Accepted examples:
 
-Examples:
-- ✅ `feature/layer31-benchmark-refresh`
-- ✅ `hotfix/validation-schema-regression`
-- ❌ `Feature/layer31-benchmark-refresh`
-- ❌ `bugfix_layer31`
-- ❌ `feat/layer31-benchmark-refresh`
+- `feature/layer31-benchmark-refresh`
+- `hotfix/validation-schema-regression`
 
-## Source branch → base branch policy
+Rejected examples:
 
-- Pull requests **into `main`** must come only from `release/*` or `hotfix/*`.
+- `Feature/layer31-benchmark-refresh`
+- `bugfix_layer31`
+- `feat/layer31-benchmark-refresh`
+
+Descriptions must be lowercase and hyphen-separated. Underscores, dots, spaces, uppercase variants, and prefix aliases are rejected by CI.
+
+## Source and base branches
+
+- Pull requests into `main` must originate from `release/*` or `hotfix/*`.
 - `release/*` and `hotfix/*` branches must target `main`.
-- Non-`main` pull requests can use any valid branch type above.
+- Pull requests into a non-`main` branch may use any valid branch type.
 
-These rules are enforced by required PR checks:
-- `Branch naming policy`
-- `PR source/base branch policy`
+The `Branch naming policy` and `PR source/base branch policy` checks enforce these rules.
 
-## Tooling reliability policy (`code_review`, push/auth)
+## Change boundaries
 
-### Runtime model pinning
+- Keep scientific kernels separate from GUI, controller, reporting, and persistence adapters.
+- Do not edit frozen scientific snapshots unless the change explicitly creates a new validated version and updates its integrity contract.
+- Record schema, configuration, parameter-set, acceptance-criteria, and cache-invalidation effects.
+- Add deterministic tests for every behavioural change.
+- Use only synthetic, non-clinical fixtures.
+- Never commit DICOM, patient identifiers, clinical UIDs, screenshots, logs, exports, masks, dose arrays, meshes, credentials, or machine-specific paths.
 
-Pin the review model in `.github/copilot-runtime.json`:
-- Primary model: `gpt-4o`
-- Fallback order: `o3`
+## Local verification
 
-### Required preflight before `code_review`
-
-Run:
+Install development dependencies:
 
 ```bash
-python tools/tooling_preflight.py
+python -m pip install -e '.[test,quality]'
 ```
 
-The preflight:
-- validates runtime config structure
-- validates configured model availability from `COPILOT_AVAILABLE_MODELS`
-- fails fast with a clear error if no supported model is available
+Run the checks that match CI:
 
-### Canonical push/auth path
+```bash
+python -m pip check
+python -m compileall -q ascend tests tools
+python tools/audit_repository_boundary.py
+ruff check ascend tests tools
+mypy ascend/models/status.py ascend/treatment/models.py ascend/validation/provenance.py
+python -m pytest -q
+```
 
-- Canonical automation push/report path: `engine-tools-report_progress`.
-- Do not use direct `git push` in automation runs that rely on agent credentials.
-- Local developer pushes can use standard Git auth, but must still satisfy branch protections and required checks.
+## Pull requests
 
-### Required token scopes and branch-protection expectations
+Each pull request must identify:
 
-Automation identities must have:
-- repository write permission for commit/report paths
-- permission to update PR branches where branch protections require it
+- the bounded change and affected modules;
+- scientific and clinical-scope impact;
+- verification performed;
+- schema, configuration, or parameter-set changes;
+- expected invalidation behaviour;
+- release-note or documentation changes; and
+- confirmation that the repository data boundary remains intact.
 
-Branch protections must allow required bot operations without bypassing required checks.
-
-### Transient auth failure runbook
-
-For push/report auth failures:
-1. Re-authenticate the identity/session.
-2. Refresh or rotate the token with correct scopes.
-3. Sync with remote and return to a clean branch state.
-4. Re-run preflight and retry once.
-5. If failure persists, escalate with failing command output and identity details (no secret values).
-
-### `code_review` HTTP 400 handling
-
-Treat any `code_review` HTTP 400 as an infrastructure blocker:
-- stop automated review retries beyond preflight and one retry cycle
-- require manual reviewer sign-off
-- run `codeql_checker` as the mandatory automated fallback
-- add an explicit PR note documenting the `code_review` failure and fallback path used
-
-## Operational rollout order
-
-1. Land documentation and template updates first.
-2. Enable required CI checks for branch naming and PR source/base policy.
-3. Enforce stricter push/auth policy for automation identities.
-4. After one week, review failed-check metrics and adjust naming regex/model fallback order if needed.
+Required checks and review controls are listed in [GITHUB_REPOSITORY_SETTINGS.md](GITHUB_REPOSITORY_SETTINGS.md).

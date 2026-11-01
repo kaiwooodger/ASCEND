@@ -1,29 +1,31 @@
-# Required private-repository settings
+# Public repository settings
 
-These controls are applied in GitHub after the first push. They cannot be enforced by repository files before a remote repository exists.
+Repository files cannot enforce every GitHub setting. Apply these controls before changing visibility to public.
 
-## Visibility and access
+## Visibility and security
 
-- Repository visibility: private.
-- Restrict repository access to authorised retrospective-study personnel.
-- Enable private vulnerability reporting.
-- Disable public forking.
-- Do not enable GitHub Pages for clinical outputs.
+- Set repository visibility to public only after the publication audit and full CI suite pass.
+- Set `main` as the default branch.
+- Enable private vulnerability reporting, secret scanning, push protection, Dependabot alerts, and dependency graph updates.
+- Keep GitHub Pages disabled unless a separately reviewed documentation deployment is added.
+- Set default workflow-token permissions to read-only and grant write access only in the release workflow.
+- Require approval before workflows from first-time external contributors run.
+- Review and remove obsolete remote branches before publication. Retain only branches needed for active development or release provenance.
 
 ## Main branch ruleset
 
 Create a branch ruleset targeting `main` with:
 
-- Require a pull request before merging.
-- Require one approval.
-- Dismiss stale approvals when new commits are pushed.
-- Require review from Code Owners.
-- Require conversation resolution.
-- Require branches to be up to date for every merge into `main`.
-- Block force pushes and deletion.
-- Do not allow bypass except a documented emergency administrator pathway.
+- a required pull request;
+- one approval;
+- stale approval dismissal after new commits;
+- Code Owner review;
+- conversation resolution;
+- an up-to-date branch before merge;
+- force-push and deletion blocking; and
+- no bypass except a documented emergency administrator path.
 
-Require these status checks exactly:
+Require these status checks:
 
 - `ASCEND cross-platform portability gate`
 - `Branch naming policy`
@@ -37,43 +39,32 @@ Require these status checks exactly:
 - `Provenance tests`
 - `Synthetic formal-validation commands`
 
-Branch naming and source/base requirements are defined in [CONTRIBUTOR_WORKFLOW.md](CONTRIBUTOR_WORKFLOW.md) and should be enabled as required checks before merge.
+`ASCEND cross-platform portability gate` is the stable aggregate check. It covers static quality, dependency and source security, minimum Python compatibility, Ubuntu/Windows/macOS execution, numerical equivalence, and isolated package validation.
 
-`ASCEND cross-platform portability gate` is the stable aggregate check. It depends on static quality, security on Python 3.10 and 3.11, the Python 3.10 minimum gate, all Ubuntu/Windows/macOS Python 3.11/3.12 jobs, numerical equivalence, and isolated package validation on all three operating systems. Require the aggregate rather than transient matrix-cell names.
+## Public issues
 
-## Labels
+Keep blank issues disabled. Use the repository issue forms and reject identifiable clinical evidence. Security vulnerabilities and data exposure reports use private vulnerability reporting.
 
-Create or synchronise the labels defined in `.github/labels.yml`: `validation`, `bug`, `clinical-case`, `radiobiology`, `documentation`, `enhancement`, and `blocked`.
+Synchronise the labels in `.github/labels.yml`.
 
-## Retrospective release
+## ASCEND 2.4.2 release
 
-After all required checks pass on `main`, create the immutable tag:
+After the release branch is merged and required checks pass on `main`, create the signed immutable tag:
 
 ```bash
-git tag -s v2.3.2-retrospective -m "ASCEND 2.3.2 Varian dual-layer auxiliary plan compatibility"
-git push origin v2.3.2-retrospective
+git tag -s v2.4.2-retrospective -m "ASCEND 2.4.2 ROI-scoped cERT coverage and incremental LRT comparison"
+git push origin v2.4.2-retrospective
 ```
 
-The release workflow rejects a tag that does not match the package version, reruns verification, builds the wheel and source archive, creates SHA-256 checksums, and publishes the artifacts to the private GitHub release.
-
-## Analysis rule
+The release workflow rejects a tag that does not match the package version, repeats verification, builds the wheel and source archive, verifies the wheel outside the checkout, creates SHA-256 checksums, and publishes the public GitHub release.
 
 Every retrospective result must record:
 
 ```text
-ascend_version: 2.3.2
+ascend_version: 2.4.2
 git_commit: <40-character SHA>
 configuration_hash: <SHA-256>
 parameter_set_ids: [<versioned IDs>]
 ```
 
 The cohort must remain on the frozen tag. Any correction requires a separate branch, pull request, validation cycle, and release tag.
-
-## Automation tooling reliability controls
-
-Apply the automation controls in [CONTRIBUTOR_WORKFLOW.md](CONTRIBUTOR_WORKFLOW.md):
-- pinned `code_review` model and fallback order
-- required `tools/tooling_preflight.py` before automated review
-- canonical automation push/report path and token scope expectations
-- retry and escalation runbook for transient auth failures
-- mandatory manual-review + `codeql_checker` fallback when `code_review` returns HTTP 400
