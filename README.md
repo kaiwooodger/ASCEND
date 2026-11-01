@@ -1,122 +1,101 @@
 # ASCEND 2.4.2
 
-ASCEND is a Qt 6 workstation for DICOM-RT validation, lattice-radiotherapy dosimetry, and research radiobiology. It separates the workflow into three purpose-led modules:
+ASCEND is a cross-platform Qt 6 workstation for DICOM-RT validation, lattice-radiotherapy dosimetry, and research radiobiology.
 
-1. **Module 1 — Validation:** import DICOM, verify the selected object chain, bind TPS DVH evidence, configure treatment meaning, map structures, and create the canonical native-dose archive.
-2. **Module 2 — Dosimetry:** calculate the six locked physical metrics, spatial PVDR, dose-gradient evidence, saddle evidence, and individual-vertex QA.
-3. **Module 3 — Radiobiology:** calculate research LQ/MLQ response, tumour and normal-tissue summaries, TCP, and the optional non-local model.
+> [!WARNING]
+> ASCEND is research software. It is not approved for diagnosis, treatment planning, treatment delivery, clinical decision-making, or patient management. Module 3 outputs are computational research models, not clinically validated predictions.
 
-Module 3 outputs are computational research models. They are not clinically validated predictions and must not be used as a treatment decision without independent validation and institutional approval.
+## Workflow
 
-## Install
+ASCEND presents the analysis in three ordered modules:
 
-ASCEND requires Python 3.10 or newer. Use a dedicated virtual environment.
+1. **Validation:** import DICOM, verify the selected object chain, bind TPS DVH evidence, configure treatment meaning, map structures, and create the canonical native-dose archive.
+2. **Dosimetry:** calculate the six locked physical metrics, spatial PVDR, dose-gradient evidence, saddle evidence, and individual-vertex QA.
+3. **Radiobiology:** calculate research LQ/MLQ response, tumour and normal-tissue summaries, TCP, and the optional non-local model.
+
+Disabled actions indicate an unmet prerequisite. The adjacent status and warning panels identify the required correction.
+
+## Requirements
+
+- Python 3.10 or newer
+- Windows, macOS, or Linux
+- A desktop environment for the Qt workstation
+- OpenGL/EGL runtime libraries when running Linux GUI tests headlessly
+
+## Install and launch
+
+Create an isolated environment and install ASCEND from the repository root:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install .
-```
-
-On Windows, activate with `.venv\\Scripts\\activate`. For development and verification, install `.[test,quality]` instead of `.`.
-
-## Launch
-
-```bash
 ascend gui
 ```
 
-Alternative entry points:
+On Windows, activate the environment with `.venv\Scripts\activate`.
+
+Equivalent launch commands are:
 
 ```bash
-python run_ascend.py
 python -m ascend gui
+python run_ascend.py
 ```
 
-ASCEND uses a consistent Qt 6 Fusion dark theme on macOS, Windows, and Linux.
-
-## Operating sequence
+## Basic operating sequence
 
 1. Import a DICOM case directory or open an existing ASCEND case.
 2. Select one DICOM relationship chain.
 3. Import and verify a TPS DVH reference containing D2% and D95% endpoints.
 4. Complete treatment configuration and structure-role mapping.
-5. Run Module 1 validation and resolve every blocking finding.
-6. Run Module 2 physical dose metrics, then spatial PVDR and vertex QA.
-7. Configure and run Module 3 only when the research-model assumptions apply.
+5. Run Module 1 and resolve every blocking finding.
+6. Run Module 2 physical metrics, spatial PVDR, and vertex QA.
+7. Configure Module 3 only when its research-model assumptions apply.
 8. Review calculation, interpretation, warning, and provenance states.
-9. Export the structured result and selected report outputs.
+9. Export the structured result and required report outputs.
 
-The interface preserves this order in its navigation. Disabled or blocked actions indicate an unmet prerequisite; the adjacent status and warning panels state the required correction.
+Patient DICOM, case directories, logs, screenshots, masks, arrays, meshes, and patient-level exports must remain outside this repository.
 
-## Physical RTDOSE summation
+## Repository map
 
-The installed `ascend-sum-rtdose` utility creates a derived DICOM `MULTI_PLAN` RTDOSE from two complete-plan physical RTDOSE objects that already share one patient, Frame of Reference, and voxel geometry. It performs no registration, resampling, or dose warping.
+| Path | Purpose |
+| --- | --- |
+| `ascend/` | Installable application, scientific services, GUI, CLI, reporting, and validation code |
+| `tests/` | Unit, integration, GUI, release-contract, and portability tests |
+| `validation/` | Frozen criteria, schemas, synthetic references, validation protocol, and evidence |
+| `configs/` | Versioned schemas and non-clinical example configurations |
+| `docs/` | Architecture, workflows, validation status, release records, and technical notes |
+| `benchmarks/` | Synthetic benchmark generators and runners |
+| `tools/` | Repository audit, package validation, comparison, and documentation utilities |
+| `.github/` | Issue forms, pull-request policy, dependency updates, and CI/release workflows |
+| `BASELINE_MANIFEST.json` | Frozen historical scientific-source baseline; `release_version` is the baseline version, not the current package version |
+
+Start with the [documentation index](docs/README.md). The current release record is [ASCEND 2.4.2](docs/RELEASE_2.4.2.md), and the present evidence boundary is recorded in [validation status](docs/VALIDATION_STATUS.md).
+
+## Managed auxiliary cERT dose
+
+ASCEND 2.4.2 can attach cERT RTDOSE and RTPLAN evidence to an already validated primary LRT case. Exact-grid intake remains preferred. Grid mismatch requires explicit bounded interpolation confirmation; Frame of Reference mismatch requires a separate same-CT coordinate-identity attestation. ASCEND performs no image registration or deformation.
+
+The immutable component result preserves source identity, fraction history, geometry, resampling QA, coverage, and warnings. Module 3 retains separate LRT and cERT fraction counts. See [auxiliary dose resampling](docs/AUXILIARY_DOSE_RESAMPLING.md) and [auxiliary source QA](docs/AUXILIARY_CERT_SOURCE_QA.md).
+
+The `ascend-sum-rtdose` command creates a derived physical `MULTI_PLAN` RTDOSE only when both complete-plan inputs already share patient, Frame of Reference, and voxel geometry:
 
 ```bash
 ascend-sum-rtdose LRT_RTDose.dcm cERT_RTDose.dcm composite_RTDose.dcm
 ```
 
-The output is suitable for physical composite-dose QA. It is not a substitute for the component inputs to Module 3. For LRT+cERT survival modelling, retain the validated primary LRT result and add cERT through the managed auxiliary-component intake below. ASCEND then preserves the two source doses and their separate fraction counts.
+It performs no registration, resampling, or dose warping and does not replace the separate component inputs required for fraction-resolved radiobiology.
 
-## Managed auxiliary cERT dose
+## Development and verification
 
-ASCEND 2.4.2 does not require a second full ASCEND case when cERT is needed
-only as a dose source for an already validated LRT case.
+Install development dependencies:
 
-1. Open the validated primary LRT case.
-2. Confirm that the selected primary LRT treatment component has its actual
-   fraction count.
-3. On Module 1 Validation, select **Add auxiliary treatment component**.
-4. Select the cERT RTDOSE. ASCEND selects its referenced RTPLAN when exactly
-   one matching plan is in the same folder; otherwise select that RTPLAN manually.
-5. If the validated grids differ, explicitly confirm cERT-to-LRT physical-dose
-   interpolation. Differing Frame of Reference UIDs require a separate explicit
-   same-CT coordinate-identity attestation. If full-grid coverage fails, a
-   separately confirmed ROI-scoped fallback requires every selected Module 3
-   ROI inside the cERT grid. Uncovered exterior voxels are unavailable, not
-   valid zero dose; full-volume biological maps and Module 3.2 are disabled.
-   No image registration is performed.
-6. Review the managed component record and resampling QA before configuring Module 3 tissue and
-   tumour-model parameters.
+```bash
+python -m pip install -e '.[test,quality]'
+```
 
-The intake requires one internally consistent cERT RTDOSE/RTPLAN identity and
-either the exact primary validated physical grid or an explicitly confirmed,
-bounded resampling onto it. A differing Frame of Reference UID requires a second
-same-CT attestation and remains provisional. It accepts a DICOM `PLAN` total or
-`FRACTION` dose and records which representation was supplied. It never registers
-or deforms dose. The immutable result is stored below
-`validated/components/cERT/` in the primary case. Primary Layer 1 masks remain
-the sole anatomical masks used by Module 3.
-
-If the auxiliary RTDOSE and RTPLAN match each other but their PatientID differs
-from the primary case, ASCEND permits an explicit same-patient attestation. The
-GUI requires confirmation and permanently records the mismatch, attestation,
-warning status, and both identifiers. RTDOSE–RTPLAN PatientID disagreement
-and plan linkage remain blocked. A Frame-of-Reference mismatch remains blocked
-for resampling unless the separate same-CT identity exception is confirmed.
-Grid mismatch requires explicit confirmation and numerical QA.
-
-Resampled cERT is a derived dose array in the managed component artifact, not
-a newly generated DICOM RTDOSE. Module 3 retains separate LRT and cERT fraction
-counts; the result is provisional research output. Verify the interpolated
-physical dose and composite DVH independently against the TPS before biological
-interpretation. See [auxiliary dose resampling](docs/AUXILIARY_DOSE_RESAMPLING.md).
-
-Module 3 can optionally compare cERT alone with cERT + LRT on the same validated
-GTV and separate fraction histories. The result reports modelled tumour-cell
-survival differences and, when available, physical T_L V95 against the cERT
-prescription. It is a counterfactual research calculation, not observed clinical
-benefit or TCP.
-
-Auxiliary intake accepts standard DICOM RT Plan Storage and the Varian private
-RT Plan Storage class `1.2.246.352.70.1.70`. Private-class acceptance requires
-matching RTDOSE class-and-instance references, Varian manufacturer provenance,
-photon beams, both `MLCX1` and `MLCX2`, no ion-beam sequence, and fraction-group
-evidence. Acceptance is recorded as a provisional warning.
-
-## Verification
+Run the local checks used by CI:
 
 ```bash
 python -m pip check
@@ -127,17 +106,19 @@ mypy ascend/models/status.py ascend/treatment/models.py ascend/validation/proven
 python -m pytest -q
 ```
 
-Linux headless GUI tests require Xvfb and the OpenGL/EGL runtime libraries used by the CI workflow.
+Contribution rules and branch policy are in [CONTRIBUTING.md](CONTRIBUTING.md). Security and data-exposure reports follow [SECURITY.md](SECURITY.md).
 
-## Release identity
+## Release identity and citation
 
-Production results must record the ASCEND version, exact 40-character Git commit, configuration hash, and parameter-set identifiers. The immutable ASCEND 2.4.2 release tag is `v2.4.2-retrospective`; record both that tag and its exact commit.
+The source and package version are `2.4.2`. Every production research result must record:
 
-## Scope and safety
+- the ASCEND version;
+- the exact 40-character Git commit;
+- the configuration hash; and
+- all parameter-set identifiers.
 
-- Modules 1 and 2 carry the validated physical workflow scope recorded in the release evidence.
-- Module 3 and biological RTSTRUCT export are computationally verified research functions, not clinically validated outcome models.
-- Patient DICOM, identifiers, clinical screenshots, masks, dose arrays, meshes, and patient-level outputs must not be committed to this repository.
-- JSON exports are authoritative; reports and CSV files are presentations of stored structured results.
+The release workflow accepts the signed tag `v2.4.2-retrospective` only when it matches the package version and the full verification suite succeeds. Until that tag is published, cite the exact commit from the release branch. Citation metadata is in [CITATION.cff](CITATION.cff).
 
-See [the contributor workflow](docs/CONTRIBUTOR_WORKFLOW.md), [repository settings](docs/GITHUB_REPOSITORY_SETTINGS.md), and [validation status](docs/VALIDATION_STATUS.md).
+## Licence
+
+The source is publicly inspectable but remains proprietary. Public visibility does not grant permission to copy, modify, redistribute, deploy, or use ASCEND outside the terms in [LICENSE](LICENSE).

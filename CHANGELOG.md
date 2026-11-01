@@ -4,13 +4,17 @@ All notable ASCEND changes are recorded here. Tagged releases are immutable; ret
 
 ## [Unreleased]
 
+- Add equal-component-sphere boundary-offset sensitivity utilities for Eclipse volume diagnostics without changing frozen comparison outcomes or claiming an inferred TPS contouring rule.
+- Prepare the repository for public visibility with a 2.4.2 release record, documentation index, contributor guide, public security policy, dependency-update configuration, and source-available licence wording.
+- Remove obsolete internal review tooling and the superseded 1.3.5 root-level user guide from the publication tree.
+
 ## [2.4.2] - 2026-10-20
 
 - Scope auxiliary cERT coverage validation to the biological ROI set required by the configured run while retaining explicit source, geometry, and coverage provenance.
 - Add incremental LRT biological comparison records for composite-course interpretation without replacing the separately preserved cERT and LRT fraction histories.
 - Synchronise package, export, citation, browser, and release-test version identity at 2.4.2.
 - Shard the complete Windows GUI test workload deterministically so every portability test runs without exceeding a monolithic hosted-runner timeout.
-- Destroy the shared Qt application explicitly after the test session so native Qt/VTK teardown cannot convert a complete pass into a process-level crash.
+- Destroy an already-loaded shared Qt application explicitly after the test session so native Qt/VTK teardown cannot convert a complete pass into a process-level crash without importing Qt into non-GUI validation jobs.
 
 ## [2.4.1] - 2026-10-08 (branch update; no release tag)
 

@@ -8,10 +8,14 @@ from ascend.validation.volume_diagnostics import (
     DiagnosticConclusion,
     aggregate_component_comparison,
     contour_slice_groups,
+    effective_source_expansion_mm,
+    equal_component_sphere_radius_mm,
     mask_comparison,
     overlap_metrics,
     parse_eclipse_volume_precision,
+    rank_stability_under_uniform_offset,
     three_volume_comparison,
+    volume_after_inward_offset_cc,
 )
 
 
@@ -101,6 +105,42 @@ class VolumeDiagnosticInfrastructureTests(unittest.TestCase):
         diagnostic = {"formal_volume_finding": dict(formal), "diagnostic_status": "investigated"}
         self.assertEqual(diagnostic["formal_volume_finding"], formal)
         self.assertEqual(diagnostic["formal_volume_finding"]["pass_fail"], "fail")
+
+    def test_equal_sphere_offset_exactly_recovers_reference_volume(self) -> None:
+        source = 34.56
+        reference = 32.3
+        components = 22
+        offset = effective_source_expansion_mm(source, reference, components)
+        corrected = volume_after_inward_offset_cc(source, components, offset)
+        self.assertAlmostEqual(corrected, reference, places=12)
+        self.assertAlmostEqual(
+            offset,
+            equal_component_sphere_radius_mm(source, components)
+            - equal_component_sphere_radius_mm(reference, components),
+            places=12,
+        )
+
+    def test_rank_stability_is_proved_over_full_offset_interval(self) -> None:
+        items = [
+            {"label": "A", "volume_cc": 40.392, "component_count": 24},
+            {"label": "B", "volume_cc": 34.56, "component_count": 22},
+            {"label": "C", "volume_cc": 31.257, "component_count": 20},
+            {"label": "D", "volume_cc": 10.386, "component_count": 6},
+        ]
+        result = rank_stability_under_uniform_offset(items, 0.1, 0.3)
+        self.assertTrue(result["rank_order_stable_for_every_offset_in_interval"])
+        self.assertEqual(result["rank_order_at_minimum"], ["A", "B", "C", "D"])
+        self.assertEqual(result["pairwise_crossings_in_interval"], [])
+
+    def test_rank_crossing_is_detected_analytically(self) -> None:
+        unit_sphere_cc = 4.0 * np.pi / 3.0 / 1000.0
+        items = [
+            {"label": "A", "volume_cc": unit_sphere_cc * 2.0**3, "component_count": 1},
+            {"label": "B", "volume_cc": unit_sphere_cc * 8 * 1.2**3, "component_count": 8},
+        ]
+        result = rank_stability_under_uniform_offset(items, 0.0, 0.5)
+        self.assertFalse(result["rank_order_stable_for_every_offset_in_interval"])
+        self.assertAlmostEqual(result["pairwise_crossings_in_interval"][0]["offset_mm"], 0.4)
 
 
 if __name__ == "__main__":

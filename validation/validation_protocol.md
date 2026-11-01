@@ -24,7 +24,7 @@ Clinical DICOM, patient identifiers, screenshots, case manifests, logs, exports,
 
 ## Discrepancies
 
-Every Eclipse/ASCEND discrepancy receives a private GitHub issue labelled `validation` and, where applicable, `bug`, `blocked`, or `clinical-case`. The issue stores no identifiable clinical content. Evidence remains in the clinical environment and is referenced by an opaque local audit identifier.
+Every Eclipse/ASCEND discrepancy receives a GitHub issue labelled `validation` and, where applicable, `bug`, `blocked`, or `clinical-case`. The public issue stores no identifiable clinical content. Evidence remains in the approved clinical environment and is referenced only by an opaque local audit identifier.
 
 ## Change control
 

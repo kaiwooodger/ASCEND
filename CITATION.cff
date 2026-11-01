@@ -1,12 +1,15 @@
 cff-version: 1.2.0
-message: "If you use ASCEND 2.4.2 in research, record its exact Git commit and the v2.4.2-retrospective release tag."
+message: "If you use ASCEND 2.4.2 in research, cite this software and record its exact Git commit. Use the v2.4.2-retrospective tag when available."
 title: "ASCEND: Lattice Radiotherapy Analysis Workstation"
 type: software
 authors:
   - family-names: Woodger
     given-names: Kai
 version: 2.4.2
+date-released: 2026-10-20
 repository-code: "https://github.com/kaiwooodger/ASCEND"
+url: "https://github.com/kaiwooodger/ASCEND"
+abstract: "Cross-platform DICOM-RT validation, lattice-radiotherapy dosimetry, and research-radiobiology workstation."
 keywords:
   - lattice radiotherapy
   - DICOM-RT

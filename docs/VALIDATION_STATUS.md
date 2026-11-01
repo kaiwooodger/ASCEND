@@ -8,6 +8,8 @@
 - The native PySide6 GUI opens, renders all ten workflow pages, and exposes no scientific calculation code.
 - The dedicated Eclipse synthetic 5V5 Layer-2.2B DICOM fixture completes through Layer 2.2 with explicit vertex provenance.
 - The original PHPROLRT01 graph retains its three-component warning and is rendered for visual inspection.
+- The four-case vertex-volume discrepancy is quantified under a declared equal-component-sphere sensitivity model: effective ASCEND source expansions are 0.143–0.254 mm for contour volume, 0.158–0.247 mm for CT-grid volume, and 0.161–0.265 mm for dose-grid volume.
+- Aggregate vertex-volume ranking is `LR_04 > LR_02 > LR_05 > LR_06` for Eclipse and every ASCEND representation, with no analytic rank crossing under any uniform inward offset from 0.1 to 0.3 mm.
 
 ## PHPROLRT01 graph inspection
 
@@ -27,11 +29,14 @@ For PHPROLRT01, the recorded comparison covers volume, D95, minimum, maximum, an
 
 This does not constitute the requested complete formal endpoint set. D90, D50, V95, and V100 are not present in the stored comparison table, and the case RTPLAN is unapproved. ASCEND must not label the Eclipse validation stage complete until those predetermined endpoints and acceptance criteria are supplied and evaluated on characterised cases.
 
+The boundary-offset result closes the comparative rank-sensitivity question only. The offsets are exact algebraic equivalents under the declared model, not observed surface displacements or an inferred Eclipse algorithm. A global leave-one-case-out correction passes only two of four cases for every representation. The frozen Eclipse scalar-volume failures therefore remain unchanged, and external Eclipse voxel equivalence remains unassessed.
+
 ## Required external evidence
 
 - A characterised LRT plan with independently confirmed Rx_L and Rx_H.
 - Explicit vertex structures and, where applicable, an explicit planned valley structure.
 - Eclipse exports for D95, D90, D50, Dmean, V95, and V100 with frozen agreement criteria.
+- Identity-locked Eclipse binary segment masks or meshes on the declared native grid for like-with-like voxel and surface comparison.
 - Test cases for simultaneous integrated, sequential-boost, and composite-dose contexts.
 - At least one approved or formally designated research-reference plan if approval status is relevant to the validation claim.
 
