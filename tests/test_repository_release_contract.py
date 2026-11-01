@@ -12,10 +12,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10 uses the test extra's TOML reader.
-    import tomli as tomllib
+import tomllib
 
 from ascend.reporting.export import export_case
 from ascend.validation.eclipse_harness.schemas import AcceptanceCriteria
@@ -62,11 +59,11 @@ class RepositoryReleaseContractTests(unittest.TestCase):
         for valid in (TEST_COMMIT, "unavailable"):
             self.assertTrue(validator.is_valid(valid))
 
-    def test_supported_python_and_requirements_exclude_vulnerable_pydicom(self) -> None:
+    def test_supported_python_and_requirements_exclude_end_of_life_python(self) -> None:
         project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
         supported = SpecifierSet(project["requires-python"])
-        self.assertNotIn("3.9", supported)
-        self.assertIn("3.10", supported)
+        self.assertNotIn("3.10", supported)
+        self.assertIn("3.11", supported)
         declared = {Requirement(value).name: Requirement(value) for value in project["dependencies"]}
         requirements = {
             Requirement(value).name: Requirement(value)
