@@ -7,7 +7,7 @@ Release date: 20 October 2026
 - Package version: `2.4.2`
 - Release branch: `release/ascend-2-4-2`
 - Release tag: `v2.4.2-retrospective`
-- Supported Python: 3.10, 3.11, and 3.12
+- Supported Python: 3.11 and 3.12
 - Licence: proprietary source-available research software
 
 The tag is created only after the release branch is merged, required checks pass, and the working tree is clean. Before tag publication, use the exact 40-character commit as the immutable identity.

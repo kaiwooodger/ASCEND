@@ -17,7 +17,7 @@ Disabled actions indicate an unmet prerequisite. The adjacent status and warning
 
 ## Requirements
 
-- Python 3.10 or newer
+- Python 3.11 or newer
 - Windows, macOS, or Linux
 - A desktop environment for the Qt workstation
 - OpenGL/EGL runtime libraries when running Linux GUI tests headlessly
