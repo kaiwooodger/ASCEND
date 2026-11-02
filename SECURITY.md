@@ -20,6 +20,3 @@ ASCEND processes radiotherapy DICOM data. DICOM files, case directories, logs, e
 - Treat removal from the latest commit as insufficient if sensitive data entered Git history. Purge the history and rotate exposed credentials before publication.
 - Keep the optional browser workstation bound to localhost unless a separate authenticated deployment and security review has been completed.
 
-## Clinical scope
-
-ASCEND is not approved clinical decision software. Module 3 outputs are research-model results, not toxicity, outcome, TCP/NTCP, or treatment recommendations unless an independently validated result contract explicitly states otherwise.
