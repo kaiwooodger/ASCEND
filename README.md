@@ -2,8 +2,7 @@
 
 ASCEND is a cross-platform Qt 6 workstation for DICOM-RT validation, lattice-radiotherapy dosimetry, and research radiobiology.
 
-> [!WARNING]
-> ASCEND is research software. It is not approved for diagnosis, treatment planning, treatment delivery, clinical decision-making, or patient management. Module 3 outputs are computational research models, not clinically validated predictions.
+
 
 ## Workflow
 
