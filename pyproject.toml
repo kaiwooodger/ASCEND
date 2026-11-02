@@ -24,7 +24,7 @@ dependencies = [
 [project.optional-dependencies]
 benchmark = ["psutil>=5.9,<8"]
 test = ["pytest>=8,<10", "jsonschema>=4.23,<5"]
-quality = ["ruff>=0.8,<1", "mypy>=1.13,<2", "build>=1.2,<2", "check-jsonschema>=0.30,<1"]
+quality = ["ruff>=0.8,<1", "mypy>=1.13,<3", "build>=1.2,<2", "check-jsonschema>=0.30,<1"]
 
 [project.scripts]
 ascend = "ascend.cli:main"
