@@ -74,7 +74,7 @@ Start with the [documentation index](docs/README.md). The current release record
 
 ## Managed auxiliary cERT dose
 
-ASCEND 2.4.2 can attach cERT RTDOSE and RTPLAN evidence to an already validated primary LRT case. Exact-grid intake remains preferred. Grid mismatch requires explicit bounded interpolation confirmation; Frame of Reference mismatch requires a separate same-CT coordinate-identity attestation. ASCEND performs no image registration or deformation.
+ASCEND 2.4.2 can attach cERT RTDOSE and RTPLAN evidence to an already validated primary LRT case. Exact-grid intake remains preferred. Grid mismatch requires explicit bounded interpolation confirmation; Frame of Reference mismatch requires a separate same-CT coordinate-identity acceptance. ASCEND performs no image registration or deformation.
 It performs no registration, resampling, or dose warping and does not replace the separate component inputs required for fraction-resolved radiobiology.
 
 ## Development and verification
