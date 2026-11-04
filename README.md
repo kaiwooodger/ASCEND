@@ -75,15 +75,6 @@ Start with the [documentation index](docs/README.md). The current release record
 ## Managed auxiliary cERT dose
 
 ASCEND 2.4.2 can attach cERT RTDOSE and RTPLAN evidence to an already validated primary LRT case. Exact-grid intake remains preferred. Grid mismatch requires explicit bounded interpolation confirmation; Frame of Reference mismatch requires a separate same-CT coordinate-identity attestation. ASCEND performs no image registration or deformation.
-
-The immutable component result preserves source identity, fraction history, geometry, resampling QA, coverage, and warnings. Module 3 retains separate LRT and cERT fraction counts. See [auxiliary dose resampling](docs/AUXILIARY_DOSE_RESAMPLING.md) and [auxiliary source QA](docs/AUXILIARY_CERT_SOURCE_QA.md).
-
-The `ascend-sum-rtdose` command creates a derived physical `MULTI_PLAN` RTDOSE only when both complete-plan inputs already share patient, Frame of Reference, and voxel geometry:
-
-```bash
-ascend-sum-rtdose LRT_RTDose.dcm cERT_RTDose.dcm composite_RTDose.dcm
-```
-
 It performs no registration, resampling, or dose warping and does not replace the separate component inputs required for fraction-resolved radiobiology.
 
 ## Development and verification
