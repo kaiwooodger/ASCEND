@@ -10,7 +10,7 @@ ASCEND presents the analysis in three ordered modules:
 
 1. **Validation:** import DICOM, verify the selected object chain, bind TPS DVH evidence, configure treatment meaning, map structures, and create the canonical native-dose archive.
 2. **Dosimetry:** calculate the six locked physical metrics, spatial PVDR, dose-gradient evidence, saddle evidence, and individual-vertex QA.
-3. **Radiobiology:** calculate research LQ/MLQ response, tumour and normal-tissue summaries, TCP, and the optional non-local model.
+3. **Radiobiology:** calculate research LQ/MLQ response, tumour and normal-tissue summaries and the optional non-local model.
 
 Disabled actions indicate an unmet prerequisite. The adjacent status and warning panels identify the required correction.
 
