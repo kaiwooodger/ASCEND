@@ -11,7 +11,7 @@ from ascend.gui.layer3_presenters import refresh_layer31, refresh_layer32
 from ascend.gui.theme import METRIC_LABELS, canonical_state
 from ascend.gui.workstation_widgets import set_table as _set_table
 from ascend.gui.workstation_widgets import compact_table, supporting_output_rows
-from ascend.models.case import ASCENDCase
+from ascend.models.case import ASCENDCase, LayerRun
 from ascend.workflow.preferences import normalise_vertex_records, selected_supporting_outputs
 
 
@@ -138,53 +138,20 @@ class WorkstationRefreshMixin:
             self._refresh_navigation(None)
             self._refresh_biological_rtstruct(None)
             return
-        interpretations = (case.layer2_1.interpretation_status, case.layer2_2.interpretation_status)
-        interpretation = (
-            "protocol_interpretable"
-            if all(item == "protocol_interpretable" for item in interpretations)
-            else ("provisional" if "provisional" in interpretations else "not_interpretable")
-        )
-        tps, dose = self._tps_and_dose_labels(case)
-        self.header_case.setText(case.case_id)
-        self.header_status.setText(f"TPS {tps}  ·  Dose {dose}")
-        self.header_layer1.set_status(case.layer1_status)
-        self.header_layer21.set_status(case.layer2_1.calculation_status)
-        self.header_layer22.set_status(case.layer2_2.calculation_status)
-        self.header_interpretation.set_status(interpretation)
-        self.sidebar_case.setText(
-            f"{case.case_id}\nValidation and data preparation {canonical_state(case.layer1_status)}\nChain {case.selected_chain_id or 'selection required'}"
-        )
-        latest_run = case.layer3_2.run_id or case.layer3_1.run_id or case.layer2_2.run_id or case.layer2_1.run_id or case.layer1.run_id
-        self.footer_run.setText(f"Run {latest_run or '—'}")
-        self._refresh_navigation(case)
-        counts = {key: len(value) for key, value in case.dicom_objects.items()}
-        self.import_summary.setPlainText(
-            json.dumps({"case_id": case.case_id, "case_directory": str(case.root), "detected_objects": counts, "selected": case.selected_objects}, indent=2)
-        )
-        self.chain_select.clear()
-        for chain in case.dicom_chains:
-            self.chain_select.addItem(
-                f"{chain.get('display', {}).get('plan_label', '') or 'Unlabelled plan'}  ·  "
-                f"Dose {chain.get('display', {}).get('dose_summation_type', '') or '—'}  ·  "
-                f"{chain['validity_status']}  ·  {chain['chain_id']}",
-                chain["chain_id"],
-            )
-        if case.selected_chain_id:
-            index = self.chain_select.findData(case.selected_chain_id)
-            if index >= 0:
-                self.chain_select.setCurrentIndex(index)
-        selected_chain = next((item for item in case.dicom_chains if item.get("chain_id") == case.selected_chain_id), None)
-        if selected_chain:
-            self.chain_detail.setText(
-                f"Selected chain is {selected_chain.get('validity_status')}. It binds RTDOSE, RTPLAN, RTSTRUCT, "
-                f"and {selected_chain.get('display', {}).get('image_count', 0)} planning image(s). "
-                f"Unresolved references: {', '.join(selected_chain.get('unresolved_references', [])) or 'none'}."
-            )
-        elif len(case.dicom_chains) > 1:
-            self.chain_detail.setText(
-                f"Selection required: {len(case.dicom_chains)} candidate treatment chains were found. "
-                "Validation and data preparation remains blocked until one chain is explicitly selected."
-            )
+        self._refresh_case_header(case)
+        self._refresh_dicom_selection(case)
+        self._refresh_layer1(case)
+        self._refresh_mapping_table(case)
+        self._refresh_layer21(case)
+        self._refresh_layer22(case)
+        self._refresh_layer31(case)
+        self._refresh_layer32(case)
+        self._refresh_biological_rtstruct(case)
+        self.review_text.setPlainText(json.dumps(case.to_dict(include_results=False), indent=2))
+        self.export_path.setText(str(case.root / "exports"))
+
+    def _refresh_layer1(self, case: ASCENDCase) -> None:
+        """Present stored Layer 1 findings, auxiliary sources and RTPLAN delivery evidence."""
         l1 = case.layer1.result or {}
         eligibility = l1.get("eligibility", {})
         self.layer1_status_pill.set_status(case.layer1_status)
@@ -293,14 +260,59 @@ class WorkstationRefreshMixin:
         compact_table(self.layer1_rtplan_beams, maximum=300)
         self.layer1_rtplan_notes.setText("\n".join(str(item) for item in delivery.get("notes", [])))
         self._resize_layer1_tabs(self.layer1_tabs.currentIndex())
-        self._refresh_mapping_table(case)
-        self._refresh_layer21(case)
-        self._refresh_layer22(case)
-        self._refresh_layer31(case)
-        self._refresh_layer32(case)
-        self._refresh_biological_rtstruct(case)
-        self.review_text.setPlainText(json.dumps(case.to_dict(include_results=False), indent=2))
-        self.export_path.setText(str(case.root / "exports"))
+
+    def _refresh_dicom_selection(self, case: ASCENDCase) -> None:
+        """Restore DICOM-chain options and explicit selection warnings from the case."""
+        counts = {key: len(value) for key, value in case.dicom_objects.items()}
+        self.import_summary.setPlainText(
+            json.dumps({"case_id": case.case_id, "case_directory": str(case.root), "detected_objects": counts, "selected": case.selected_objects}, indent=2)
+        )
+        self.chain_select.clear()
+        for chain in case.dicom_chains:
+            self.chain_select.addItem(
+                f"{chain.get('display', {}).get('plan_label', '') or 'Unlabelled plan'}  ·  "
+                f"Dose {chain.get('display', {}).get('dose_summation_type', '') or '—'}  ·  "
+                f"{chain['validity_status']}  ·  {chain['chain_id']}",
+                chain["chain_id"],
+            )
+        if case.selected_chain_id:
+            index = self.chain_select.findData(case.selected_chain_id)
+            if index >= 0:
+                self.chain_select.setCurrentIndex(index)
+        selected_chain = next((item for item in case.dicom_chains if item.get("chain_id") == case.selected_chain_id), None)
+        if selected_chain:
+            self.chain_detail.setText(
+                f"Selected chain is {selected_chain.get('validity_status')}. It binds RTDOSE, RTPLAN, RTSTRUCT, "
+                f"and {selected_chain.get('display', {}).get('image_count', 0)} planning image(s). "
+                f"Unresolved references: {', '.join(selected_chain.get('unresolved_references', [])) or 'none'}."
+            )
+        elif len(case.dicom_chains) > 1:
+            self.chain_detail.setText(
+                f"Selection required: {len(case.dicom_chains)} candidate treatment chains were found. "
+                "Validation and data preparation remains blocked until one chain is explicitly selected."
+            )
+
+    def _refresh_case_header(self, case: ASCENDCase) -> None:
+        """Present current layer states and latest run identity in the shared header."""
+        interpretations = (case.layer2_1.interpretation_status, case.layer2_2.interpretation_status)
+        interpretation = (
+            "protocol_interpretable"
+            if all(item == "protocol_interpretable" for item in interpretations)
+            else ("provisional" if "provisional" in interpretations else "not_interpretable")
+        )
+        tps, dose = self._tps_and_dose_labels(case)
+        self.header_case.setText(case.case_id)
+        self.header_status.setText(f"TPS {tps}  ·  Dose {dose}")
+        self.header_layer1.set_status(case.layer1_status)
+        self.header_layer21.set_status(case.layer2_1.calculation_status)
+        self.header_layer22.set_status(case.layer2_2.calculation_status)
+        self.header_interpretation.set_status(interpretation)
+        self.sidebar_case.setText(
+            f"{case.case_id}\nValidation and data preparation {canonical_state(case.layer1_status)}\nChain {case.selected_chain_id or 'selection required'}"
+        )
+        latest_run = case.layer3_2.run_id or case.layer3_1.run_id or case.layer2_2.run_id or case.layer2_1.run_id or case.layer1.run_id
+        self.footer_run.setText(f"Run {latest_run or '—'}")
+        self._refresh_navigation(case)
 
     def _refresh_layer21(self, case: ASCENDCase) -> None:
         record = case.layer2_1
@@ -314,25 +326,7 @@ class WorkstationRefreshMixin:
             warnings.insert(0, record.error)
         blocked = canonical_state(record.calculation_status) in {"BLOCKED", "INVALID"}
         self.layer21_warnings.set_messages(warnings, blocked=blocked)
-        rows = []
-        metrics = result.get("harmonised_metrics", [])
-        for card in self.metric_cards.values():
-            card.set_metric(None)
-        for item in metrics:
-            value = item.get("value")
-            metric_id = str(item.get("metric_id", ""))
-            if metric_id in self.metric_cards:
-                self.metric_cards[metric_id].set_metric(item)
-            rows.append(
-                [
-                    METRIC_LABELS.get(metric_id, metric_id),
-                    "" if value is None else value,
-                    item.get("units"),
-                    item.get("applicability"),
-                    ", ".join(item.get("warnings", [])),
-                ]
-            )
-        _set_table(self.metric_table, rows, "Run Physical dose metrics to populate harmonised metrics.")
+        self._refresh_layer21_metrics(result)
         stored_supporting = result.get("supporting_outputs") or {}
         categories = [category for category, checkbox in self.supporting_output_checks.items() if checkbox.isChecked()]
         supporting = selected_supporting_outputs(
@@ -347,6 +341,64 @@ class WorkstationRefreshMixin:
             supporting_output_rows(supporting),
             "No stored supporting output is available for this run.",
         )
+        self._refresh_layer21_vertex_evidence(result, stored_supporting, supporting, categories)
+        oar = (
+            result.get("oar_vertex_geometry", stored_supporting.get("oar_vertex_geometry", {}))
+            if "oar_geometry" in categories and self.supporting_outputs_enabled.isChecked()
+            else {}
+        )
+        self.layer21_oar_status.setText(
+            f"Status: {oar.get('status', 'not selected')}  ·  "
+            f"{oar.get('scope', 'No optional OAR or internal-target geometry result is available.')}"
+        )
+        _set_table(
+            self.layer21_oar_table,
+            [
+                [
+                    item.get("oar_name"),
+                    item.get("classification"),
+                    item.get("oar_volume_cc"),
+                    item.get("aggregate_vtvh_minimum_surface_distance_mm"),
+                    item.get("aggregate_vtvh_spatial_relationship"),
+                    item.get("overlap_volume_cc"),
+                    item.get("overlap_percentage_of_oar"),
+                    item.get("nearest_vertex_id"),
+                    item.get("nearest_vertex_distance_mm"),
+                    "; ".join(finding.get("code", "") for finding in item.get("geometry_audit", {}).get("findings", []))
+                    or item.get("status")
+                    or item.get("reason"),
+                ]
+                for item in oar.get("records", [])
+            ],
+            "No selected OAR or internal-target geometry records were calculated.",
+        )
+        _set_table(
+            self.layer21_oar_vertex_table,
+            [
+                [
+                    item.get("oar_name"),
+                    vertex.get("vertex_id"),
+                    vertex.get("minimum_surface_distance_mm"),
+                    vertex.get("overlap_volume_cc"),
+                    vertex.get("spatial_relationship"),
+                    vertex.get("zero_distance_reason"),
+                ]
+                for item in oar.get("records", [])
+                for vertex in item.get("per_vertex_geometry", [])
+            ],
+            "No per-vertex OAR geometry audit records were calculated.",
+        )
+        provenance = result.get("provenance") if "integrity" in categories and self.supporting_outputs_enabled.isChecked() else None
+        self.layer21_provenance.setPlainText(self._json_or_state(provenance, "Provenance output is not selected."))
+        current_vertex = str(self.vertex_qa_vertex_selector.currentData() or "")
+        if current_vertex:
+            self._select_unified_vertex(current_vertex)
+
+    def _refresh_layer21_vertex_evidence(
+        self, result: dict[str, Any], stored_supporting: dict[str, Any],
+        supporting: dict[str, Any], categories: list[str],
+    ) -> None:
+        """Restore selected vertex, layout and FWHM evidence without recomputing metrics."""
         vertex_analysis = (
             stored_supporting.get("vertex_analysis", {})
             if "per_vertex" in categories and self.supporting_outputs_enabled.isChecked()
@@ -406,6 +458,7 @@ class WorkstationRefreshMixin:
         global_fwhm = supporting.get("global_fwhm_summary", {})
 
         def fwhm_display(value: Any) -> str:
+            """Format a stored width in mm; unavailable values retain the display placeholder."""
             return f"{float(value):.2f} mm" if isinstance(value, (int, float)) else "— mm"
 
         self.layer21_fwhm_average.setText(fwhm_display(global_fwhm.get("average_fwhm_mm")))
@@ -436,57 +489,28 @@ class WorkstationRefreshMixin:
             ],
             "No local FWHM records were stored for this run.",
         )
-        oar = (
-            result.get("oar_vertex_geometry", stored_supporting.get("oar_vertex_geometry", {}))
-            if "oar_geometry" in categories and self.supporting_outputs_enabled.isChecked()
-            else {}
-        )
-        self.layer21_oar_status.setText(
-            f"Status: {oar.get('status', 'not selected')}  ·  "
-            f"{oar.get('scope', 'No optional OAR or internal-target geometry result is available.')}"
-        )
-        _set_table(
-            self.layer21_oar_table,
-            [
+
+    def _refresh_layer21_metrics(self, result: dict[str, Any]) -> None:
+        """Populate harmonised metric cards from stored records, preserving unavailable states."""
+        rows = []
+        metrics = result.get("harmonised_metrics", [])
+        for card in self.metric_cards.values():
+            card.set_metric(None)
+        for item in metrics:
+            value = item.get("value")
+            metric_id = str(item.get("metric_id", ""))
+            if metric_id in self.metric_cards:
+                self.metric_cards[metric_id].set_metric(item)
+            rows.append(
                 [
-                    item.get("oar_name"),
-                    item.get("classification"),
-                    item.get("oar_volume_cc"),
-                    item.get("aggregate_vtvh_minimum_surface_distance_mm"),
-                    item.get("aggregate_vtvh_spatial_relationship"),
-                    item.get("overlap_volume_cc"),
-                    item.get("overlap_percentage_of_oar"),
-                    item.get("nearest_vertex_id"),
-                    item.get("nearest_vertex_distance_mm"),
-                    "; ".join(finding.get("code", "") for finding in item.get("geometry_audit", {}).get("findings", []))
-                    or item.get("status")
-                    or item.get("reason"),
+                    METRIC_LABELS.get(metric_id, metric_id),
+                    "" if value is None else value,
+                    item.get("units"),
+                    item.get("applicability"),
+                    ", ".join(item.get("warnings", [])),
                 ]
-                for item in oar.get("records", [])
-            ],
-            "No selected OAR or internal-target geometry records were calculated.",
-        )
-        _set_table(
-            self.layer21_oar_vertex_table,
-            [
-                [
-                    item.get("oar_name"),
-                    vertex.get("vertex_id"),
-                    vertex.get("minimum_surface_distance_mm"),
-                    vertex.get("overlap_volume_cc"),
-                    vertex.get("spatial_relationship"),
-                    vertex.get("zero_distance_reason"),
-                ]
-                for item in oar.get("records", [])
-                for vertex in item.get("per_vertex_geometry", [])
-            ],
-            "No per-vertex OAR geometry audit records were calculated.",
-        )
-        provenance = result.get("provenance") if "integrity" in categories and self.supporting_outputs_enabled.isChecked() else None
-        self.layer21_provenance.setPlainText(self._json_or_state(provenance, "Provenance output is not selected."))
-        current_vertex = str(self.vertex_qa_vertex_selector.currentData() or "")
-        if current_vertex:
-            self._select_unified_vertex(current_vertex)
+            )
+        _set_table(self.metric_table, rows, "Run Physical dose metrics to populate harmonised metrics.")
 
     def _refresh_layer22(self, case: ASCENDCase) -> None:
         record = case.layer2_2
@@ -505,27 +529,48 @@ class WorkstationRefreshMixin:
         extensions = result.get("layer2_2_extensions") or {}
         self.layer22_dose_gradient_panel.set_result(extensions.get("dose_gradient"))
         self.layer22_saddle_panel.set_result(extensions.get("saddle_graph"))
-        known_vertices = {
-            str(self.vertex_qa_vertex_selector.itemData(index))
-            for index in range(self.vertex_qa_vertex_selector.count())
-        }
-        for node in result.get("nodes", []):
-            vertex_id = str(node.get("node") or "")
-            if vertex_id and vertex_id not in known_vertices:
-                self.vertex_qa_vertex_selector.addItem(vertex_id, vertex_id)
-                known_vertices.add(vertex_id)
-        selected_edge = self.vertex_qa_edge_selector.currentData()
-        self.vertex_qa_edge_selector.blockSignals(True)
-        self.vertex_qa_edge_selector.clear()
-        self.vertex_qa_edge_selector.addItem("Select edge", None)
-        for edge_index, edge in enumerate(result.get("edges", [])):
-            nodes = " — ".join(map(str, edge.get("nodes") or []))
-            self.vertex_qa_edge_selector.addItem(f"E{edge.get('edge_id', edge_index + 1)} · {nodes}", edge_index)
-        selected_edge_index = self.vertex_qa_edge_selector.findData(selected_edge)
-        self.vertex_qa_edge_selector.setCurrentIndex(
-            selected_edge_index if selected_edge_index >= 0 else (1 if result.get("edges") else 0)
+        self._refresh_graph_selectors(result)
+        self._refresh_graph_summary(case, record, result, vertex_source, warnings)
+        _set_table(
+            self.graph_nodes,
+            [
+                [item.get("node"), *(item.get("centroid_lps_mm") or [None, None, None]), item.get("peak_d50_gy")]
+                for item in result.get("nodes", [])
+            ],
+            "No graph nodes are available.",
         )
-        self.vertex_qa_edge_selector.blockSignals(False)
+        _set_table(
+            self.graph_edges,
+            [
+                [
+                    item.get("edge_id"),
+                    " — ".join(item.get("nodes", [])),
+                    item.get("length_mm"),
+                    item.get("edge_local_valley_d50_gy"),
+                    item.get("ipvdr"),
+                    item.get("edge_status"),
+                ]
+                for item in result.get("edges", [])
+            ],
+            "No graph edges are available.",
+        )
+        self.graph_provenance.setPlainText(self._json_or_state(result.get("provenance"), "No Spatial PVDR analysis provenance is available."))
+        current_edge = self.vertex_qa_edge_selector.currentData()
+        if isinstance(current_edge, int):
+            self._select_unified_edge(current_edge)
+        current_vertex = str(self.vertex_qa_vertex_selector.currentData() or "")
+        if current_vertex:
+            self._select_unified_vertex(current_vertex)
+        if self.layer22_viewer_run_id and self.layer22_viewer_run_id != record.run_id:
+            self.layer22_viewer_status.setText("STALE — Spatial PVDR analysis changed. Rebuild the 3D viewer before interpretation.")
+            if self.layer22_viewer is not None:
+                self.layer22_viewer.setEnabled(False)
+
+    def _refresh_graph_summary(
+        self, case: ASCENDCase, record: LayerRun, result: dict[str, Any],
+        vertex_source: str | None, warnings: list[str],
+    ) -> None:
+        """Render existing graph summary values and their computational interpretation boundary."""
         summary = result.get("graph_summary") or {}
         plan_ipvdr = result.get("plan_ipvdr") or {}
         median = plan_ipvdr.get("primary_median")
@@ -577,40 +622,30 @@ class WorkstationRefreshMixin:
             else [],
             "No Spatial PVDR analysis graph result is available.",
         )
-        _set_table(
-            self.graph_nodes,
-            [
-                [item.get("node"), *(item.get("centroid_lps_mm") or [None, None, None]), item.get("peak_d50_gy")]
-                for item in result.get("nodes", [])
-            ],
-            "No graph nodes are available.",
+
+    def _refresh_graph_selectors(self, result: dict[str, Any]) -> None:
+        """Retain selected vertex and edge identities while rebuilding their stored-result options."""
+        known_vertices = {
+            str(self.vertex_qa_vertex_selector.itemData(index))
+            for index in range(self.vertex_qa_vertex_selector.count())
+        }
+        for node in result.get("nodes", []):
+            vertex_id = str(node.get("node") or "")
+            if vertex_id and vertex_id not in known_vertices:
+                self.vertex_qa_vertex_selector.addItem(vertex_id, vertex_id)
+                known_vertices.add(vertex_id)
+        selected_edge = self.vertex_qa_edge_selector.currentData()
+        self.vertex_qa_edge_selector.blockSignals(True)
+        self.vertex_qa_edge_selector.clear()
+        self.vertex_qa_edge_selector.addItem("Select edge", None)
+        for edge_index, edge in enumerate(result.get("edges", [])):
+            nodes = " — ".join(map(str, edge.get("nodes") or []))
+            self.vertex_qa_edge_selector.addItem(f"E{edge.get('edge_id', edge_index + 1)} · {nodes}", edge_index)
+        selected_edge_index = self.vertex_qa_edge_selector.findData(selected_edge)
+        self.vertex_qa_edge_selector.setCurrentIndex(
+            selected_edge_index if selected_edge_index >= 0 else (1 if result.get("edges") else 0)
         )
-        _set_table(
-            self.graph_edges,
-            [
-                [
-                    item.get("edge_id"),
-                    " — ".join(item.get("nodes", [])),
-                    item.get("length_mm"),
-                    item.get("edge_local_valley_d50_gy"),
-                    item.get("ipvdr"),
-                    item.get("edge_status"),
-                ]
-                for item in result.get("edges", [])
-            ],
-            "No graph edges are available.",
-        )
-        self.graph_provenance.setPlainText(self._json_or_state(result.get("provenance"), "No Spatial PVDR analysis provenance is available."))
-        current_edge = self.vertex_qa_edge_selector.currentData()
-        if isinstance(current_edge, int):
-            self._select_unified_edge(current_edge)
-        current_vertex = str(self.vertex_qa_vertex_selector.currentData() or "")
-        if current_vertex:
-            self._select_unified_vertex(current_vertex)
-        if self.layer22_viewer_run_id and self.layer22_viewer_run_id != record.run_id:
-            self.layer22_viewer_status.setText("STALE — Spatial PVDR analysis changed. Rebuild the 3D viewer before interpretation.")
-            if self.layer22_viewer is not None:
-                self.layer22_viewer.setEnabled(False)
+        self.vertex_qa_edge_selector.blockSignals(False)
 
     def _refresh_layer31(self, case: ASCENDCase) -> None:
         refresh_layer31(self, case)
