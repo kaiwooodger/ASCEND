@@ -1,5 +1,8 @@
 # Contributor workflow policy
 
+Applies to ASCEND 2.4.2 and subsequent changes until superseded by a reviewed
+policy update. Contributions are made under the repository's MIT Licence.
+
 ## Branch naming
 
 Use this format:
@@ -71,4 +74,12 @@ Each pull request must identify:
 - release-note or documentation changes; and
 - confirmation that the repository data boundary remains intact.
 
+Documentation changes must identify the version and evidence boundary they
+describe. Reviewer-facing changes must update the documentation index and avoid
+presenting historical test counts or external evidence as current verification.
+Licence, citation, release and package metadata must remain mutually consistent.
+
 Required checks and review controls are listed in [GITHUB_REPOSITORY_SETTINGS.md](GITHUB_REPOSITORY_SETTINGS.md).
+
+Usage questions, public defects and private security reports follow
+[SUPPORT.md](../SUPPORT.md).

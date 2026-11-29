@@ -1,27 +1,70 @@
 # ASCEND 2.4.2
 
-ASCEND is a cross-platform Qt 6 workstation for DICOM-RT validation, lattice-radiotherapy dosimetry, and research radiobiology.
+ASCEND is an open-source, cross-platform Qt 6 workstation for DICOM-RT
+validation, lattice-radiotherapy dosimetry and research radiobiology. It provides
+one traceable path from selected DICOM objects and imported treatment-planning
+evidence to physical metrics, spatial graph evidence and explicitly gated
+biological-model outputs.
 
+ASCEND is research software. It is not a treatment-planning system, medical
+device or clinical decision-support system. Computational verification does not
+establish clinical validity, and model outputs must not be interpreted as patient
+outcome predictions.
 
+## Statement of need
 
-## Workflow
+Lattice radiotherapy research combines DICOM object relationships, structure
+identity, dose-grid geometry, treatment context, spatial dose heterogeneity and
+model-dependent biological interpretation. A result cannot be reproduced from a
+reported scalar alone: the selected plan/dose/structure chain, configuration,
+scientific implementation, parameter set and applicability state must also be
+known.
 
-ASCEND presents the analysis in three ordered modules:
+ASCEND is intended for medical physicists and research software contributors who
+need these dependencies recorded and checked within one auditable workflow. It
+does not replace the treatment-planning system. It imports planning-system
+evidence, preserves authoritative DICOM identities, calculates the documented
+research outputs and records why a calculation was completed, warned, blocked or
+outside its validated scope.
 
-1. **Validation:** import DICOM, verify the selected object chain, bind TPS DVH evidence, configure treatment meaning, map structures, and create the canonical native-dose archive.
-2. **Dosimetry:** calculate the six locked physical metrics, spatial PVDR, dose-gradient evidence, saddle evidence, and individual-vertex QA.
-3. **Radiobiology:** calculate research LQ/MLQ response, tumour and normal-tissue summaries and the optional non-local model.
+## Current release identity
 
-Disabled actions indicate an unmet prerequisite. The adjacent status and warning panels identify the required correction.
+- Package and documentation version: `2.4.2`
+- Supported Python versions: 3.11 and 3.12
+- Supported operating systems: Windows, macOS and Linux
+- Licence: [MIT](LICENSE)
+- Release record: [ASCEND 2.4.2](docs/RELEASE_2.4.2.md)
+- Validation boundary: [current validation status](docs/VALIDATION_STATUS.md)
 
-## Requirements
+The intended `v2.4.2-retrospective` tag has not yet been published. Until an
+immutable tag and archive are available, research outputs must record the exact
+40-character Git commit in addition to the `2.4.2` package version.
 
-- Python 3.11 or newer
-- Windows, macOS, or Linux
-- A desktop environment for the Qt workstation
-- OpenGL/EGL runtime libraries when running Linux GUI tests headlessly
+## Capabilities and boundaries
 
-## Install and launch
+ASCEND presents three ordered modules:
+
+1. **Validation** imports DICOM, resolves a selected relationship chain, binds
+   treatment-planning-system DVH evidence, records treatment meaning, maps
+   structures and creates the canonical native-dose archive.
+2. **Dosimetry** calculates the six locked physical metrics, spatial PVDR,
+   dose-gradient and saddle evidence, and individual-vertex QA.
+3. **Radiobiology** calculates research LQ/MLQ response, tumour and normal-tissue
+   summaries, TCP where configured, and the optional non-local model.
+
+Disabled actions indicate an unmet prerequisite. Calculation status,
+interpretation status, warnings and provenance are separate outputs. The
+scientific and clinical limits of each module are documented in
+[VALIDATION_STATUS.md](docs/VALIDATION_STATUS.md).
+
+ASCEND 2.4.2 can attach cERT RTDOSE and RTPLAN evidence to an already validated
+primary LRT case. Exact-grid intake remains preferred. A grid mismatch requires
+explicit bounded interpolation consent; a Frame of Reference mismatch requires a
+separate same-CT coordinate-identity attestation. ASCEND performs no image
+registration, deformable mapping or implicit dose warping. Component dose and
+fraction histories remain separate for fraction-resolved radiobiology.
+
+## Installation
 
 Create an isolated environment and install ASCEND from the repository root:
 
@@ -33,61 +76,33 @@ python -m pip install .
 ascend gui
 ```
 
-On Windows, activate the environment with `.venv\Scripts\activate`.
-
-Equivalent launch commands are:
+On Windows, activate the environment with `.venv\Scripts\activate`. Equivalent
+launch commands are:
 
 ```bash
 python -m ascend gui
 python run_ascend.py
 ```
 
-## Basic operating sequence
+The desktop workstation requires a graphical environment. Linux CI and other
+headless GUI checks also require the applicable OpenGL/EGL runtime libraries.
+Controller and command-line imports are tested without importing Qt, PyVista,
+VTK or Tk; this does not constitute a reduced-dependency installation profile.
 
-1. Import a DICOM case directory or open an existing ASCEND case.
-2. Select one DICOM relationship chain.
-3. Import and verify a TPS DVH reference containing D2% and D95% endpoints.
-4. Complete treatment configuration and structure-role mapping.
-5. Run Module 1 and resolve every blocking finding.
-6. Run Module 2 physical metrics, spatial PVDR, and vertex QA.
-7. Configure Module 3 only when its research-model assumptions apply.
-8. Review calculation, interpretation, warning, and provenance states.
-9. Export the structured result and required report outputs.
+## Quick verification with synthetic data
 
-Patient DICOM, case directories, logs, screenshots, masks, arrays, meshes, and patient-level exports must remain outside this repository.
+The formal command-line checks generate only synthetic, non-clinical evidence:
 
-## Repository map
+```bash
+python -m ascend.cli validate-anisotropic --output /tmp/ascend-anisotropic
+python -m ascend.cli validate-treatment-context --output /tmp/ascend-treatment-context
+```
 
-| Path | Purpose |
-| --- | --- |
-| `ascend/` | Installable application, scientific services, GUI, CLI, reporting, and validation code |
-| `tests/` | Unit, integration, GUI, release-contract, and portability tests |
-| `validation/` | Frozen criteria, schemas, synthetic references, validation protocol, and evidence |
-| `configs/` | Versioned schemas and non-clinical example configurations |
-| `docs/` | Architecture, workflows, validation status, release records, and technical notes |
-| `benchmarks/` | Synthetic benchmark generators and runners |
-| `tools/` | Repository audit, package validation, comparison, and documentation utilities |
-| `.github/` | Issue forms, pull-request policy, dependency updates, and CI/release workflows |
-| `BASELINE_MANIFEST.json` | Frozen historical scientific-source baseline; `release_version` is the baseline version, not the current package version |
-
-Start with the [documentation index](docs/README.md). The current release record is [ASCEND 2.4.2](docs/RELEASE_2.4.2.md), and the present evidence boundary is recorded in [validation status](docs/VALIDATION_STATUS.md).
-
-## Managed auxiliary cERT dose
-
-ASCEND 2.4.2 can attach cERT RTDOSE and RTPLAN evidence to an already validated primary LRT case. Exact-grid intake remains preferred. Grid mismatch requires explicit bounded interpolation confirmation; Frame of Reference mismatch requires a separate same-CT coordinate-identity acceptance. ASCEND performs no image registration or deformation.
-It performs no registration, resampling, or dose warping and does not replace the separate component inputs required for fraction-resolved radiobiology.
-
-## Development and verification
-
-Install development dependencies:
+Each command writes a structured report and returns a non-zero exit status when
+its acceptance contract fails. The complete automated suite is run with:
 
 ```bash
 python -m pip install -e '.[test,quality]'
-```
-
-Run the local checks used by CI:
-
-```bash
 python -m pip check
 python -m compileall -q ascend tests tools
 python tools/audit_repository_boundary.py
@@ -96,19 +111,72 @@ mypy ascend/models/status.py ascend/treatment/models.py ascend/validation/proven
 python -m pytest -q
 ```
 
-Contribution rules and branch policy are in [CONTRIBUTING.md](CONTRIBUTING.md). Security and data-exposure reports follow [SECURITY.md](SECURITY.md).
+The [reviewer guide](docs/JOSS_REVIEWER_GUIDE.md) identifies the shortest path
+through installation, synthetic verification, architecture, scientific integrity
+and known limitations. Local results and hosted CI results are reported
+separately.
 
-## Release identity and citation
+## Basic operating sequence
 
-The source and package version are `2.4.2`. Every production research result must record:
+1. Import a DICOM case directory or open an existing ASCEND case.
+2. Select one UID-resolved DICOM relationship chain.
+3. Import and verify a TPS DVH reference containing D2% and D95% endpoints.
+4. Complete treatment configuration and structure-role mapping.
+5. Run Module 1 and resolve every blocking finding.
+6. Run Module 2 physical metrics, spatial PVDR and vertex QA.
+7. Configure Module 3 only when its research-model assumptions apply.
+8. Review calculation, interpretation, warning and provenance states.
+9. Export the structured result and required report outputs.
 
-- the ASCEND version;
-- the exact 40-character Git commit;
-- the configuration hash; and
-- all parameter-set identifiers.
+Patient DICOM, case directories, logs, screenshots, masks, arrays, meshes and
+patient-level exports must remain outside this repository. The
+[security and data-handling policy](SECURITY.md) defines the public/private
+reporting boundary.
 
-The release workflow accepts the signed tag `v2.4.2-retrospective` only when it matches the package version and the full verification suite succeeds. Until that tag is published, cite the exact commit from the release branch. Citation metadata is in [CITATION.cff](CITATION.cff).
+## Documentation map
+
+| Path | Purpose |
+| --- | --- |
+| [Documentation index](docs/README.md) | Current 2.4.2 user, scientific, architecture and validation documents |
+| [Reviewer guide](docs/JOSS_REVIEWER_GUIDE.md) | Installation, verification and evidence pathway for independent review |
+| [Release record](docs/RELEASE_2.4.2.md) | Version identity, release scope and tag status |
+| [Validation status](docs/VALIDATION_STATUS.md) | Computational, external and clinical evidence boundaries |
+| [Code documentation](docs/CODE_DOCUMENTATION.md) | Package responsibilities and measured API-documentation status |
+| [Contributor workflow](docs/CONTRIBUTOR_WORKFLOW.md) | Branch policy, tests, review and data boundary |
+| [Refactoring reports](docs/refactoring/FINAL_REFACTORING_REPORT.md) | Quantitative architecture, equivalence and remaining-debt evidence |
+| [Historical records](docs/HISTORICAL_RECORDS.md) | Release-specific and dated engineering documents retained for provenance |
+
+The repository directories are `ascend/` for the installable application,
+`tests/` for automated verification, `validation/` for frozen criteria and
+synthetic evidence, `configs/` for versioned schemas, `benchmarks/` for synthetic
+performance work, and `tools/` for repository and package verification.
+
+## Citation and reproducibility
+
+Citation metadata is in [CITATION.cff](CITATION.cff). Every production research
+result must record:
+
+- ASCEND version and exact Git commit;
+- configuration hash;
+- selected DICOM chain and relevant input hashes; and
+- parameter-set identifiers and applicability/warning states.
+
+The release workflow accepts `v2.4.2-retrospective` only when the tag matches the
+package version and the required verification succeeds. A future JOSS submission
+also requires an author-approved paper, research-impact evidence, an immutable
+archive and the public-development history required by JOSS. These are tracked in
+the [JOSS readiness assessment](docs/refactoring/JOSS_READINESS_ASSESSMENT.md).
+
+## Contributing and support
+
+Contribution requirements are in [CONTRIBUTING.md](CONTRIBUTING.md). Public,
+non-clinical usage questions and reproducible defects follow
+[SUPPORT.md](SUPPORT.md). Security vulnerabilities or possible data exposure must
+use [private vulnerability reporting](SECURITY.md).
 
 ## Licence
 
-The source is publicly inspectable but remains proprietary. Public visibility does not grant permission to copy, modify, redistribute, deploy, or use ASCEND outside the terms in [LICENSE](LICENSE).
+ASCEND is released under the [MIT Licence](LICENSE). The licence permits use,
+copying, modification and redistribution subject to preservation of the copyright
+and permission notice. Scientific applicability restrictions and clinical-use
+limitations describe the evidence boundary; they do not alter the MIT terms.

@@ -1,5 +1,8 @@
 # Auxiliary cERT source QA
 
+This workflow applies to ASCEND 2.4.2. It describes research QA and component
+provenance; it does not establish clinical dose accumulation.
+
 Use the validated primary LRT case and its current Layer 1 result. In Module 1,
 remove a previously registered cERT component when replacing it. The immutable
 old artifact remains on disk for audit. Add the cERT `RTDOSE` and the `RTPLAN`

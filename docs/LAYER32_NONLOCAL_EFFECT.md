@@ -1,6 +1,6 @@
 # Layer 3.2 non-local biological reinterpretation
 
-> **CURRENT STATE: RESEARCH IMPLEMENTATION.** Layer 3.2 requires current Layer 1, Layer 2.2, and Layer 3.1 evidence. It remains separate from established-radiobiology Layer 3.1.
+> **ASCEND 2.4.2 STATE: RESEARCH IMPLEMENTATION.** Layer 3.2 requires current Layer 1, Layer 2.2 and Layer 3.1 evidence. It remains separate from established-radiobiology Layer 3.1.
 
 **RESEARCH MODEL · NOT CLINICALLY CALIBRATED · NOT A TOXICITY PREDICTION**
 

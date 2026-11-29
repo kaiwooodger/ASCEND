@@ -43,8 +43,9 @@ comparisons pass. Local pre-publication history remains preserved separately.
 
 All four frozen kernels, their integrity tests and acceptance criteria remain
 unchanged. No clinical fixture, new model, changed tolerance, licence decision,
-release or tag was introduced. PR #24 remains draft against the release branch;
-no merge was performed.
+release or tag was introduced during that refactor. PR #24 was initially left
+unmerged for author review and was subsequently merged outside the recorded
+refactoring execution.
 
 ## Verification and human review status
 
@@ -60,3 +61,17 @@ consistency. The author must establish their own review and core design decision
 before asserting those facts in a JOSS disclosure. This record cannot supply that
 assertion on their behalf. The documentation inventory and final report retain
 unfinished work rather than presenting AI-generated completeness claims.
+
+## Subsequent documentation and licence reconciliation
+
+On 29 November 2026, OpenAI Codex assisted with a documentation-only review of
+ASCEND 2.4.2. The author explicitly selected the existing MIT Licence. Assistance
+included reconciling licence metadata, restructuring reviewer-facing guidance,
+marking historical records, drafting the reviewer pathway and updating the JOSS
+readiness assessment. No Python or scientific implementation was replaced.
+
+Connected writing-source searches returned no suitable scientific or technical
+examples. The supplied author instructions and existing ASCEND technical records
+were used as the writing reference. Human review remains required for scientific
+claims, related-work comparison, research-impact evidence, authorship,
+affiliations and any JOSS paper or submission communication.

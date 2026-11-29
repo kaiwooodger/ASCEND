@@ -5,10 +5,12 @@ This index separates current ASCEND 2.4.2 guidance from historical release and e
 ## Start here
 
 - [Project overview and setup](../README.md)
+- [Independent reviewer guide](JOSS_REVIEWER_GUIDE.md)
 - [ASCEND 2.4.2 release record](RELEASE_2.4.2.md)
 - [Current validation status](VALIDATION_STATUS.md)
 - [Code and package map](CODE_DOCUMENTATION.md)
 - [Contributor workflow](CONTRIBUTOR_WORKFLOW.md)
+- [Support and issue routing](../SUPPORT.md)
 - [Public repository settings](GITHUB_REPOSITORY_SETTINGS.md)
 
 ## Data and validation workflows
@@ -57,3 +59,7 @@ above identify their reference commit and do not overwrite historical evidence.
 ## Historical records
 
 Files named `RELEASE_<version>.md`, dated audit reports, figure sources, and version-specific engineering reports are retained for provenance. They describe the named historical release and do not override the current 2.4.2 documentation or validation status.
+
+Use the [historical-records guide](HISTORICAL_RECORDS.md) to distinguish those
+documents from current instructions. The existence of a release record does not
+establish that its corresponding Git tag has been published.

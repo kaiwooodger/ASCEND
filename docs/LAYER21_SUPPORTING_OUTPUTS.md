@@ -1,6 +1,9 @@
 # Layer 2.1 supporting outputs v4
 
-Layer 2.1 retains the six locked harmonised metrics. The v4 supporting service adds physical-dose QA, geometry, provenance, FWHM, and presentation records around the validated Layer 1 handoff. It does not change the six locked formulas or their records.
+ASCEND 2.4.2 retains the six locked Layer 2.1 harmonised metrics. The `v4`
+supporting-output schema adds physical-dose QA, geometry, provenance, FWHM and
+presentation records around the validated Layer 1 handoff. It does not change the
+six locked formulas or their records.
 
 The `supporting_outputs` object contains:
 

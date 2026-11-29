@@ -1,5 +1,8 @@
 # ASCEND 1.9.0 biological RTSTRUCT validation
 
+> Historical 1.9.0 evidence retained for provenance. ASCEND 2.4.2 preserves the
+> workflow, but this report does not constitute a new 2.4.2 execution result.
+
 Validation date: 2026-09-28
 
 ## Result

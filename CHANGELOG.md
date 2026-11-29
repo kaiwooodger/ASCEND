@@ -4,8 +4,9 @@ All notable ASCEND changes are recorded here. Tagged releases are immutable; ret
 
 ## [Unreleased]
 
+- Reconcile the package metadata, README, citation metadata and release guidance with the repository's MIT Licence, and add a reviewer-oriented documentation pathway for ASCEND 2.4.2.
 - Add equal-component-sphere boundary-offset sensitivity utilities for Eclipse volume diagnostics without changing frozen comparison outcomes or claiming an inferred TPS contouring rule.
-- Prepare the repository for public visibility with a 2.4.2 release record, documentation index, contributor guide, public security policy, dependency-update configuration, and source-available licence wording.
+- Prepare the repository for public visibility with a 2.4.2 release record, documentation index, contributor guide, public security policy and dependency-update configuration. The earlier source-available wording was superseded by the MIT Licence reconciliation above.
 - Remove obsolete internal review tooling and the superseded 1.3.5 root-level user guide from the publication tree.
 - Raise the minimum supported Python version to 3.11 after Python 3.10 reached end-of-life and could no longer resolve the patched Pillow dependency required by the security gate.
 

@@ -1,6 +1,6 @@
 # Eclipse DVH reference import
 
-ASCEND Layer 1 accepts a canonical TPS endpoint CSV, one Eclipse cumulative-DVH text export, or a folder containing Eclipse `.txt` exports. Every imported structure must supply valid D2% and D95% dose endpoints.
+ASCEND 2.4.2 Layer 1 accepts a canonical TPS endpoint CSV, one Eclipse cumulative-DVH text export, or a folder containing Eclipse `.txt` exports. Every imported structure must supply valid D2% and D95% dose endpoints.
 
 The Eclipse path is configured under **Case configuration → Eclipse DVH reference (CSV, TXT, or folder)**. Select **Browse folder** when Eclipse produced multiple files for the same patient and plan.
 

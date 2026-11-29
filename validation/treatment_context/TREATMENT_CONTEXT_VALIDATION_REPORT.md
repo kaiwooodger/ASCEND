@@ -1,5 +1,8 @@
 # ASCEND treatment-context validation
 
+> Retained synthetic evidence. Regenerate the report with the ASCEND 2.4.2
+> `validate-treatment-context` command before attributing it to a new commit.
+
 Overall status: **PASS**
 
 This workstream validates what treatment component, dose object and prescription each metric belongs to. It is separate from numerical dose validation.

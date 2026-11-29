@@ -1,5 +1,8 @@
 # ASCEND anisotropic Layer 1 / Layer 2.1 validation
 
+> Retained synthetic evidence. Regenerate the report with the ASCEND 2.4.2
+> `validate-anisotropic` command before attributing the result to a new commit.
+
 Overall status: **PASS**
 
 This evidence package validates physical-coordinate reconstruction and locked Layer 2.1 metrics on regular anisotropic grids. It does not expand Layer 2.2's validated domain.

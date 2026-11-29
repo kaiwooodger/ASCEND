@@ -11,7 +11,9 @@ implementation is `61e63a7e319c4b147ebaa99a2f0dd8343ab0cbe2`, with tree
 `63b4c2813301f111d999a40733d7c4555a8fb69f`. Its production/test source matches
 the locally verified implementation; the publication record explains commit
 identity differences. [PR #24](https://github.com/kaiwooodger/ASCEND/pull/24)
-remains draft against the release integration branch.
+was draft against the release integration branch when this report was completed.
+It and PR #25 were subsequently merged. That later repository action does not
+change the verification status recorded here.
 
 ## Architecture and implemented changes
 
@@ -113,14 +115,15 @@ timings and the follow-up are both retained in the
 5. Exact comparison covers selected synthetic cases, not every scientific input.
    External clinical/TPS evidence and historical validation gaps are unchanged.
    Large-field memory and interactive responsiveness are not newly benchmarked.
-6. `LICENSE` contains MIT terms, while README and package metadata still declare
-   proprietary terms. No licence/IP declarations were changed; resolution needs
-   the author's decision under the supplied governance constraints.
+6. The refactor identified conflicting MIT and proprietary licence declarations.
+   The author subsequently selected MIT and the current README, package metadata,
+   citation metadata and 2.4.2 release guidance now agree with `LICENSE`.
 7. A JOSS paper, complete disclosure review, research-use evidence and public
    development-history assessment are not supplied by architectural tests.
 
 Human review should focus on invalidation/exception ordering, mutable
 configuration effects, Qt worker/object lifetime across platforms, scientific
 stage inputs and array ownership, provenance equivalence exclusions and the
-remaining documentation contracts. No merge, release, tag change, clinical
-validation claim or publication-readiness certification is made.
+remaining documentation contracts. The refactoring execution made no merge,
+release, tag change, clinical-validation claim or publication-readiness
+certification; subsequent merges are identified above.

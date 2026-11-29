@@ -39,10 +39,12 @@ module origin without publishing ephemeral host-specific paths.
 
 ## GitHub execution blocker
 
-[Draft PR #24](https://github.com/kaiwooodger/ASCEND/pull/24) targets
-`release/architectural-publication-readiness`. The branch-policy, CI and formal
-validation jobs failed before executing any steps. GitHub's check annotation
-states:
+[PR #24](https://github.com/kaiwooodger/ASCEND/pull/24) targeted
+`release/architectural-publication-readiness` and was still draft during this
+verification. It was subsequently merged, followed by release-integration PR
+#25 into `main`; that later merge does not create missing runner evidence. The
+branch-policy, CI and formal-validation jobs failed before executing any steps.
+GitHub's check annotation states:
 
 > The job was not started because your account is locked due to a billing issue.
 
@@ -56,8 +58,8 @@ reported failure without steps. No logs existed for the unstarted job.
 This is an account restriction, not a failing test assertion. It cannot be
 resolved by modifying the application or relaxing gates. Cross-platform
 equivalence, Linux/Windows packaging and minimum-Python verification remain
-unexecuted until GitHub permits jobs to start. Branch protections and required
-checks remain unchanged; the PR is not merged.
+unexecuted until GitHub permits jobs to start. The later merge does not convert
+these unstarted jobs into successful evidence.
 
 ## Reproduction
 

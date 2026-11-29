@@ -1,5 +1,8 @@
 # ASCEND DICOM ingestion v2
 
+This contract applies to ASCEND 2.4.2. The `v2` suffix identifies the stored
+inventory schema, not an earlier ASCEND release.
+
 ## Chain resolution
 
 `ASCEND-DICOM-inventory-v2` records every discovered RTPLAN, RTSTRUCT, RTDOSE, and classic planning-image object. Candidate chains are resolved from RTDOSE→RTPLAN, RTPLAN→RTSTRUCT, and RTSTRUCT→image-series references. Contour-level referenced image SOP Instance UIDs are retained where supplied.
