@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 from scipy.ndimage import map_coordinates
 
-from ascend.layer3.lq.basis import _deterministic_npz
+from ascend.persistence.arrays import write_deterministic_npz
 from ascend.layer3.nonlocal_effect.spatial import (
     ScalarSurface, mask_surface, write_3mf, write_binary_stl, write_glb,
     write_ply, write_vtp,
@@ -360,7 +360,7 @@ def build_biological_mesh(
         if not all(qc[key] for key in ("finite_coordinates", "non_empty_mesh", "valid_triangles", "valid_normals")):
             raise ValueError("BIOLOGICAL_MESH_DISPLAY_QC_FAILED")
         archive = directory / "mesh_arrays.npz"
-        _deterministic_npz(archive, {
+        write_deterministic_npz(archive, {
             "raw_vertices_lps_mm": raw_vertices,
             "display_vertices_lps_mm": display_vertices,
             "faces": faces,

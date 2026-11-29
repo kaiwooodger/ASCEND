@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 
+from ascend.dicom.stored_geometry import decode_native_geometry as _geometry
 from ascend.models.case import ASCENDCase, LayerRun
 from ascend.models.status import CalculationStatus, InterpretationStatus
 from ascend.scientific.legacy import layer21_validated as handoff
@@ -38,16 +39,6 @@ class OutsideValidatedScope(RuntimeError):
 MAXIMUM_EXTENDED_SPACING_ZYX_MM = np.asarray([2.0, 2.0, 2.0], dtype=float)
 
 
-def _geometry(value: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "origin": np.asarray(value["origin"], dtype=float),
-        "row_direction": np.asarray(value.get("row_direction", value.get("row_dir")), dtype=float),
-        "column_direction": np.asarray(value.get("column_direction", value.get("col_dir")), dtype=float),
-        "normal": np.asarray(value["normal"], dtype=float),
-        "offsets": np.asarray(value["offsets"], dtype=float),
-        "spacing": np.asarray(value["spacing"], dtype=float),
-        "shape": tuple(value["shape"]),
-    }
 
 
 class Layer22Service:

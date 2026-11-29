@@ -12,7 +12,7 @@ import re
 import statistics
 from typing import Any
 
-from ascend.validation.dvh_eligibility import require_core_normalised_metrics
+from ascend.validation.dvh_contracts import require_core_normalised_metrics
 
 
 SUPPORTED_METRICS = ("Volume", "D95", "D2", "Dmin", "Dmax", "Dmean")
