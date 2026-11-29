@@ -443,64 +443,10 @@ class Layer32Service:
         alpha_beta_sensitivity = _alpha_beta_sensitivity(
             case, parameters, p_crop, q_crop, gtv_crop, vertex_crop, crop_geometry, hazard_crop,
         )
-        edge_records: list[dict[str, Any]] = []
-        profiles: list[dict[str, Any]] = []
-        node_centroids = {
-            str(item["node"]): np.asarray(item["centroid_lps_mm"], dtype=float)
-            for item in (case.layer2_2.result or {}).get("nodes", [])
-        }
-        for stored in (case.layer2_2.result or {}).get("edges", []):
-            edge_id = int(stored["edge_id"])
-            physical = stored.get("ipvdr")
-            baseline = baseline_edges[edge_id]
-            biological = biological_edges[edge_id]
-            shift = biological["ipvdr"] - physical if biological["ipvdr"] is not None and physical is not None else None
-            nonlocal_shift = (
-                biological["ipvdr"] - baseline["ipvdr"]
-                if biological["ipvdr"] is not None and baseline["ipvdr"] is not None else None
-            )
-            physical_valley = stored.get("edge_local_valley_d50_gy")
-            edge_records.append({
-                "edge_id": edge_id, "nodes": stored.get("nodes"), "length_mm": stored.get("length_mm"),
-                "physical_ipvdr": physical,
-                "baseline_lq_effect_equivalent_ipvdr": baseline["ipvdr"],
-                "biological_effect_equivalent_ipvdr": biological["ipvdr"],
-                "biological_ipvdr_shift": shift,
-                "nonlocal_only_ipvdr_shift": nonlocal_shift,
-                "physical_valley_d50_gy": physical_valley,
-                "biological_valley_effect_equivalent_d50_gy": biological["valley_d50"],
-                "valley_effect_shift_gy_equivalent": (
-                    biological["valley_d50"] - physical_valley
-                    if biological["valley_d50"] is not None and physical_valley is not None else None
-                ),
-                "physical_peak_d50_gy": stored.get("edge_peak_d50_gy"),
-                "biological_peak_effect_equivalent_d50_gy": biological["peak_d50"],
-                "interpretation": "signed_shift; negative values indicate biological contrast compression",
-            })
-            first, second = map(str, stored.get("nodes", []))
-            distance, physical_profile = sample_line_lps(p_crop, crop_geometry, node_centroids[first], node_centroids[second])
-            _distance, effect_profile = sample_line_lps(biological_effect_crop, crop_geometry, node_centroids[first], node_centroids[second])
-            _distance, delta_profile = sample_line_lps(additional_effect_crop, crop_geometry, node_centroids[first], node_centroids[second])
-            _distance, hazard_profile = sample_line_lps(hazard_crop, crop_geometry, node_centroids[first], node_centroids[second])
-            profiles.append({
-                "edge_id": edge_id, "nodes": [first, second], "distance_mm": distance.tolist(),
-                "physical_absorbed_dose_gy": physical_profile.tolist(),
-                "biological_effect_equivalent_dose_gy": effect_profile.tolist(),
-                "additional_model_derived_effect_equivalent_dose_gy": delta_profile.tolist(),
-                "cumulative_nonlocal_hazard": hazard_profile.tolist(),
-                "purpose": "visualisation_only_not_ipvdr_calculation",
-            })
-        valid_biological = [item["biological_effect_equivalent_ipvdr"] for item in edge_records if item["biological_effect_equivalent_ipvdr"] is not None]
-        physical_median = (case.layer2_2.result or {}).get("plan_ipvdr", {}).get("primary_median")
-        biological_median = float(np.median(valid_biological)) if valid_biological else None
-        graph_summary = {
-            "physical_plan_ipvdr_median": physical_median,
-            "baseline_lq_effect_equivalent_ipvdr_median": baseline_graph["median"],
-            "biological_effect_equivalent_ipvdr_median": biological_median,
-            "biological_ipvdr_shift": biological_median - physical_median if biological_median is not None and physical_median is not None else None,
-            "nonlocal_only_ipvdr_shift": biological_median - baseline_graph["median"] if biological_median is not None else None,
-            "shift_label": "signed biological iPVDR shift; not assumed to be an uplift",
-        }
+        graph_summary, edge_records, profiles = self._graph_comparison(
+            case, p_crop, crop_geometry, biological_effect_crop, additional_effect_crop,
+            hazard_crop, baseline_edges, biological_edges, baseline_graph,
+        )
         gtv_summary = {
             "physical_absorbed_dose": endpoint_summary(p_crop[gtv_crop], "Gy"),
             "baseline_lq_survival": endpoint_summary(lq_crop[gtv_crop], "fraction"),
@@ -514,17 +460,9 @@ class Layer32Service:
             "final_survival_fraction": endpoint_summary(survival_crop[gtv_crop], "fraction"),
             "cumulative_nonlocal_hazard": endpoint_summary(hazard_crop[gtv_crop], "dimensionless"),
         }
-        distance = ndimage.distance_transform_edt(~gtv_crop, sampling=tuple(spacing))
-        shells = []
-        for lower, upper in ((0.0, 5.0), (5.0, 15.0), (15.0, 30.0)):
-            shell = (~gtv_crop) & (distance > lower) & (distance <= upper)
-            shells.append({
-                "shell_mm": [lower, upper], "voxel_count": int(shell.sum()),
-                "physical_absorbed_dose": endpoint_summary(p_crop[shell], "Gy"),
-                "biological_effect_equivalent_dose": endpoint_summary(biological_effect_crop[shell], "Gy-equivalent"),
-                "additional_model_derived_effect_equivalent_dose": endpoint_summary(additional_effect_crop[shell], "Gy-equivalent"),
-                "final_survival_fraction": endpoint_summary(survival_crop[shell], "fraction"),
-            })
+        distance, shells = self._spill_shells(
+            gtv_crop, spacing, p_crop, biological_effect_crop, additional_effect_crop, survival_crop,
+        )
         voxel_volume_cc = float(np.prod(spacing) / 1000.0)
         regional_records: list[dict[str, Any]] = []
 
@@ -748,3 +686,97 @@ class Layer32Service:
             InterpretationStatus.PROVISIONAL.value, identifier, case.layer1.run_id,
             str(final_path), payload, warnings,
         )
+
+    def _spill_shells(
+        self, gtv_crop: np.ndarray, spacing: np.ndarray, p_crop: np.ndarray,
+        biological_effect_crop: np.ndarray, additional_effect_crop: np.ndarray,
+        survival_crop: np.ndarray,
+    ) -> tuple[np.ndarray, list[dict[str, Any]]]:
+        """Summarise fixed peri-GTV shells using the original anisotropic EDT in mm.
+
+        Arrays are borrowed. Returning the existing distance map avoids a second
+        allocation for regional summaries. Shell bounds remain (lower, upper]."""
+        distance = ndimage.distance_transform_edt(~gtv_crop, sampling=tuple(spacing))
+        shells = []
+        for lower, upper in ((0.0, 5.0), (5.0, 15.0), (15.0, 30.0)):
+            shell = (~gtv_crop) & (distance > lower) & (distance <= upper)
+            shells.append({
+                "shell_mm": [lower, upper], "voxel_count": int(shell.sum()),
+                "physical_absorbed_dose": endpoint_summary(p_crop[shell], "Gy"),
+                "biological_effect_equivalent_dose": endpoint_summary(biological_effect_crop[shell], "Gy-equivalent"),
+                "additional_model_derived_effect_equivalent_dose": endpoint_summary(additional_effect_crop[shell], "Gy-equivalent"),
+                "final_survival_fraction": endpoint_summary(survival_crop[shell], "fraction"),
+            })
+        return distance, shells
+
+    def _graph_comparison(
+        self, case: ASCENDCase, p_crop: np.ndarray, crop_geometry: dict[str, Any],
+        biological_effect_crop: np.ndarray, additional_effect_crop: np.ndarray,
+        hazard_crop: np.ndarray, baseline_edges: dict[int, dict[str, Any]],
+        biological_edges: dict[int, dict[str, Any]], baseline_graph: dict[str, Any],
+    ) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
+        """Compare stored physical edges with baseline and non-local field summaries.
+
+        Field arguments are borrowed native-crop arrays in z/y/x order. Physical
+        dose is Gy; effect-equivalent fields are Gy-equivalent and hazard is
+        dimensionless. Line profiles remain display-only. Signed shifts and
+        midpoint-sphere definitions retain their original operation order."""
+        edge_records: list[dict[str, Any]] = []
+        profiles: list[dict[str, Any]] = []
+        node_centroids = {
+            str(item["node"]): np.asarray(item["centroid_lps_mm"], dtype=float)
+            for item in (case.layer2_2.result or {}).get("nodes", [])
+        }
+        for stored in (case.layer2_2.result or {}).get("edges", []):
+            edge_id = int(stored["edge_id"])
+            physical = stored.get("ipvdr")
+            baseline = baseline_edges[edge_id]
+            biological = biological_edges[edge_id]
+            shift = biological["ipvdr"] - physical if biological["ipvdr"] is not None and physical is not None else None
+            nonlocal_shift = (
+                biological["ipvdr"] - baseline["ipvdr"]
+                if biological["ipvdr"] is not None and baseline["ipvdr"] is not None else None
+            )
+            physical_valley = stored.get("edge_local_valley_d50_gy")
+            edge_records.append({
+                "edge_id": edge_id, "nodes": stored.get("nodes"), "length_mm": stored.get("length_mm"),
+                "physical_ipvdr": physical,
+                "baseline_lq_effect_equivalent_ipvdr": baseline["ipvdr"],
+                "biological_effect_equivalent_ipvdr": biological["ipvdr"],
+                "biological_ipvdr_shift": shift,
+                "nonlocal_only_ipvdr_shift": nonlocal_shift,
+                "physical_valley_d50_gy": physical_valley,
+                "biological_valley_effect_equivalent_d50_gy": biological["valley_d50"],
+                "valley_effect_shift_gy_equivalent": (
+                    biological["valley_d50"] - physical_valley
+                    if biological["valley_d50"] is not None and physical_valley is not None else None
+                ),
+                "physical_peak_d50_gy": stored.get("edge_peak_d50_gy"),
+                "biological_peak_effect_equivalent_d50_gy": biological["peak_d50"],
+                "interpretation": "signed_shift; negative values indicate biological contrast compression",
+            })
+            first, second = map(str, stored.get("nodes", []))
+            distance, physical_profile = sample_line_lps(p_crop, crop_geometry, node_centroids[first], node_centroids[second])
+            _distance, effect_profile = sample_line_lps(biological_effect_crop, crop_geometry, node_centroids[first], node_centroids[second])
+            _distance, delta_profile = sample_line_lps(additional_effect_crop, crop_geometry, node_centroids[first], node_centroids[second])
+            _distance, hazard_profile = sample_line_lps(hazard_crop, crop_geometry, node_centroids[first], node_centroids[second])
+            profiles.append({
+                "edge_id": edge_id, "nodes": [first, second], "distance_mm": distance.tolist(),
+                "physical_absorbed_dose_gy": physical_profile.tolist(),
+                "biological_effect_equivalent_dose_gy": effect_profile.tolist(),
+                "additional_model_derived_effect_equivalent_dose_gy": delta_profile.tolist(),
+                "cumulative_nonlocal_hazard": hazard_profile.tolist(),
+                "purpose": "visualisation_only_not_ipvdr_calculation",
+            })
+        valid_biological = [item["biological_effect_equivalent_ipvdr"] for item in edge_records if item["biological_effect_equivalent_ipvdr"] is not None]
+        physical_median = (case.layer2_2.result or {}).get("plan_ipvdr", {}).get("primary_median")
+        biological_median = float(np.median(valid_biological)) if valid_biological else None
+        graph_summary = {
+            "physical_plan_ipvdr_median": physical_median,
+            "baseline_lq_effect_equivalent_ipvdr_median": baseline_graph["median"],
+            "biological_effect_equivalent_ipvdr_median": biological_median,
+            "biological_ipvdr_shift": biological_median - physical_median if biological_median is not None and physical_median is not None else None,
+            "nonlocal_only_ipvdr_shift": biological_median - baseline_graph["median"] if biological_median is not None else None,
+            "shift_label": "signed biological iPVDR shift; not assumed to be an uplift",
+        }
+        return graph_summary, edge_records, profiles
