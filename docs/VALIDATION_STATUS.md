@@ -1,6 +1,21 @@
 # Validation status and remaining evidence
 
-## Completed evidence
+## Current computational verification
+
+The architectural refactoring is assessed against source commit `da45258` using
+synthetic fixtures. The local suite passed 404 tests and 40 subtests. Selected
+physical/LQ/MLQ endpoints, native geometry and non-local field bytes matched the
+baseline exactly. The four frozen kernels, integrity contracts and acceptance
+criteria remained byte-identical. See the
+[scientific integrity report](refactoring/SCIENTIFIC_INTEGRITY_REPORT.md) for the
+comparison scope and the [regression record](refactoring/REGRESSION_VERIFICATION.md)
+for platform and CI limitations. These checks do not extend external validation.
+
+## Historical external and release evidence
+
+The observations below are retained from earlier validation records. Their
+external source datasets were not reprocessed during the synthetic refactoring
+audit; they must not be interpreted as new evidence from this branch.
 
 - Frozen Layer 1, Layer 2.1, and Layer 2.2 sources remain byte-identical.
 - Existing PHPROLRT01 Layer 1 dose and masks remain bitwise identical to the validated baseline.
@@ -40,4 +55,13 @@ The boundary-offset result closes the comparative rank-sensitivity question only
 - Test cases for simultaneous integrated, sequential-boost, and composite-dose contexts.
 - At least one approved or formally designated research-reference plan if approval status is relevant to the validation claim.
 
-Layer 3 remains blocked by scope. No BED/EQD2, TCP, NTCP, reaction-diffusion, or bystander implementation has been added.
+## Biological implementation and interpretation
+
+The earlier statement that Layer 3 had no implementation is obsolete. Current
+Layer 3.1 contains fraction-history reconstruction, LQ BED/EQD2, MLQ response,
+modelled therapeutic ratio and TCP services. Layer 3.2 contains the documented
+non-local biological model. Their availability does not establish external
+biological benchmarking, clinical outcome prediction, or NTCP validation.
+Model-specific warnings, applicability gates and parameter provenance remain
+authoritative. See [Layer 3.1 methods](LAYER31_LQ_BED_EQD2.md) and
+[Layer 3.2 scope](LAYER32_NONLOCAL_EFFECT.md).
