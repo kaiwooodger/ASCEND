@@ -4,6 +4,7 @@ D2 and D95 completeness is an ingestion gate, not agreement with a planning
 system. This module reads already parsed records and has no parser dependency.
 """
 from __future__ import annotations
+
 import re
 from typing import Any
 

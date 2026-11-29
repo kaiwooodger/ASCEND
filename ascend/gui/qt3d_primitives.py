@@ -5,7 +5,9 @@ normal ordering are retained from the physical viewer. All entities and buffers
 belong to the supplied Qt parent and must be created on its owning thread.
 """
 from __future__ import annotations
+
 from typing import Any, Protocol
+
 import numpy as np
 from PySide6.Qt3DCore import Qt3DCore
 from PySide6.Qt3DExtras import Qt3DExtras
