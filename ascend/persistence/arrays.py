@@ -5,9 +5,11 @@ dtype coercion and atomic-replacement semantics. This writer preserves its
 existing member order, ZIP metadata and streamed staging behaviour.
 """
 from __future__ import annotations
-from pathlib import Path
+
 import shutil
+from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
 import numpy as np
 from numpy.typing import NDArray
 

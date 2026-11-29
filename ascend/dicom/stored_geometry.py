@@ -4,7 +4,9 @@ This is a representation adapter, not geometry validation or resampling. Callers
 must retain the upstream validation and artifact-hash checks before using it.
 """
 from __future__ import annotations
+
 from typing import Any, TypedDict
+
 import numpy as np
 from numpy.typing import NDArray
 
