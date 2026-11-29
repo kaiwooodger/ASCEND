@@ -382,72 +382,8 @@ def validate_auxiliary_component_dose(
     private_varian_plan = plan_storage_class_uid == VARIAN_PRIVATE_RT_PLAN_STORAGE
     plan_device_types = _validate_varian_private_rtplan(plan) if private_varian_plan else set()
 
-    expected_patient = str(case.case_id or "").strip()
-    dose_patient = _required_text(dose, "PatientID", dose_path)
-    plan_patient = _required_text(plan, "PatientID", plan_path)
-    if dose_patient != plan_patient:
-        raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_SOURCE_PATIENT_MISMATCH: the auxiliary RTDOSE and RTPLAN must have one PatientID."
-        )
-    primary_patient_mismatch = not expected_patient or dose_patient != expected_patient
-    attestation = str(patient_identity_attestation or "").strip()
-    if primary_patient_mismatch and not allow_primary_patient_id_mismatch:
-        raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_PATIENT_MISMATCH: the auxiliary RTDOSE/RTPLAN PatientID differs from the "
-            "primary case. Explicit same-patient attestation is required to continue."
-        )
-    if primary_patient_mismatch and not attestation:
-        raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_PATIENT_ID_ATTESTATION_REQUIRED: record an explicit same-patient attestation."
-        )
-    patient_identity_status = (
-        "WARN_PRIMARY_PATIENT_ID_MISMATCH_OVERRIDDEN"
-        if primary_patient_mismatch else "PASS"
-    )
-
-    dose_uid = _required_text(dose, "SOPInstanceUID", dose_path)
-    plan_uid = _required_text(plan, "SOPInstanceUID", plan_path)
-    primary_manifest = (case.layer1.result or {}).get("manifest") or {}
-    primary_plan_uid = str(primary_manifest.get("rtplan_uid") or "")
-    selected_primary_path = Path(str(case.selected_objects.get("rtplan") or ""))
-    if selected_primary_path.is_file():
-        try:
-            selected_primary_plan = pydicom.dcmread(
-                selected_primary_path, stop_before_pixels=True, specific_tags=["SOPInstanceUID"],
-            )
-        except (OSError, ValueError, pydicom.errors.InvalidDicomError) as exc:
-            raise ComponentDoseValidationError(
-                f"AUXILIARY_COMPONENT_PRIMARY_PLAN_UNREADABLE: {selected_primary_path}"
-            ) from exc
-        selected_primary_uid = str(getattr(selected_primary_plan, "SOPInstanceUID", "") or "")
-        if selected_primary_uid != primary_plan_uid:
-            raise ComponentDoseValidationError(
-                "AUXILIARY_COMPONENT_PRIMARY_VALIDATION_STALE: selected primary RTPLAN "
-                f"{selected_primary_path} has UID {selected_primary_uid}, but validated Layer 1 records "
-                f"UID {primary_plan_uid}. Revalidate the selected LRT DICOM chain before adding cERT."
-            )
-    references = _referenced_plan_identities(dose)
-    if (plan_storage_class_uid, plan_uid) not in references:
-        raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_PLAN_LINK_MISMATCH: the selected cERT RTDOSE does not reference the "
-            f"selected RTPLAN. RTDOSE: {dose_path} (references {sorted(references)}); "
-            f"selected RTPLAN: {plan_path} (class {plan_storage_class_uid}, UID {plan_uid}); "
-            f"validated primary LRT RTPLAN UID: {primary_plan_uid}. Select the RTPLAN referenced by this RTDOSE."
-        )
-    if dose_uid == str(primary_manifest.get("rtdose_uid") or ""):
-        raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT RTDOSE SOP Instance UID "
-            f"{dose_uid} equals the validated primary LRT RTDOSE UID ({dose_path})."
-        )
-    if plan_uid == primary_plan_uid:
-        raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_PRIMARY_PLAN_REUSED: cERT RTPLAN SOP Instance UID "
-            f"{plan_uid} equals the validated primary LRT RTPLAN UID ({plan_path}). "
-            "The two plans cannot be distinguished by their DICOM identity."
-        )
-    if file_hash(dose_path) == (primary_manifest.get("input_file_hashes") or {}).get("rtdose"):
-        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT RTDOSE file duplicates primary LRT.")
-
+    expected_patient, dose_patient, plan_patient, primary_patient_mismatch, attestation, patient_identity_status = _validate_patient_identity(case, dose, plan, dose_path, plan_path, allow_primary_patient_id_mismatch, patient_identity_attestation)
+    dose_uid, plan_uid, primary_manifest = _validate_source_identity(case, dose, plan, dose_path, plan_path, plan_storage_class_uid)
     if str(getattr(dose, "DoseType", "")).upper() != "PHYSICAL":
         raise ComponentDoseValidationError("AUXILIARY_COMPONENT_DOSE_TYPE: DoseType must be PHYSICAL.")
     summation_type = str(getattr(dose, "DoseSummationType", "")).upper()
@@ -515,25 +451,7 @@ def validate_auxiliary_component_dose(
         )
 
     count, plan_evidence = _fraction_count(plan_path, dose_path, fraction_count)
-    try:
-        dose_gy = np.multiply(np.asarray(dose.pixel_array), float(dose.DoseGridScaling), dtype=np.float32)
-    except Exception as exc:
-        raise ComponentDoseValidationError(
-            f"AUXILIARY_COMPONENT_DOSE_DECODE_FAILED: {exc}"
-        ) from exc
-    if dose_gy.ndim != 3 or tuple(dose_gy.shape) != tuple(geometry["shape"]):
-        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_DOSE_SHAPE_INVALID")
-    if not np.isfinite(dose_gy).all() or np.any(dose_gy < 0):
-        raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_DOSE_INVALID: physical dose must be finite and non-negative."
-        )
-    source_voxel_hash = dose_voxel_sha256(dose_gy)
-    primary_voxel_hash = _primary_dose_voxel_sha256(case)
-    if source_voxel_hash == primary_voxel_hash:
-        raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT and LRT physical dose voxel hashes are identical."
-        )
-
+    dose_gy, source_voxel_hash, primary_voxel_hash = _decode_auxiliary_dose(case, dose, geometry)
     identifier = run_id("COMPONENT")
     safe_component = re.sub(r"[^A-Za-z0-9._-]+", "_", component) or "component"
     parent = case.root / "validated" / "components" / safe_component
@@ -826,3 +744,112 @@ def load_auxiliary_component_dose(result_path: str | Path) -> tuple[dict[str, An
         finally:
             availability._mmap.close()
     return payload, dose
+
+
+def _validate_patient_identity(case: ASCENDCase, dose: Any, plan: Any, dose_path: Path, plan_path: Path, allow_primary_patient_id_mismatch: bool, patient_identity_attestation: str | None) -> tuple[str, str, str, bool, str, str]:
+    """Require a consistent source PatientID and explicit attestation for a primary mismatch.
+
+    Returns source identifiers and the unchanged provenance status. The source
+    pair may never disagree; attestation applies only against the primary case.
+    ComponentDoseValidationError retains the original code and check order."""
+    expected_patient = str(case.case_id or "").strip()
+    dose_patient = _required_text(dose, "PatientID", dose_path)
+    plan_patient = _required_text(plan, "PatientID", plan_path)
+    if dose_patient != plan_patient:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_SOURCE_PATIENT_MISMATCH: the auxiliary RTDOSE and RTPLAN must have one PatientID."
+        )
+    primary_patient_mismatch = not expected_patient or dose_patient != expected_patient
+    attestation = str(patient_identity_attestation or "").strip()
+    if primary_patient_mismatch and not allow_primary_patient_id_mismatch:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PATIENT_MISMATCH: the auxiliary RTDOSE/RTPLAN PatientID differs from the "
+            "primary case. Explicit same-patient attestation is required to continue."
+        )
+    if primary_patient_mismatch and not attestation:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PATIENT_ID_ATTESTATION_REQUIRED: record an explicit same-patient attestation."
+        )
+    patient_identity_status = (
+        "WARN_PRIMARY_PATIENT_ID_MISMATCH_OVERRIDDEN"
+        if primary_patient_mismatch else "PASS"
+    )
+    return expected_patient, dose_patient, plan_patient, primary_patient_mismatch, attestation, patient_identity_status
+
+
+def _validate_source_identity(case: ASCENDCase, dose: Any, plan: Any, dose_path: Path, plan_path: Path, plan_storage_class_uid: str) -> tuple[str, str, dict[str, Any]]:
+    """Require distinct auxiliary objects linked to the selected RTPLAN.
+
+    The current primary plan UID and file hash are checked before dose decoding.
+    This does not infer registration or accept a reused primary dose. DICOM read
+    errors and identity failures retain their existing controlled exceptions."""
+    dose_uid = _required_text(dose, "SOPInstanceUID", dose_path)
+    plan_uid = _required_text(plan, "SOPInstanceUID", plan_path)
+    primary_manifest = (case.layer1.result or {}).get("manifest") or {}
+    primary_plan_uid = str(primary_manifest.get("rtplan_uid") or "")
+    selected_primary_path = Path(str(case.selected_objects.get("rtplan") or ""))
+    if selected_primary_path.is_file():
+        try:
+            selected_primary_plan = pydicom.dcmread(
+                selected_primary_path, stop_before_pixels=True, specific_tags=["SOPInstanceUID"],
+            )
+        except (OSError, ValueError, pydicom.errors.InvalidDicomError) as exc:
+            raise ComponentDoseValidationError(
+                f"AUXILIARY_COMPONENT_PRIMARY_PLAN_UNREADABLE: {selected_primary_path}"
+            ) from exc
+        selected_primary_uid = str(getattr(selected_primary_plan, "SOPInstanceUID", "") or "")
+        if selected_primary_uid != primary_plan_uid:
+            raise ComponentDoseValidationError(
+                "AUXILIARY_COMPONENT_PRIMARY_VALIDATION_STALE: selected primary RTPLAN "
+                f"{selected_primary_path} has UID {selected_primary_uid}, but validated Layer 1 records "
+                f"UID {primary_plan_uid}. Revalidate the selected LRT DICOM chain before adding cERT."
+            )
+    references = _referenced_plan_identities(dose)
+    if (plan_storage_class_uid, plan_uid) not in references:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PLAN_LINK_MISMATCH: the selected cERT RTDOSE does not reference the "
+            f"selected RTPLAN. RTDOSE: {dose_path} (references {sorted(references)}); "
+            f"selected RTPLAN: {plan_path} (class {plan_storage_class_uid}, UID {plan_uid}); "
+            f"validated primary LRT RTPLAN UID: {primary_plan_uid}. Select the RTPLAN referenced by this RTDOSE."
+        )
+    if dose_uid == str(primary_manifest.get("rtdose_uid") or ""):
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT RTDOSE SOP Instance UID "
+            f"{dose_uid} equals the validated primary LRT RTDOSE UID ({dose_path})."
+        )
+    if plan_uid == primary_plan_uid:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PRIMARY_PLAN_REUSED: cERT RTPLAN SOP Instance UID "
+            f"{plan_uid} equals the validated primary LRT RTPLAN UID ({plan_path}). "
+            "The two plans cannot be distinguished by their DICOM identity."
+        )
+    if file_hash(dose_path) == (primary_manifest.get("input_file_hashes") or {}).get("rtdose"):
+        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT RTDOSE file duplicates primary LRT.")
+    return dose_uid, plan_uid, primary_manifest
+
+
+def _decode_auxiliary_dose(case: ASCENDCase, dose: Any, geometry: dict[str, Any]) -> tuple[np.ndarray, str, str]:
+    """Decode physical Gy once as float32 and reject invalid or reused voxel fields.
+
+    The multiplication order, shape check and voxel hash are unchanged. The
+    returned array is owned by the caller; no additional full-volume copy is
+    introduced. Decode failures remain ComponentDoseValidationError instances."""
+    try:
+        dose_gy = np.multiply(np.asarray(dose.pixel_array), float(dose.DoseGridScaling), dtype=np.float32)
+    except Exception as exc:
+        raise ComponentDoseValidationError(
+            f"AUXILIARY_COMPONENT_DOSE_DECODE_FAILED: {exc}"
+        ) from exc
+    if dose_gy.ndim != 3 or tuple(dose_gy.shape) != tuple(geometry["shape"]):
+        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_DOSE_SHAPE_INVALID")
+    if not np.isfinite(dose_gy).all() or np.any(dose_gy < 0):
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_DOSE_INVALID: physical dose must be finite and non-negative."
+        )
+    source_voxel_hash = dose_voxel_sha256(dose_gy)
+    primary_voxel_hash = _primary_dose_voxel_sha256(case)
+    if source_voxel_hash == primary_voxel_hash:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT and LRT physical dose voxel hashes are identical."
+        )
+    return dose_gy, source_voxel_hash, primary_voxel_hash

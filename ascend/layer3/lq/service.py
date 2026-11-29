@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
@@ -15,7 +15,7 @@ from ascend.models.case import ASCENDCase, LayerRun
 from ascend.models.status import CalculationStatus, InterpretationStatus
 from ascend.treatment.models import TreatmentContext
 from ascend.validation.provenance import base_provenance, canonical_hash, file_hash, run_id
-from ascend.layer3.history import GateResult, reconstruct_fraction_history
+from ascend.layer3.history import GateResult, FractionHistoryBuild, reconstruct_fraction_history
 from ascend.layer3.layer1_handoff import load_masks, load_result
 from ascend.layer1.coverage_scope import selected_module3_mask_keys
 from ascend.layer1.component_dose import ComponentDoseValidationError, verify_roi_scoped_component_for_case
@@ -79,6 +79,21 @@ def _stable_fraction_history_identity(history: dict[str, Any]) -> dict[str, Any]
             for event in history.get("events", [])
         ],
     }
+
+
+class FractionResponseStage(NamedTuple):
+    """Separate scientific branches and shared tumour state without copying arrays.
+
+    Dictionary fields retain the existing external JSON schemas. Tumour state is
+    internal borrowed state used by TCP and comparison calculations; it is not
+    itself serialised as a result branch.
+    """
+    tumour_state: dict[str, Any] | None
+    tumour: dict[str, Any]
+    therapeutic_ratio: dict[str, Any]
+    tcp: dict[str, Any]
+    alpha_beta_sensitivity: dict[str, Any]
+    scenario_matrix: dict[str, Any]
 
 
 class Layer31Service:
@@ -467,53 +482,10 @@ class Layer31Service:
         layer1, masks = self._load_required_masks(case)
         treatment_context = TreatmentContext.from_case(case.configuration, layer1.get("manifest", {}))
         fraction_history = history_build.history
-        tumour_state = None
-        if fraction_history is not None:
-            layer31b, tumour_state = run_fraction_resolved_tumour_response(
-                case, basis, layer1, masks, fraction_history, identifier,
-                materialise_fields=case.configuration.layer31_materialise_full_maps_on_run and not roi_scoped_coverage,
-            )
-            layer31c = run_fraction_resolved_therapeutic_ratio(case, tumour_state, layer1, masks)
-            layer31d = run_layer31d_tcp(
-                case, basis, layer1, masks, tumour_state, identifier,
-                materialise_fields=case.configuration.layer31_materialise_full_maps_on_run and not roi_scoped_coverage,
-            )
-            alpha_beta_sensitivity = run_tumour_alpha_beta_sensitivity(
-                case, masks, fraction_history, tumour_state,
-            )
-            if case.configuration.layer31_sensitivity_sweep_enabled:
-                scenario_matrix = run_sensitivity_scenario_matrix(case, masks, fraction_history)
-                scenario_matrix["enabled"] = True
-            else:
-                scenario_matrix = {
-                    "status": "NOT_ASSESSED", "calculation_status": "not_run",
-                    "applicability_status": "NOT_ASSESSED",
-                    "reason": "SENSITIVITY_SWEEP_DISABLED", "records": [], "enabled": False,
-                }
-        else:
-            reason = history_build.reason or "BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED"
-            layer31b = self._blocked_fraction_formalism(
-                MLQ_FORMALISM_ID, MLQ_FORMALISM_VERSION, reason,
-                history_build.gate_results,
-            )
-            layer31c = self._blocked_fraction_formalism(
-                TR_FORMALISM_ID, TR_FORMALISM_VERSION,
-                "TUMOUR_MLQ_RESULT_UNAVAILABLE", history_build.gate_results,
-            )
-            layer31d = {
-                "status": "BLOCKED", "calculation_status": "blocked", "applicability_status": "BLOCKED",
-                "interpretation_status": "not_interpretable", "reason": "VALID_LAYER_3_1B_SURVIVAL_FAILED",
-                "blocking_reasons": ["VALID_LAYER_3_1B_SURVIVAL_FAILED"], "gate_results": [], "warnings": [],
-            }
-            scenario_matrix = {
-                "status": "BLOCKED", "applicability_status": "BLOCKED",
-                "reason": reason, "records": [],
-            }
-            alpha_beta_sensitivity = {
-                "status": "BLOCKED", "calculation_status": "blocked", "applicability_status": "BLOCKED",
-                "reason": reason, "records": [],
-                "enabled": bool(case.configuration.layer31_tumour_alpha_beta_sensitivity.get("enabled")),
-            }
+        responses = self._run_fraction_responses(
+            case, basis, layer1, masks, history_build, identifier, roi_scoped_coverage,
+        )
+        tumour_state, layer31b, layer31c, layer31d, alpha_beta_sensitivity, scenario_matrix = responses
         research_associations = research_association_record(
             case.layer2_1.result, layer31b, layer31c, case.layer2_2.result,
         )
@@ -723,6 +695,66 @@ class Layer31Service:
             assignment_error if payload["calculation_status"] == "blocked" else None,
         )
 
+    def _run_fraction_responses(
+        self, case: ASCENDCase, basis: LQBiologicalBasis, layer1: dict[str, Any],
+        masks: dict[str, np.ndarray], history_build: FractionHistoryBuild,
+        identifier: str, roi_scoped_coverage: bool,
+    ) -> FractionResponseStage:
+        """Execute fraction-dependent branches in the established biological order.
+
+        Shared basis/history arrays remain borrowed. A missing fraction history
+        publishes the existing blocked branch records; it never substitutes a
+        physical-dose approximation. Full-field materialisation remains gated."""
+        fraction_history = history_build.history
+        tumour_state = None
+        if fraction_history is not None:
+            layer31b, tumour_state = run_fraction_resolved_tumour_response(
+                case, basis, layer1, masks, fraction_history, identifier,
+                materialise_fields=case.configuration.layer31_materialise_full_maps_on_run and not roi_scoped_coverage,
+            )
+            layer31c = run_fraction_resolved_therapeutic_ratio(case, tumour_state, layer1, masks)
+            layer31d = run_layer31d_tcp(
+                case, basis, layer1, masks, tumour_state, identifier,
+                materialise_fields=case.configuration.layer31_materialise_full_maps_on_run and not roi_scoped_coverage,
+            )
+            alpha_beta_sensitivity = run_tumour_alpha_beta_sensitivity(
+                case, masks, fraction_history, tumour_state,
+            )
+            if case.configuration.layer31_sensitivity_sweep_enabled:
+                scenario_matrix = run_sensitivity_scenario_matrix(case, masks, fraction_history)
+                scenario_matrix["enabled"] = True
+            else:
+                scenario_matrix = {
+                    "status": "NOT_ASSESSED", "calculation_status": "not_run",
+                    "applicability_status": "NOT_ASSESSED",
+                    "reason": "SENSITIVITY_SWEEP_DISABLED", "records": [], "enabled": False,
+                }
+        else:
+            reason = history_build.reason or "BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED"
+            layer31b = self._blocked_fraction_formalism(
+                MLQ_FORMALISM_ID, MLQ_FORMALISM_VERSION, reason,
+                history_build.gate_results,
+            )
+            layer31c = self._blocked_fraction_formalism(
+                TR_FORMALISM_ID, TR_FORMALISM_VERSION,
+                "TUMOUR_MLQ_RESULT_UNAVAILABLE", history_build.gate_results,
+            )
+            layer31d = {
+                "status": "BLOCKED", "calculation_status": "blocked", "applicability_status": "BLOCKED",
+                "interpretation_status": "not_interpretable", "reason": "VALID_LAYER_3_1B_SURVIVAL_FAILED",
+                "blocking_reasons": ["VALID_LAYER_3_1B_SURVIVAL_FAILED"], "gate_results": [], "warnings": [],
+            }
+            scenario_matrix = {
+                "status": "BLOCKED", "applicability_status": "BLOCKED",
+                "reason": reason, "records": [],
+            }
+            alpha_beta_sensitivity = {
+                "status": "BLOCKED", "calculation_status": "blocked", "applicability_status": "BLOCKED",
+                "reason": reason, "records": [],
+                "enabled": bool(case.configuration.layer31_tumour_alpha_beta_sensitivity.get("enabled")),
+            }
+        return FractionResponseStage(tumour_state, layer31b, layer31c, layer31d, alpha_beta_sensitivity, scenario_matrix)
+
     def materialise_visualisation_fields(self, case: ASCENDCase) -> dict[str, Any]:
         """Publish optional full-volume fields for a completed stored run.
 
@@ -739,52 +771,9 @@ class Layer31Service:
         branch_a = result.get("layer3_1a_conventional_lq") or {}
         branch_b = result.get("layer3_1b_high_dose_sfrt_response") or {}
         branch_d = result.get("layer3_1d_tumour_control_probability") or {}
-        spatial_artifact = branch_a.get("artifacts") or {}
-        survival_artifact = branch_b.get("artifacts") or {}
-        tcp_artifact = branch_d.get("artifacts") or {}
-        spatial_path = Path(str(spatial_artifact.get("spatial_fields_path") or ""))
-        survival_path = Path(str(survival_artifact.get("survival_fields_path") or ""))
-        tcp_path = Path(str(tcp_artifact.get("tcp_fields_path") or ""))
-        spatial_archive_current = (
-            spatial_path.is_file()
-            and file_hash(spatial_path) == spatial_artifact.get("spatial_fields_sha256")
+        spatial_current, survival_current, tcp_current, survival_required, tcp_required = self._stored_field_state(
+            result, branch_a, branch_b, branch_d,
         )
-        physical_reference = spatial_artifact.get("physical_course_dose_reference") or {}
-        physical_reference_path = Path(str(physical_reference.get("basis_cache_path") or "")) / "pq_basis.npz"
-        spatial_current = spatial_archive_current and physical_reference_path.is_file()
-        if spatial_artifact.get("spatial_fields_path") and not spatial_archive_current:
-            raise ValueError("Layer 3.1 spatial field archive is missing or its hash differs.")
-        survival_required = branch_b.get("applicability_status") == "APPLICABLE"
-        normal_mlq_required = (
-            (result.get("layer3_1c_modelled_therapeutic_ratio") or {}).get("applicability_status") == "APPLICABLE"
-        )
-        normal_mlq_stored = False
-        if survival_path.is_file():
-            try:
-                with np.load(survival_path, allow_pickle=False) as survival_archive:
-                    normal_mlq_stored = "voxel_survival_MLQ_normal_tissue" in survival_archive.files
-            except (OSError, ValueError):
-                normal_mlq_stored = False
-        survival_archive_current = (
-            survival_path.is_file()
-            and file_hash(survival_path) == survival_artifact.get("survival_fields_sha256")
-        )
-        survival_current = (
-            not survival_required
-            or (
-                survival_archive_current
-                and (not normal_mlq_required or normal_mlq_stored)
-            )
-        )
-        if survival_artifact.get("survival_fields_path") and not survival_archive_current:
-            raise ValueError("Layer 3.1 survival field archive is missing or its hash differs.")
-        tcp_required = branch_d.get("applicability_status") == "APPLICABLE"
-        tcp_current = (
-            not tcp_required
-            or (tcp_path.is_file() and file_hash(tcp_path) == tcp_artifact.get("tcp_fields_sha256"))
-        )
-        if tcp_artifact.get("tcp_fields_path") and not tcp_current:
-            raise ValueError("Layer 3.1D TCP field archive is missing or its hash differs.")
         if spatial_current and survival_current and tcp_current:
             return result
 
@@ -851,6 +840,63 @@ class Layer31Service:
         case.layer3_1.result = result
         case.save()
         return result
+
+    def _stored_field_state(
+        self, result: dict[str, Any], branch_a: dict[str, Any],
+        branch_b: dict[str, Any], branch_d: dict[str, Any],
+    ) -> tuple[bool, bool, bool, bool, bool]:
+        """Check stored archive hashes and required members before field regeneration.
+
+        Returns current-state flags followed by survival/TCP requirements. Missing
+        or corrupt declared artifacts raise the original ValueError; no fields
+        are recalculated or written by this stage."""
+        spatial_artifact = branch_a.get("artifacts") or {}
+        survival_artifact = branch_b.get("artifacts") or {}
+        tcp_artifact = branch_d.get("artifacts") or {}
+        spatial_path = Path(str(spatial_artifact.get("spatial_fields_path") or ""))
+        survival_path = Path(str(survival_artifact.get("survival_fields_path") or ""))
+        tcp_path = Path(str(tcp_artifact.get("tcp_fields_path") or ""))
+        spatial_archive_current = (
+            spatial_path.is_file()
+            and file_hash(spatial_path) == spatial_artifact.get("spatial_fields_sha256")
+        )
+        physical_reference = spatial_artifact.get("physical_course_dose_reference") or {}
+        physical_reference_path = Path(str(physical_reference.get("basis_cache_path") or "")) / "pq_basis.npz"
+        spatial_current = spatial_archive_current and physical_reference_path.is_file()
+        if spatial_artifact.get("spatial_fields_path") and not spatial_archive_current:
+            raise ValueError("Layer 3.1 spatial field archive is missing or its hash differs.")
+        survival_required = branch_b.get("applicability_status") == "APPLICABLE"
+        normal_mlq_required = (
+            (result.get("layer3_1c_modelled_therapeutic_ratio") or {}).get("applicability_status") == "APPLICABLE"
+        )
+        normal_mlq_stored = False
+        if survival_path.is_file():
+            try:
+                with np.load(survival_path, allow_pickle=False) as survival_archive:
+                    normal_mlq_stored = "voxel_survival_MLQ_normal_tissue" in survival_archive.files
+            except (OSError, ValueError):
+                normal_mlq_stored = False
+        survival_archive_current = (
+            survival_path.is_file()
+            and file_hash(survival_path) == survival_artifact.get("survival_fields_sha256")
+        )
+        survival_current = (
+            not survival_required
+            or (
+                survival_archive_current
+                and (not normal_mlq_required or normal_mlq_stored)
+            )
+        )
+        if survival_artifact.get("survival_fields_path") and not survival_archive_current:
+            raise ValueError("Layer 3.1 survival field archive is missing or its hash differs.")
+        tcp_required = branch_d.get("applicability_status") == "APPLICABLE"
+        tcp_current = (
+            not tcp_required
+            or (tcp_path.is_file() and file_hash(tcp_path) == tcp_artifact.get("tcp_fields_sha256"))
+        )
+        if tcp_artifact.get("tcp_fields_path") and not tcp_current:
+            raise ValueError("Layer 3.1D TCP field archive is missing or its hash differs.")
+        return spatial_current, survival_current, tcp_current, survival_required, tcp_required
 
     def parameter_sweep(self, case: ASCENDCase, roi_identity: dict[str, Any], alpha_beta_values: Any) -> dict[str, Any]:
         """Handle parameter sweep for the enclosing ASCEND workflow."""
