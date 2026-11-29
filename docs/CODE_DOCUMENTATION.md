@@ -1,13 +1,14 @@
-# ASCEND Code Documentation Baseline
+# ASCEND code documentation and interface map
 
 ## Scope
 
-ASCEND 2.4.2 production code is documented at three levels:
-
-1. Every unlocked Python module has a module contract.
-2. Every public Python class, function, and method has an interface docstring.
-3. Safety-critical implementation boundaries have rationale comments explaining
-   decisions that cannot be inferred safely from syntax alone.
+ASCEND 2.4.2 uses module contracts, interface docstrings and comments explaining
+non-obvious scientific, identity and persistence constraints. The architectural
+audit found documentation gaps; the previous claim that every public interface
+was documented was incorrect. Module documentation is present throughout the
+unlocked production package, but presence alone does not establish adequacy.
+Measured coverage and the remaining symbol inventory are recorded in the
+[documentation audit](refactoring/DOCUMENTATION_AUDIT.md).
 
 The optional browser client also contains boundary comments. It gathers inputs
 and presents stored controller results; it does not implement scientific
@@ -26,6 +27,12 @@ calculations.
 | `ascend/gui` | Native Qt input and physical evidence presentation | Dose, DVH, PVDR, or biological calculation |
 | `ascend/web` | Optional localhost controller adapter | Independent scientific logic |
 | `ascend/validation` | Independent verification and comparison workstreams | Mutation of validated results |
+| `ascend/persistence` | Deterministic, dtype-preserving biological array archives | Scientific calculation or atomic case publication |
+| `ascend/visualization` | Stored biological-field adaptation and rendering | Recalculation of authoritative scientific endpoints |
+
+The controller retains its public entry points. Its internal case selection,
+configuration, auxiliary-dose registration and downstream dispatch boundaries
+are described in the [architecture decisions](refactoring/ARCHITECTURE_DECISIONS.md).
 
 ## Locked scientific source policy
 
@@ -61,30 +68,40 @@ Critical documented invariants include:
 - Cache artifacts are hash-verified and materialised without hard links.
 - Formal runs and cache entries are atomically published.
 - Layer 2.2 unvalidated spacing is outside scope, not invalid DICOM geometry.
-- Layer 3.1 contains no active scientific implementation or result migration.
-- Layer 3.2 fails closed while the replacement Layer 3.1 contract is undefined.
+- Layer 3.1 implements gated fraction-resolved LQ, MLQ, modelled therapeutic
+  ratio and TCP pathways. Computational verification does not establish clinical
+  validity of their parameters or predictions.
+- Layer 3.2 implements a hypothesis-generating non-local model with explicit
+  domain, applicability and interpretation restrictions.
 - GUI and browser code present stored results and never calculate science.
 
 ## Coverage maintenance
 
-Run the deterministic documentation audit/fill utility after adding unlocked
-Python modules or public interfaces:
+Inspect documentation coverage and enforce the baseline ratchet after adding
+unlocked Python modules or interfaces:
 
 ```bash
-python3 tools/document_python_interfaces.py
+python tools/audit_architecture.py architecture.json
+python tools/check_architecture.py
 ```
 
-The utility excludes `ascend/scientific/legacy` by design. Generated baseline
-docstrings must be replaced with domain-specific contracts when an interface has
-scientific, safety, provenance, or workflow significance.
+The audit requires the `audit` development extra. It reports module, public and
+private definition documentation separately. The architecture check rejects new
+undocumented definitions and protects frozen-source hashes; it does not certify
+existing prose or eliminate recorded debt. Do not use the historical autofill
+utility to substitute generic descriptions for scientific contracts.
 
 ## Verification
 
-Documentation-only releases require:
+Documentation changes require compilation, boundary checks and frozen-source
+integrity verification. Changes to executable examples also require their
+associated tests. The normal contribution gates remain in force:
 
 ```bash
-python3 -m compileall -q ascend benchmarks run_ascend.py tools
-PYTHONPATH=. QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -t .
+python -m compileall -q ascend tests tools
+python tools/audit_repository_boundary.py
+python tools/check_architecture.py
+QT_QPA_PLATFORM=offscreen python -m pytest -q
 ```
 
 The locked scientific hashes must also match the values enforced by the source
