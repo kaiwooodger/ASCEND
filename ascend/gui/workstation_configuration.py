@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QComboBox, QLineEdit, QMessageBox
 
 from ascend.gui.workstation_widgets import set_table as _set_table
 from ascend.layer3.nonlocal_effect.models import resolved_parameters
+from ascend.models.case import ASCENDCase
 from ascend.models.config import CaseConfiguration, Prescription
 from ascend.treatment.models import TreatmentComponent
 from ascend.workflow.preferences import protocol_endpoint_record
@@ -296,204 +297,7 @@ class WorkstationConfigurationMixin:
                 QMessageBox.critical(self, "ASCEND", "Import a case first.")
             return False
         try:
-            roles = self._staged_structure_roles()
-            fractions = self._integer(self.fractions.currentText())
-            previous = case.configuration
-            layer32_parameters = resolved_parameters(previous.layer32_parameters)
-            layer32_parameters.update(
-                {
-                    "alpha_per_gy": self._number(self.layer32_alpha.text()),
-                    "beta_per_gy2": self._number(self.layer32_beta.text()),
-                    "nonlocal_scaling": self._number(self.layer32_scaling.text()),
-                    "pde_steps": self._integer(self.layer32_steps.text()),
-                    "pde_dt": self._number(self.layer32_dt.text()),
-                    "model_grid_target_spacing_mm": self._number(self.layer32_grid_spacing.text()),
-                    "model_domain_margin_mm": self._number(self.layer32_margin.text()),
-                }
-            )
-            layer32_parameters = resolved_parameters(layer32_parameters)
-            layer32_sensitivity = {
-                "enabled": self.layer32_ab_sensitivity_mode.currentData() == "manual",
-                "tumour_site": self.layer32_ab_tumour_site.text().strip(),
-                "minimum_alpha_beta_gy": self._number(self.layer32_ab_minimum.text()),
-                "maximum_alpha_beta_gy": self._number(self.layer32_ab_maximum.text()),
-                "sample_count": self._integer(self.layer32_ab_samples.text()),
-                "parameter_scaling": self.layer32_ab_scaling.currentData(),
-                "source": self.layer32_ab_source.text().strip(),
-            }
-            protocol_native_endpoints = [dict(item) for item in self._protocol_endpoint_entries]
-            layer1_rasterisation_rois = [
-                {"rtstruct_sop_instance_uid": str(item["rtstruct_sop_instance_uid"]), "roi_number": int(item["roi_number"])}
-                for item in self._layer1_rasterisation_entries
-            ]
-            layer21_oar_geometry_rois = [
-                {
-                    "rtstruct_sop_instance_uid": str(item["rtstruct_sop_instance_uid"]),
-                    "roi_number": int(item["roi_number"]),
-                    "classification": str(item["classification"]),
-                }
-                for item in self._oar_entries
-            ]
-            layer31c_oar_rois = [
-                {"rtstruct_sop_instance_uid": str(item["rtstruct_sop_instance_uid"]), "roi_number": int(item["roi_number"])}
-                for item in self._layer31c_oar_entries
-            ]
-            tumour_scenario = self.layer31_tumour_scenario.currentText()
-            normal_scenario = self.layer31_normal_scenario.currentText()
-            tumour_parameters = self._layer31_kinetic_parameters(self.layer31_tumour_kinetics, tumour_scenario, "tumour")
-            normal_parameters = self._layer31_kinetic_parameters(self.layer31_normal_kinetics, normal_scenario, "normal_cell")
-            alpha_beta_sensitivity: dict[str, Any] = {
-                "enabled": self.layer31_ab_sensitivity_enabled.isChecked(),
-            }
-            if self.layer31_ab_sensitivity_enabled.isChecked():
-                minimum_alpha_beta = self._number(self.layer31_ab_minimum.text())
-                maximum_alpha_beta = self._number(self.layer31_ab_maximum.text())
-                sample_count = self._integer(self.layer31_ab_samples.text())
-                tumour_site = self.layer31_ab_tumour_site.text().strip()
-                sensitivity_source = self.layer31_ab_source.text().strip()
-                if not tumour_site:
-                    raise ValueError("Tumour alpha/beta sensitivity requires a tumour site.")
-                if not sensitivity_source:
-                    raise ValueError("Tumour alpha/beta sensitivity requires a source or exploratory rationale.")
-                if (
-                    minimum_alpha_beta is None or maximum_alpha_beta is None
-                    or minimum_alpha_beta <= 0 or maximum_alpha_beta <= minimum_alpha_beta
-                ):
-                    raise ValueError("Tumour alpha/beta sensitivity requires 0 < minimum < maximum.")
-                if sample_count is None or sample_count < 2 or sample_count > 101:
-                    raise ValueError("Tumour alpha/beta sensitivity sample count must be between 2 and 101.")
-                alpha_beta_sensitivity.update({
-                    "tumour_site": tumour_site,
-                    "minimum_alpha_beta_gy": minimum_alpha_beta,
-                    "maximum_alpha_beta_gy": maximum_alpha_beta,
-                    "sample_count": sample_count,
-                    "parameter_scaling": str(self.layer31_ab_scaling.currentData()),
-                    "source": sensitivity_source,
-                })
-            warning_mode = str(self.layer31_high_dose_criterion.currentData())
-            warning_threshold = None
-            warning_source = None
-            if warning_mode != "not_configured":
-                warning_threshold = self._number(self.layer31_high_dose_threshold.text())
-                warning_source = self.layer31_high_dose_source.text().strip()
-                if warning_threshold is None or warning_threshold <= 0:
-                    raise ValueError("The Dose-effect conversion warning criterion requires a positive Gy/fraction threshold.")
-                if warning_mode == "literature_sensitivity" and not warning_source:
-                    raise ValueError("A literature-defined warning criterion requires a citation and reproduction context.")
-                if not warning_source:
-                    warning_source = "user_defined_operational_warning_threshold_not_biological_cutoff"
-            visualisation_settings = dict(previous.layer31_visualisation_settings)
-            visualisation_settings["lq_high_dose_warning_criterion"] = {
-                "mode": warning_mode,
-                "threshold_gy_per_fraction": warning_threshold,
-                "source": warning_source,
-                "formalism_switching": False,
-            }
-            comparator_schedule: dict[str, Any] = {}
-            if self.layer31_tr_enabled.isChecked():
-                comparator_count = self._integer(self.layer31_tr_fraction_count.text())
-                comparator_time = self._number(self.layer31_tr_delivery_time.text())
-                if comparator_count is None or comparator_count <= 0 or comparator_time is None or comparator_time < 0:
-                    raise ValueError("The therapeutic-ratio comparator requires positive fractions and a non-negative delivery time.")
-                comparator_schedule = {
-                    "schedule_type": "explicit_matched_uniform_schedule",
-                    "fraction_count": comparator_count,
-                    "delivery_time": comparator_time,
-                    "source": self.layer31_tr_source.text().strip() or "explicit_case_configuration",
-                }
-            tcp_parameters: dict[str, Any] = {}
-            tcp_density_text = self.layer31_tcp_density.text().strip()
-            if tcp_density_text or self.layer31_tcp_source.text().strip() or self.layer31_tcp_parameter_set.text().strip():
-                tcp_density = self._number(tcp_density_text)
-                if tcp_density is None or tcp_density <= 0:
-                    raise ValueError("Tumour control probability requires a positive clonogen density.")
-                tcp_parameters = {
-                    "clonogen_density_per_cm3": tcp_density,
-                    "units": self.layer31_tcp_units.currentText(),
-                    "source": self.layer31_tcp_source.text().strip(),
-                    "parameter_set_id": self.layer31_tcp_parameter_set.text().strip(),
-                    "repopulation_enabled": self.layer31_tcp_repopulation.isChecked(),
-                    "sensitivity_enabled": self.layer31_tcp_sensitivity.isChecked(),
-                }
-                if self.layer31_tcp_repopulation.isChecked():
-                    tcp_parameters.update(
-                        {
-                            "overall_treatment_time_days": self._number(self.layer31_tcp_overall_time.text()),
-                            "kickoff_time_days": self._number(self.layer31_tcp_kickoff.text()),
-                            "potential_doubling_time_days": self._number(self.layer31_tcp_doubling.text()),
-                        }
-                    )
-                if self.layer31_tcp_sensitivity.isChecked():
-                    try:
-                        tcp_parameters["sensitivity_clonogen_density_values"] = [
-                            float(item.strip()) for item in self.layer31_tcp_sensitivity_values.text().split(",") if item.strip()
-                        ]
-                    except ValueError as exc:
-                        raise ValueError("Tumour control probability sensitivity densities must be comma-separated numbers.") from exc
-            configuration = CaseConfiguration(
-                treatment_delivery_mode=self.mode.currentText(),
-                treatment_approach=str(self.treatment_approach.currentData()),
-                dose_context=self.dose_context.currentText(),
-                prescriptions={
-                    "Rx_L": Prescription(self._number(self.rx_l.currentText()), fractions, self.rx_l_source.currentText()),
-                    "Rx_H": Prescription(self._number(self.rx_h.currentText()), fractions, self.rx_h_source.currentText()),
-                },
-                fractionation={"fractions": fractions} if fractions is not None else {},
-                structure_roles=roles,
-                validation_structures=[item.strip() for item in self.validation_structures.text().split(",") if item.strip()],
-                protocol_id=self.protocol_id.text().strip() or None,
-                protocol_context={
-                    "prescriptions_confirmed": self.confirm_prescriptions.isChecked(),
-                    "roles_confirmed": self.confirm_roles.isChecked(),
-                    "dose_object_confirmed": self.confirm_dose.isChecked(),
-                    "valley_confirmed": self.confirm_valley.isChecked(),
-                },
-                protocol_native_endpoints=protocol_native_endpoints,
-                layer1_rasterisation_rois=layer1_rasterisation_rois,
-                layer21_oar_geometry_rois=layer21_oar_geometry_rois,
-                layer31c_oar_rois=layer31c_oar_rois,
-                oar_structures=[],
-                equal_prescriptions_protocol_confirmed=self.confirm_equal.isChecked(),
-                partial_volume_only=self.mode.currentText() == "partial_volume_lrt",
-                valley_definition_source=previous.valley_definition_source,
-                valley_overlap_tolerance_pct=previous.valley_overlap_tolerance_pct,
-                tps_metrics_csv=self.tps_csv.text().strip() or None,
-                treatment_components=[dict(item) for item in self._treatment_component_entries],
-                selected_treatment_component_id=self.analysis_component.currentData(),
-                prescription_context=previous.prescription_context,
-                supporting_outputs_enabled=self.supporting_outputs_enabled.isChecked(),
-                supporting_output_categories=[
-                    category for category, checkbox in self.supporting_output_checks.items() if checkbox.isChecked()
-                ],
-                pdf_report_options=[
-                    option for option, checkbox in self.pdf_report_checks.items() if checkbox.isChecked()
-                ],
-                layer31_roi_parameters=[dict(item) for item in self._layer31_roi_entries],
-                layer31_component_sources=[dict(item) for item in self._layer31_component_entries],
-                layer31_lq_high_dose_warning_gy_per_fraction=warning_threshold,
-                layer31_mlq_tumour_parameters=tumour_parameters,
-                layer31_mlq_normal_parameters=normal_parameters,
-                layer31_tumour_scenario=None if tumour_scenario == "Not configured" else tumour_scenario,
-                layer31_normal_scenario=None if normal_scenario == "Not configured" else normal_scenario,
-                layer31_tr_reference_schedule=comparator_schedule,
-                layer31_paired_course_reference_result_path=self.layer31_paired_course_path.text().strip() or None,
-                layer31_incremental_lrt_enabled=self.layer31_incremental_lrt_enabled.isChecked(),
-                layer31_tcp_parameters=tcp_parameters,
-                layer31_visualisation_settings=visualisation_settings,
-                layer31_materialise_full_maps_on_run=previous.layer31_materialise_full_maps_on_run,
-                layer31_sensitivity_sweep_enabled=previous.layer31_sensitivity_sweep_enabled,
-                layer31_sensitivity_sweep_mode=previous.layer31_sensitivity_sweep_mode,
-                layer31_sensitivity_sweep_start=previous.layer31_sensitivity_sweep_start,
-                layer31_sensitivity_sweep_end=previous.layer31_sensitivity_sweep_end,
-                layer31_sensitivity_sweep_custom_values=previous.layer31_sensitivity_sweep_custom_values,
-                layer31_tumour_alpha_beta_sensitivity=alpha_beta_sensitivity,
-                layer32_enabled=self.layer32_enabled.isChecked(),
-                layer32_parameters=layer32_parameters,
-                layer32_alpha_beta_mode=self.layer32_alpha_beta_mode.currentData(),
-                layer32_alpha_beta_sensitivity_mode=self.layer32_ab_sensitivity_mode.currentData(),
-                layer32_alpha_beta_sensitivity=layer32_sensitivity,
-                eclipse_endpoint_prefill=previous.eclipse_endpoint_prefill,
-            )
+            roles, configuration = self._configuration_from_widgets(case)
             self.controller.configure(configuration)
             pending_reference = self._pending_eclipse_reference
             mapping_deferred = bool(
@@ -515,6 +319,226 @@ class WorkstationConfigurationMixin:
         except Exception as exc:
             QMessageBox.critical(self, "ASCEND configuration", str(exc))
             return False
+
+    def _configuration_from_widgets(self, case: ASCENDCase) -> tuple[dict[str, str | list[str]], CaseConfiguration]:
+        """Read staged controls and validate input syntax before controller persistence.
+
+        The returned roles retain deferred Eclipse-mapping semantics. ValueError
+        reaches the save handler unchanged; no case state is published here."""
+        roles = self._staged_structure_roles()
+        fractions = self._integer(self.fractions.currentText())
+        previous = case.configuration
+        layer32_parameters = resolved_parameters(previous.layer32_parameters)
+        layer32_parameters.update(
+            {
+                "alpha_per_gy": self._number(self.layer32_alpha.text()),
+                "beta_per_gy2": self._number(self.layer32_beta.text()),
+                "nonlocal_scaling": self._number(self.layer32_scaling.text()),
+                "pde_steps": self._integer(self.layer32_steps.text()),
+                "pde_dt": self._number(self.layer32_dt.text()),
+                "model_grid_target_spacing_mm": self._number(self.layer32_grid_spacing.text()),
+                "model_domain_margin_mm": self._number(self.layer32_margin.text()),
+            }
+        )
+        layer32_parameters = resolved_parameters(layer32_parameters)
+        layer32_sensitivity = {
+            "enabled": self.layer32_ab_sensitivity_mode.currentData() == "manual",
+            "tumour_site": self.layer32_ab_tumour_site.text().strip(),
+            "minimum_alpha_beta_gy": self._number(self.layer32_ab_minimum.text()),
+            "maximum_alpha_beta_gy": self._number(self.layer32_ab_maximum.text()),
+            "sample_count": self._integer(self.layer32_ab_samples.text()),
+            "parameter_scaling": self.layer32_ab_scaling.currentData(),
+            "source": self.layer32_ab_source.text().strip(),
+        }
+        protocol_native_endpoints = [dict(item) for item in self._protocol_endpoint_entries]
+        layer1_rasterisation_rois = [
+            {"rtstruct_sop_instance_uid": str(item["rtstruct_sop_instance_uid"]), "roi_number": int(item["roi_number"])}
+            for item in self._layer1_rasterisation_entries
+        ]
+        layer21_oar_geometry_rois = [
+            {
+                "rtstruct_sop_instance_uid": str(item["rtstruct_sop_instance_uid"]),
+                "roi_number": int(item["roi_number"]),
+                "classification": str(item["classification"]),
+            }
+            for item in self._oar_entries
+        ]
+        layer31c_oar_rois = [
+            {"rtstruct_sop_instance_uid": str(item["rtstruct_sop_instance_uid"]), "roi_number": int(item["roi_number"])}
+            for item in self._layer31c_oar_entries
+        ]
+        tumour_scenario = self.layer31_tumour_scenario.currentText()
+        normal_scenario = self.layer31_normal_scenario.currentText()
+        tumour_parameters = self._layer31_kinetic_parameters(self.layer31_tumour_kinetics, tumour_scenario, "tumour")
+        normal_parameters = self._layer31_kinetic_parameters(self.layer31_normal_kinetics, normal_scenario, "normal_cell")
+        alpha_beta_sensitivity = self._read_alpha_beta_sensitivity()
+        warning_mode = str(self.layer31_high_dose_criterion.currentData())
+        warning_threshold = None
+        warning_source = None
+        if warning_mode != "not_configured":
+            warning_threshold = self._number(self.layer31_high_dose_threshold.text())
+            warning_source = self.layer31_high_dose_source.text().strip()
+            if warning_threshold is None or warning_threshold <= 0:
+                raise ValueError("The Dose-effect conversion warning criterion requires a positive Gy/fraction threshold.")
+            if warning_mode == "literature_sensitivity" and not warning_source:
+                raise ValueError("A literature-defined warning criterion requires a citation and reproduction context.")
+            if not warning_source:
+                warning_source = "user_defined_operational_warning_threshold_not_biological_cutoff"
+        visualisation_settings = dict(previous.layer31_visualisation_settings)
+        visualisation_settings["lq_high_dose_warning_criterion"] = {
+            "mode": warning_mode,
+            "threshold_gy_per_fraction": warning_threshold,
+            "source": warning_source,
+            "formalism_switching": False,
+        }
+        comparator_schedule = self._read_comparator()
+        tcp_parameters = self._read_tcp()
+        configuration = CaseConfiguration(
+            treatment_delivery_mode=self.mode.currentText(),
+            treatment_approach=str(self.treatment_approach.currentData()),
+            dose_context=self.dose_context.currentText(),
+            prescriptions={
+                "Rx_L": Prescription(self._number(self.rx_l.currentText()), fractions, self.rx_l_source.currentText()),
+                "Rx_H": Prescription(self._number(self.rx_h.currentText()), fractions, self.rx_h_source.currentText()),
+            },
+            fractionation={"fractions": fractions} if fractions is not None else {},
+            structure_roles=roles,
+            validation_structures=[item.strip() for item in self.validation_structures.text().split(",") if item.strip()],
+            protocol_id=self.protocol_id.text().strip() or None,
+            protocol_context={
+                "prescriptions_confirmed": self.confirm_prescriptions.isChecked(),
+                "roles_confirmed": self.confirm_roles.isChecked(),
+                "dose_object_confirmed": self.confirm_dose.isChecked(),
+                "valley_confirmed": self.confirm_valley.isChecked(),
+            },
+            protocol_native_endpoints=protocol_native_endpoints,
+            layer1_rasterisation_rois=layer1_rasterisation_rois,
+            layer21_oar_geometry_rois=layer21_oar_geometry_rois,
+            layer31c_oar_rois=layer31c_oar_rois,
+            oar_structures=[],
+            equal_prescriptions_protocol_confirmed=self.confirm_equal.isChecked(),
+            partial_volume_only=self.mode.currentText() == "partial_volume_lrt",
+            valley_definition_source=previous.valley_definition_source,
+            valley_overlap_tolerance_pct=previous.valley_overlap_tolerance_pct,
+            tps_metrics_csv=self.tps_csv.text().strip() or None,
+            treatment_components=[dict(item) for item in self._treatment_component_entries],
+            selected_treatment_component_id=self.analysis_component.currentData(),
+            prescription_context=previous.prescription_context,
+            supporting_outputs_enabled=self.supporting_outputs_enabled.isChecked(),
+            supporting_output_categories=[
+                category for category, checkbox in self.supporting_output_checks.items() if checkbox.isChecked()
+            ],
+            pdf_report_options=[
+                option for option, checkbox in self.pdf_report_checks.items() if checkbox.isChecked()
+            ],
+            layer31_roi_parameters=[dict(item) for item in self._layer31_roi_entries],
+            layer31_component_sources=[dict(item) for item in self._layer31_component_entries],
+            layer31_lq_high_dose_warning_gy_per_fraction=warning_threshold,
+            layer31_mlq_tumour_parameters=tumour_parameters,
+            layer31_mlq_normal_parameters=normal_parameters,
+            layer31_tumour_scenario=None if tumour_scenario == "Not configured" else tumour_scenario,
+            layer31_normal_scenario=None if normal_scenario == "Not configured" else normal_scenario,
+            layer31_tr_reference_schedule=comparator_schedule,
+            layer31_paired_course_reference_result_path=self.layer31_paired_course_path.text().strip() or None,
+            layer31_incremental_lrt_enabled=self.layer31_incremental_lrt_enabled.isChecked(),
+            layer31_tcp_parameters=tcp_parameters,
+            layer31_visualisation_settings=visualisation_settings,
+            layer31_materialise_full_maps_on_run=previous.layer31_materialise_full_maps_on_run,
+            layer31_sensitivity_sweep_enabled=previous.layer31_sensitivity_sweep_enabled,
+            layer31_sensitivity_sweep_mode=previous.layer31_sensitivity_sweep_mode,
+            layer31_sensitivity_sweep_start=previous.layer31_sensitivity_sweep_start,
+            layer31_sensitivity_sweep_end=previous.layer31_sensitivity_sweep_end,
+            layer31_sensitivity_sweep_custom_values=previous.layer31_sensitivity_sweep_custom_values,
+            layer31_tumour_alpha_beta_sensitivity=alpha_beta_sensitivity,
+            layer32_enabled=self.layer32_enabled.isChecked(),
+            layer32_parameters=layer32_parameters,
+            layer32_alpha_beta_mode=self.layer32_alpha_beta_mode.currentData(),
+            layer32_alpha_beta_sensitivity_mode=self.layer32_ab_sensitivity_mode.currentData(),
+            layer32_alpha_beta_sensitivity=layer32_sensitivity,
+            eclipse_endpoint_prefill=previous.eclipse_endpoint_prefill,
+        )
+        return roles, configuration
+
+    def _read_tcp(self) -> dict[str, Any]:
+        """Read TCP configuration, including optional repopulation and density sensitivity."""
+        tcp_parameters: dict[str, Any] = {}
+        tcp_density_text = self.layer31_tcp_density.text().strip()
+        if tcp_density_text or self.layer31_tcp_source.text().strip() or self.layer31_tcp_parameter_set.text().strip():
+            tcp_density = self._number(tcp_density_text)
+            if tcp_density is None or tcp_density <= 0:
+                raise ValueError("Tumour control probability requires a positive clonogen density.")
+            tcp_parameters = {
+                "clonogen_density_per_cm3": tcp_density,
+                "units": self.layer31_tcp_units.currentText(),
+                "source": self.layer31_tcp_source.text().strip(),
+                "parameter_set_id": self.layer31_tcp_parameter_set.text().strip(),
+                "repopulation_enabled": self.layer31_tcp_repopulation.isChecked(),
+                "sensitivity_enabled": self.layer31_tcp_sensitivity.isChecked(),
+            }
+            if self.layer31_tcp_repopulation.isChecked():
+                tcp_parameters.update(
+                    {
+                        "overall_treatment_time_days": self._number(self.layer31_tcp_overall_time.text()),
+                        "kickoff_time_days": self._number(self.layer31_tcp_kickoff.text()),
+                        "potential_doubling_time_days": self._number(self.layer31_tcp_doubling.text()),
+                    }
+                )
+            if self.layer31_tcp_sensitivity.isChecked():
+                try:
+                    tcp_parameters["sensitivity_clonogen_density_values"] = [
+                        float(item.strip()) for item in self.layer31_tcp_sensitivity_values.text().split(",") if item.strip()
+                    ]
+                except ValueError as exc:
+                    raise ValueError("Tumour control probability sensitivity densities must be comma-separated numbers.") from exc
+        return tcp_parameters
+
+    def _read_comparator(self) -> dict[str, Any]:
+        """Read an explicit comparator schedule; retain its existing fraction/time gates."""
+        comparator_schedule: dict[str, Any] = {}
+        if self.layer31_tr_enabled.isChecked():
+            comparator_count = self._integer(self.layer31_tr_fraction_count.text())
+            comparator_time = self._number(self.layer31_tr_delivery_time.text())
+            if comparator_count is None or comparator_count <= 0 or comparator_time is None or comparator_time < 0:
+                raise ValueError("The therapeutic-ratio comparator requires positive fractions and a non-negative delivery time.")
+            comparator_schedule = {
+                "schedule_type": "explicit_matched_uniform_schedule",
+                "fraction_count": comparator_count,
+                "delivery_time": comparator_time,
+                "source": self.layer31_tr_source.text().strip() or "explicit_case_configuration",
+            }
+        return comparator_schedule
+
+    def _read_alpha_beta_sensitivity(self) -> dict[str, Any]:
+        """Read the optional tumour sensitivity range and reject incomplete provenance."""
+        alpha_beta_sensitivity: dict[str, Any] = {
+            "enabled": self.layer31_ab_sensitivity_enabled.isChecked(),
+        }
+        if self.layer31_ab_sensitivity_enabled.isChecked():
+            minimum_alpha_beta = self._number(self.layer31_ab_minimum.text())
+            maximum_alpha_beta = self._number(self.layer31_ab_maximum.text())
+            sample_count = self._integer(self.layer31_ab_samples.text())
+            tumour_site = self.layer31_ab_tumour_site.text().strip()
+            sensitivity_source = self.layer31_ab_source.text().strip()
+            if not tumour_site:
+                raise ValueError("Tumour alpha/beta sensitivity requires a tumour site.")
+            if not sensitivity_source:
+                raise ValueError("Tumour alpha/beta sensitivity requires a source or exploratory rationale.")
+            if (
+                minimum_alpha_beta is None or maximum_alpha_beta is None
+                or minimum_alpha_beta <= 0 or maximum_alpha_beta <= minimum_alpha_beta
+            ):
+                raise ValueError("Tumour alpha/beta sensitivity requires 0 < minimum < maximum.")
+            if sample_count is None or sample_count < 2 or sample_count > 101:
+                raise ValueError("Tumour alpha/beta sensitivity sample count must be between 2 and 101.")
+            alpha_beta_sensitivity.update({
+                "tumour_site": tumour_site,
+                "minimum_alpha_beta_gy": minimum_alpha_beta,
+                "maximum_alpha_beta_gy": maximum_alpha_beta,
+                "sample_count": sample_count,
+                "parameter_scaling": str(self.layer31_ab_scaling.currentData()),
+                "source": sensitivity_source,
+            })
+        return alpha_beta_sensitivity
 
     def _load_configuration(self) -> None:
         case = self.controller.case
@@ -623,29 +647,19 @@ class WorkstationConfigurationMixin:
         for option, checkbox in self.pdf_report_checks.items():
             checkbox.setChecked(option in config.pdf_report_options)
         self._toggle_supporting_output_controls(config.supporting_outputs_enabled)
-        self.layer32_enabled.setChecked(config.layer32_enabled)
-        self._update_layer32_enabled_controls(config.layer32_enabled)
-        layer32 = resolved_parameters(config.layer32_parameters)
-        alpha_beta_mode = self.layer32_alpha_beta_mode.findData(config.layer32_alpha_beta_mode)
-        self.layer32_alpha_beta_mode.setCurrentIndex(max(alpha_beta_mode, 0))
-        self.layer32_alpha.setText(str(layer32["alpha_per_gy"]))
-        self.layer32_beta.setText(str(layer32["beta_per_gy2"]))
-        sensitivity_mode = self.layer32_ab_sensitivity_mode.findData(config.layer32_alpha_beta_sensitivity_mode)
-        self.layer32_ab_sensitivity_mode.setCurrentIndex(max(sensitivity_mode, 0))
-        layer32_sensitivity = config.layer32_alpha_beta_sensitivity
-        self.layer32_ab_tumour_site.setText(str(layer32_sensitivity.get("tumour_site") or ""))
-        self.layer32_ab_minimum.setText(str(layer32_sensitivity.get("minimum_alpha_beta_gy", 2.0)))
-        self.layer32_ab_maximum.setText(str(layer32_sensitivity.get("maximum_alpha_beta_gy", 10.0)))
-        self.layer32_ab_samples.setText(str(layer32_sensitivity.get("sample_count", 9)))
-        layer32_scaling_index = self.layer32_ab_scaling.findData(layer32_sensitivity.get("parameter_scaling", "hold_alpha"))
-        self.layer32_ab_scaling.setCurrentIndex(max(layer32_scaling_index, 0))
-        self.layer32_ab_source.setText(str(layer32_sensitivity.get("source") or ""))
-        self.layer32_scaling.setText(str(layer32["nonlocal_scaling"]))
-        self.layer32_steps.setText(str(layer32["pde_steps"]))
-        self.layer32_dt.setText(str(layer32["pde_dt"]))
-        self.layer32_grid_spacing.setText(str(layer32["model_grid_target_spacing_mm"]))
-        self.layer32_margin.setText(str(layer32["model_domain_margin_mm"]))
-        self._update_layer32_alpha_beta_controls()
+        self._load_layer32_configuration(config)
+        self._load_layer31_configuration(config)
+        for role, widget in self.role_widgets.items():
+            value = config.structure_roles.get(role, "")
+            text = ", ".join(value) if isinstance(value, list) else value
+            if isinstance(widget, QLineEdit):
+                widget.setText(text)
+            else:
+                widget.setCurrentText(text)
+        self._loading_configuration = False
+
+    def _load_layer31_configuration(self, config: CaseConfiguration) -> None:
+        """Restore biological inputs and enabled states in the established signal order."""
         self._layer31_roi_entries = [dict(item) for item in config.layer31_roi_parameters]
         self._refresh_layer31_roi_table()
         self._layer31_component_entries = [dict(item) for item in config.layer31_component_sources]
@@ -738,14 +752,32 @@ class WorkstationConfigurationMixin:
         self.layer31_tcp_sensitivity_values.setText(",".join(str(item) for item in tcp.get("sensitivity_clonogen_density_values", [])))
         self._update_layer31_tcp_controls()
         self._update_layer31_tr_controls(bool(schedule))
-        for role, widget in self.role_widgets.items():
-            value = config.structure_roles.get(role, "")
-            text = ", ".join(value) if isinstance(value, list) else value
-            if isinstance(widget, QLineEdit):
-                widget.setText(text)
-            else:
-                widget.setCurrentText(text)
-        self._loading_configuration = False
+
+    def _load_layer32_configuration(self, config: CaseConfiguration) -> None:
+        """Synchronise non-local controls under the caller-owned configuration-loading guard."""
+        self.layer32_enabled.setChecked(config.layer32_enabled)
+        self._update_layer32_enabled_controls(config.layer32_enabled)
+        layer32 = resolved_parameters(config.layer32_parameters)
+        alpha_beta_mode = self.layer32_alpha_beta_mode.findData(config.layer32_alpha_beta_mode)
+        self.layer32_alpha_beta_mode.setCurrentIndex(max(alpha_beta_mode, 0))
+        self.layer32_alpha.setText(str(layer32["alpha_per_gy"]))
+        self.layer32_beta.setText(str(layer32["beta_per_gy2"]))
+        sensitivity_mode = self.layer32_ab_sensitivity_mode.findData(config.layer32_alpha_beta_sensitivity_mode)
+        self.layer32_ab_sensitivity_mode.setCurrentIndex(max(sensitivity_mode, 0))
+        layer32_sensitivity = config.layer32_alpha_beta_sensitivity
+        self.layer32_ab_tumour_site.setText(str(layer32_sensitivity.get("tumour_site") or ""))
+        self.layer32_ab_minimum.setText(str(layer32_sensitivity.get("minimum_alpha_beta_gy", 2.0)))
+        self.layer32_ab_maximum.setText(str(layer32_sensitivity.get("maximum_alpha_beta_gy", 10.0)))
+        self.layer32_ab_samples.setText(str(layer32_sensitivity.get("sample_count", 9)))
+        layer32_scaling_index = self.layer32_ab_scaling.findData(layer32_sensitivity.get("parameter_scaling", "hold_alpha"))
+        self.layer32_ab_scaling.setCurrentIndex(max(layer32_scaling_index, 0))
+        self.layer32_ab_source.setText(str(layer32_sensitivity.get("source") or ""))
+        self.layer32_scaling.setText(str(layer32["nonlocal_scaling"]))
+        self.layer32_steps.setText(str(layer32["pde_steps"]))
+        self.layer32_dt.setText(str(layer32["pde_dt"]))
+        self.layer32_grid_spacing.setText(str(layer32["model_grid_target_spacing_mm"]))
+        self.layer32_margin.setText(str(layer32["model_domain_margin_mm"]))
+        self._update_layer32_alpha_beta_controls()
 
     def _load_role_options(self) -> None:
         case = self.controller.case
