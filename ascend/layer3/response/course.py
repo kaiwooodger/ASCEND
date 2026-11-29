@@ -11,7 +11,7 @@ from scipy.special import logsumexp
 
 from ascend import __version__
 from ascend.layer3.history import FractionHistory, GateResult
-from ascend.layer3.lq.basis import _deterministic_npz
+from ascend.persistence.arrays import write_deterministic_npz
 from ascend.validation.provenance import canonical_hash, file_hash
 
 from .mlq import (
@@ -331,7 +331,7 @@ def run_fraction_resolved_tumour_response(
         }
         normal_fields, normal_provenance = _normal_tissue_display_fields(case, history)
         stored_arrays.update(normal_fields)
-        _deterministic_npz(artifact, stored_arrays)
+        write_deterministic_npz(artifact, stored_arrays)
         stored_fields = list(stored_arrays)
         derived_display_fields = {"course_effect_MLQ": "-ln(voxel_survival_MLQ)"}
         if normal_fields:

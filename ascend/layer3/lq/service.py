@@ -20,7 +20,8 @@ from ascend.layer3.layer1_handoff import load_masks, load_result
 from ascend.layer1.coverage_scope import selected_module3_mask_keys
 from ascend.layer1.component_dose import ComponentDoseValidationError, verify_roi_scoped_component_for_case
 
-from .basis import _deterministic_npz, build_basis
+from ascend.persistence.arrays import write_deterministic_npz
+from .basis import build_basis
 from .biological_metrics import build_biological_six_metrics
 from .metrics import (
     cumulative_volume_histogram, full_bed_map, full_eqd2_map,
@@ -1002,7 +1003,7 @@ class Layer31Service:
                 validate_alpha_beta(alpha_beta)
                 suffix = f"roi{identity['roi_number']}_ab{alpha_beta:g}".replace(".", "p")
                 path = output / f"layer3_1_{suffix}_maps.npz"
-                _deterministic_npz(path, {
+                write_deterministic_npz(path, {
                     "BED_gy": full_bed_map(basis.p_map, basis.q_map, alpha_beta),
                     "EQD2_gy": full_eqd2_map(basis.p_map, basis.q_map, alpha_beta),
                 })

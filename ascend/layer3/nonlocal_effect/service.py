@@ -14,9 +14,9 @@ from scipy import ndimage
 
 from ascend import __version__
 from ascend.dicom.roi import identity_key
-from ascend.layer2.graph.service import _geometry
+from ascend.dicom.stored_geometry import decode_native_geometry
 from ascend.layer3.layer1_handoff import load_masks
-from ascend.layer3.lq.basis import _deterministic_npz
+from ascend.persistence.arrays import write_deterministic_npz
 from ascend.layer3.lq.service import Layer31Service
 from ascend.models.case import ASCENDCase, LayerRun
 from ascend.models.status import CalculationStatus, InterpretationStatus
@@ -400,7 +400,7 @@ class Layer32Service:
         if p_map.shape != gtv.shape or q_map.shape != gtv.shape:
             raise ValueError("Layer 3.1 P/Q and Layer 1 masks do not share one validated geometry.")
         spacing = np.asarray(basis.dose_grid_spacing_mm, dtype=float)
-        geometry = _geometry(layer1["manifest"]["validated_geometry"])
+        geometry = decode_native_geometry(layer1["manifest"]["validated_geometry"])
         slices = _crop_slices(gtv, spacing, float(parameters["model_domain_margin_mm"]))
         crop_geometry = _cropped_geometry(geometry, slices)
         p_crop = np.asarray(p_map[slices], dtype=np.float32)
@@ -617,7 +617,7 @@ class Layer32Service:
         temporary = Path(tempfile.mkdtemp(prefix=f".tmp-{identifier}-", dir=root))
         try:
             archive = temporary / "layer3_2_fields.npz"
-            _deterministic_npz(archive, {
+            write_deterministic_npz(archive, {
                 "physical_absorbed_dose_gy": p_crop,
                 "baseline_lq_survival_fraction": lq_crop,
                 "baseline_lq_effect_equivalent_dose_gy": baseline_effect_crop,

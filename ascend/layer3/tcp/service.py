@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 
 from ascend import __version__
-from ascend.layer3.lq.basis import _deterministic_npz
+from ascend.persistence.arrays import write_deterministic_npz
 from ascend.validation.provenance import canonical_hash, file_hash
 
 
@@ -285,7 +285,7 @@ def run_layer31d_tcp(
     if should_materialise:
         path = case.root / "derived" / "layer3_1" / f"{run_id}_tcp_fields.npz"
         path.parent.mkdir(parents=True, exist_ok=True)
-        _deterministic_npz(path, fields)
+        write_deterministic_npz(path, fields)
         artifacts = {"materialisation_status": "materialised_on_request", "tcp_fields_path": str(path),
                      "tcp_fields_sha256": file_hash(path), "stored_fields": list(fields)}
     warnings = list(TCP_WARNINGS)

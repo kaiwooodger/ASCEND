@@ -16,7 +16,7 @@ from PySide6.QtCore import QByteArray, QPointF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF, QVector3D
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from ascend.gui.layer22_viewer import _material
+from ascend.gui.qt3d_primitives import material
 from ascend.gui.layer31_viewer_models import CADSceneBundle
 from ascend.layer3.visualization import BiologicalMeshResult
 
@@ -290,7 +290,7 @@ class BiologicalScene3D(QWidget):
             return
         entity = Qt3DCore.QEntity(self.root)
         entity.addComponent(_solid_surface_renderer(result.display_surface, result.vertex_normals, entity))
-        entity.addComponent(_material(entity, colour, alpha))
+        entity.addComponent(material(entity, colour, alpha))
         self._attach_picker(entity)
         self.entities.append(entity)
 
@@ -335,7 +335,7 @@ class BiologicalScene3D(QWidget):
             mean_colour = np.round(np.mean(colour_values, axis=0)).astype(int)
             entity = Qt3DCore.QEntity(self.root)
             entity.addComponent(_solid_surface_renderer(surface, result.vertex_normals, entity, selected_faces))
-            entity.addComponent(_material(entity, QColor(*map(int, mean_colour)), alpha))
+            entity.addComponent(material(entity, QColor(*map(int, mean_colour)), alpha))
             self._attach_picker(entity)
             self.entities.append(entity)
 
@@ -354,7 +354,7 @@ class BiologicalScene3D(QWidget):
         edges = np.unique(np.sort(edges[crossing], axis=1), axis=0)
         if not len(edges): return
         entity = Qt3DCore.QEntity(self.root); entity.addComponent(_line_renderer(surface.vertices_lps_mm, edges, entity))
-        entity.addComponent(_material(entity, QColor("#f4f8fc"), 0.82)); self.entities.append(entity)
+        entity.addComponent(material(entity, QColor("#f4f8fc"), 0.82)); self.entities.append(entity)
 
     def _add_vertex_centres(self, centres: tuple[tuple[float, float, float], ...]) -> None:
         for point in centres:
@@ -362,14 +362,14 @@ class BiologicalScene3D(QWidget):
             sphere.setRadius(max(self.distance * 0.009, 0.65)); sphere.setRings(12); sphere.setSlices(18)
             transform = Qt3DCore.QTransform(entity); transform.setTranslation(QVector3D(*map(float, point)))
             entity.addComponent(sphere); entity.addComponent(transform)
-            entity.addComponent(_material(entity, QColor("#ffe13a"), 1.0)); self.entities.append(entity)
+            entity.addComponent(material(entity, QColor("#ffe13a"), 1.0)); self.entities.append(entity)
 
     def _add_graph(self, segments: tuple[tuple[tuple[float, float, float], tuple[float, float, float]], ...]) -> None:
         if not segments: return
         vertices = np.asarray([point for segment in segments for point in segment], dtype=np.float32)
         edges = np.arange(len(vertices), dtype=np.uint32).reshape(-1, 2)
         entity = Qt3DCore.QEntity(self.root); entity.addComponent(_line_renderer(vertices, edges, entity))
-        entity.addComponent(_material(entity, QColor("#24d6a5"), 0.96)); self.entities.append(entity)
+        entity.addComponent(material(entity, QColor("#24d6a5"), 0.96)); self.entities.append(entity)
 
     def set_bundle(self, bundle: CADSceneBundle, focused_name: str | None = None) -> None:
         self.clear()
@@ -424,7 +424,7 @@ class BiologicalScene3D(QWidget):
         entity = Qt3DCore.QEntity(self.root); sphere = Qt3DExtras.QSphereMesh(entity)
         sphere.setRadius(max(self.distance * 0.012, 0.8)); sphere.setRings(14); sphere.setSlices(20)
         transform = Qt3DCore.QTransform(entity); transform.setTranslation(QVector3D(*map(float, self.selected_world_position)))
-        entity.addComponent(sphere); entity.addComponent(transform); entity.addComponent(_material(entity, QColor("#ffffff"), 1.0))
+        entity.addComponent(sphere); entity.addComponent(transform); entity.addComponent(material(entity, QColor("#ffffff"), 1.0))
         self.entities.append(entity)
 
     def set_view(self, orientation: str) -> None:

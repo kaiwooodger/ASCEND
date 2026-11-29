@@ -11,7 +11,8 @@ import numpy as np
 from ascend.layer3.history import FractionHistory, GateResult
 from ascend.validation.provenance import canonical_hash, file_hash
 
-from .basis import _deterministic_npz, array_sha256
+from ascend.persistence.arrays import write_deterministic_npz
+from .basis import array_sha256
 from .models import LQBiologicalBasis, ROIParameterAssignment
 
 
@@ -125,7 +126,7 @@ def build_spatial_lq_result(
     if materialise_fields:
         output = case_root / "derived" / "layer3_1" / f"{run_id}_spatial_fields.npz"
         output.parent.mkdir(parents=True, exist_ok=True)
-        _deterministic_npz(output, arrays)
+        write_deterministic_npz(output, arrays)
         artifacts.update({
             "materialisation_status": "materialised_on_request",
             "spatial_fields_path": str(output), "spatial_fields_sha256": file_hash(output),
