@@ -1,5 +1,9 @@
 # GitHub-hosted cross-platform validation
 
+> Historical hosted-runner evidence for the commits and environments below. It
+> does not establish cross-platform execution of ASCEND 2.4.2 or later commits.
+> Current hosted jobs must pass on the exact release/submission commit.
+
 ## Status
 
 - Date: 2026-08-25 (Australia/Sydney)

@@ -1,5 +1,8 @@
 # Third-party notices
 
+Applies to ASCEND 2.4.2. ASCEND as a whole is distributed under the MIT Licence.
+The adapted component below retains its BSD 3-Clause notice and conditions.
+
 ## SFRT-MODEL1
 
 Layer 3.2 contains an adapted implementation derived from SFRT-MODEL1, commit `b894eeef2cb1b3359bdbe4eff8881a43a690de9b`.

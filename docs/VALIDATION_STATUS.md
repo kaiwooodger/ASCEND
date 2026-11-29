@@ -1,5 +1,8 @@
 # Validation status and remaining evidence
 
+Applies to ASCEND 2.4.2. Historical case and platform evidence is identified
+separately from current synthetic computational verification.
+
 ## Current computational verification
 
 The architectural refactoring is assessed against source commit `da45258` using

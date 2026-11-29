@@ -1,5 +1,9 @@
 # ASCEND architectural refactor report
 
+> Historical refactor record for commit `4a235386`. The current ASCEND 2.4.2
+> architecture and verification outcomes are documented in
+> [refactoring/FINAL_REFACTORING_REPORT.md](refactoring/FINAL_REFACTORING_REPORT.md).
+
 ## Baseline
 
 - Git commit: `4a2353867764c3e1d6b98267a52e78ba7c63aaac`

@@ -1,6 +1,8 @@
 # Layer 3.1 Spatial Biology Viewer
 
-The viewer is a read-only consumer of hash-verified Layer 3.1 voxel fields. It never calculates BED, EQD2, MLQ survival, EUD, TCP, or another biological endpoint.
+In ASCEND 2.4.2, the viewer is a read-only consumer of hash-verified Layer 3.1
+voxel fields. It never calculates BED, EQD2, MLQ survival, EUD, TCP or another
+biological endpoint.
 
 ## Authoritative data flow
 
@@ -40,7 +42,7 @@ Percentage thresholds are labelled as visualisation thresholds, not clinical thr
 
 The Qt widget uses off-screen PyVista/VTK rendering and paints the resulting scene through PySide6. This avoids the macOS Qt3D/Metal failure path while preserving VTK volume rendering, camera persistence, point picking, and platform parity.
 
-## ASCEND 1.4.1 workstation behaviour
+## Workstation behaviour retained from ASCEND 1.4.1
 
 Layer 3.1 uses the workstation's map, whole-tumour result, and regional-explanation tabs. Fixed left/right output columns no longer force the parent workstation page wider than the screen. The map stage uses a resizable analysis/map splitter; long analysis controls scroll vertically without creating a page-level horizontal scrollbar, while detailed CAD controls live in a separate non-modal dialog.
 

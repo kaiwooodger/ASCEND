@@ -2,6 +2,10 @@
 
 Audit date: 2026-08-09 Australia/Sydney.
 
+This historical selection audit remains the provenance basis for the four frozen
+scientific sources used by ASCEND 2.4.2. Current hashes and refactoring integrity
+checks are recorded in `docs/refactoring/evidence/protected-hashes.json`.
+
 ## Layer 1
 
 Selected source filename: `LRT_Layer_1.py` (original local path withheld from the public repository).

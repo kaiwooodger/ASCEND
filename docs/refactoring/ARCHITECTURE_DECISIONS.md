@@ -88,9 +88,13 @@ architecture, documentation, typing, coverage and exact-equivalence checks.
 
 ## Retain governance and unresolved evidence
 
-PR #24 targets the release integration branch. It remains draft and unmerged.
-The four frozen sources, their integrity contracts, acceptance criteria, release
-identity and licence declarations were not changed. GitHub Actions was prevented
-from executing by an account billing lock; local success is not substituted for
-passing CI. The licence/metadata conflict and incomplete documentation remain
-explicit findings in the readiness assessment.
+PR #24 targeted the release integration branch and was left draft at the end of
+the recorded refactoring execution. It and release-integration PR #25 were later
+merged. The four frozen sources, their integrity contracts, acceptance criteria
+and release identity were not changed by the architectural refactor. GitHub
+Actions was prevented from executing by an account billing lock; local success
+is not substituted for passing CI, and the later merge does not supply those
+results. The licence conflict recorded during that work was subsequently resolved
+by consistently declaring the existing MIT Licence in the package metadata,
+citation metadata, release guidance and README. Incomplete API documentation
+remains an explicit finding in the readiness assessment.

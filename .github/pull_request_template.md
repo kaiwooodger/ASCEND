@@ -33,6 +33,13 @@ Reference: [Contributor workflow policy](../docs/CONTRIBUTOR_WORKFLOW.md)
 
 Record configuration/schema changes, parameter-set IDs, acceptance-criteria changes, and expected invalidation behaviour.
 
+## Documentation and release identity
+
+- [ ] Current documentation identifies the ASCEND version and evidence boundary.
+- [ ] Historical records remain clearly historical.
+- [ ] README, package metadata, citation metadata, release notes and `LICENSE` remain consistent.
+- [ ] JOSS-facing claims distinguish completed repository evidence from author or infrastructure work.
+
 ## Pre-merge checklist
 
 - [ ] Source branch and base branch follow `docs/CONTRIBUTOR_WORKFLOW.md` branch/base policy.

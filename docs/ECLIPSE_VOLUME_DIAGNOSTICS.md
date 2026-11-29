@@ -1,6 +1,8 @@
 # Eclipse Structure-Volume Diagnostics
 
-The `diagnose-eclipse-volumes` command investigates the preserved PHPROLRT01 `all_vertices` and `all_valleys` formal volume failures. It is an analysis-only validation pathway.
+This ASCEND 2.4.2 guide documents an analysis-only validation pathway. The
+`diagnose-eclipse-volumes` command investigates the preserved PHPROLRT01
+`all_vertices` and `all_valleys` formal volume failures.
 
 It reads:
 

@@ -10,6 +10,9 @@ Use [GitHub private vulnerability reporting](https://github.com/kaiwooodger/ASCE
 
 Include the ASCEND version, exact commit, affected component, reproduction using synthetic data, and impact. Do not attach clinical files.
 
+Public installation and usage questions follow [SUPPORT.md](SUPPORT.md). Do not
+use the private security channel for ordinary support requests.
+
 ## Repository data boundary
 
 ASCEND processes radiotherapy DICOM data. DICOM files, case directories, logs, exports, screenshots, crash reports, and derived arrays may contain protected health information or reconstructable patient data.

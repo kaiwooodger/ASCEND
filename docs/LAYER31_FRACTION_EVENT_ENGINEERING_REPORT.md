@@ -1,5 +1,11 @@
 # ASCEND Layer 3.1 fraction-event engineering report
 
+> Historical implementation record for the ASCEND 1.4.1 fraction-event upgrade.
+> Current ASCEND 2.4.2 scientific behaviour and restrictions are documented in
+> [LAYER31_LQ_BED_EQD2.md](LAYER31_LQ_BED_EQD2.md) and
+> [VALIDATION_STATUS.md](VALIDATION_STATUS.md). Historical test counts below are
+> retained for provenance.
+
 ## 1. Branch / implementation identifier
 
 `ASCEND-1.4.1-L3.1-FRACTION-EVENT-RADIOBIOLOGY-20260820`. The supplied workspace is not a Git checkout, so this is an implementation identifier rather than a branch name.

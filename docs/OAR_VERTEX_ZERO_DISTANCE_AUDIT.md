@@ -1,5 +1,9 @@
 # OAR–Vertex 0.0 mm Audit
 
+> Historical case-level audit. Its geometric interpretation remains applicable
+> to ASCEND 2.4.2, but the named run and measurements are not a current release
+> verification result.
+
 ## Finding
 
 Layer 2.1 does not calculate vertex diameter. The affected field is

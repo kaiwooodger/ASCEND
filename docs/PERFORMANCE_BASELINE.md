@@ -1,5 +1,9 @@
 # Layer 1 performance and acceptance
 
+> Historical Layer 1 benchmark record. Current refactoring measurements and their
+> limits are documented in
+> [refactoring/PERFORMANCE_COMPARISON.md](refactoring/PERFORMANCE_COMPARISON.md).
+
 ## Method
 
 `benchmarks/layer1_benchmark.py` runs every measurement in an isolated subprocess. Each profile uses three uncached measurements, one preparation run, and five cache-hit measurements. Reports contain median wall time, maximum sampled RSS, cache latency, output size, a non-identifying source alias, and no absolute clinical-data path.

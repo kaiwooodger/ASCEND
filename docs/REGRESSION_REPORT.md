@@ -1,6 +1,10 @@
 # Regression and end-to-end validation report
 
-> Sections dated before 20 August 2026 are historical records. The current Layer 3.1 implementation and its dependent Layer 3.2 calculation have been removed. The final blank-canvas regression update at the end of this document supersedes earlier biological-workflow statements.
+> Historical, cumulative regression record. Statements about removed or absent
+> Layer 3 implementations describe earlier repository states. ASCEND 2.4.2
+> contains active Layer 3.1 and Layer 3.2 research implementations. Current
+> evidence is recorded in [VALIDATION_STATUS.md](VALIDATION_STATUS.md) and the
+> [refactoring regression report](refactoring/REGRESSION_VERIFICATION.md).
 
 Run date: 2026-08-11 Australia/Sydney.
 

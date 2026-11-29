@@ -1,6 +1,9 @@
 # ASCEND Layer 3.1: radiobiological response modelling
 
-Layer 3.1 contains three independent research formalisms. They are parallel consumers of validated physical dose and treatment context. Layer 2.1 summary metrics are not inputs to any biological equation.
+This methods guide applies to ASCEND 2.4.2. Layer 3.1 contains three independent
+research formalisms. They are parallel consumers of validated physical dose and
+treatment context. Layer 2.1 summary metrics are not inputs to any biological
+equation.
 
 - **3.1A Conventional LQ reference:** voxelwise P/Q BED and EQD2.
 - **3.1B High-dose SFRT response:** configured survival and survival-equivalent tumour EUD over the complete GTV voxel-dose distribution.

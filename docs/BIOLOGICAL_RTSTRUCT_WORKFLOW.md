@@ -1,5 +1,7 @@
 # Biological RTSTRUCT workflow
 
+Applies to ASCEND 2.4.2.
+
 ## Purpose and scope
 
 ASCEND 2.4.2 converts current, hash-verified Module 3 voxel fields into a new

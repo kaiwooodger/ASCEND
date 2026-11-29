@@ -1,5 +1,8 @@
 # ASCEND Linux sandbox validation
 
+> Historical Linux evidence for commit `4a235386`. It does not establish Linux
+> execution of ASCEND 2.4.2 or the current submission candidate.
+
 ## Final status
 
 Validation date: 2026-08-25 (Australia/Sydney)

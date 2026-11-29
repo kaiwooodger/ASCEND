@@ -1,4 +1,8 @@
-# ASCEND retrospective validation protocol
+# ASCEND 2.4.2 retrospective validation protocol
+
+The intended immutable tag is `v2.4.2-retrospective`; it has not yet been
+published. Until the complete tag gate passes, this protocol may be exercised for
+technical preparation but must not be represented as a frozen tagged-cohort run.
 
 ## Frozen boundary
 

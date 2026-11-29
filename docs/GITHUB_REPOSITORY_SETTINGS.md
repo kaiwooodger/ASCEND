@@ -1,16 +1,18 @@
 # Public repository settings
 
-Repository files cannot enforce every GitHub setting. Apply these controls before changing visibility to public.
+ASCEND is a public repository. Repository files cannot enforce every GitHub
+setting, so maintainers must verify these controls in GitHub before relying on
+them for release or JOSS evidence.
 
 ## Visibility and security
 
-- Set repository visibility to public only after the publication audit and full CI suite pass.
+- Keep repository visibility public for external review, issue reporting and pull requests.
 - Set `main` as the default branch.
 - Enable private vulnerability reporting, secret scanning, push protection, Dependabot alerts, and dependency graph updates.
 - Keep GitHub Pages disabled unless a separately reviewed documentation deployment is added.
 - Set default workflow-token permissions to read-only and grant write access only in the release workflow.
 - Require approval before workflows from first-time external contributors run.
-- Review and remove obsolete remote branches before publication. Retain only branches needed for active development or release provenance.
+- Review and remove obsolete remote branches periodically. Retain branches needed for active development or release provenance; a merged branch is not an immutable release.
 
 ## Main branch ruleset
 
@@ -45,11 +47,14 @@ Require these status checks:
 
 Keep blank issues disabled. Use the repository issue forms and reject identifiable clinical evidence. Security vulnerabilities and data exposure reports use private vulnerability reporting.
 
-Synchronise the labels in `.github/labels.yml`.
+Maintain issue labels for bugs, validation discrepancies, documentation and
+security triage. Repository labels are GitHub settings and are not asserted by a
+non-existent local label manifest.
 
 ## ASCEND 2.4.2 release
 
-After the release branch is merged and required checks pass on `main`, create the signed immutable tag:
+The `v2.4.2-retrospective` tag is not currently published. After the exact release
+commit passes all required checks on `main`, create the signed immutable tag:
 
 ```bash
 git tag -s v2.4.2-retrospective -m "ASCEND 2.4.2 ROI-scoped cERT coverage and incremental LRT comparison"
@@ -67,4 +72,4 @@ configuration_hash: <SHA-256>
 parameter_set_ids: [<versioned IDs>]
 ```
 
-The cohort must remain on the frozen tag. Any correction requires a separate branch, pull request, validation cycle, and release tag.
+The cohort must remain on the frozen tag. Any correction requires a separate branch, pull request, validation cycle, and release tag. Do not create the tag while hosted checks are blocked or substitute local verification for the required platform matrix.
