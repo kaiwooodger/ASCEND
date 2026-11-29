@@ -3,7 +3,7 @@ name: ASCEND CI
 on:
   push:
   pull_request:
-    branches: [main]
+    branches: [main, "release/**"]
   workflow_dispatch:
 
 concurrency:
@@ -46,6 +46,19 @@ jobs:
         run: ruff check ascend tests tools
       - name: Run targeted static typing checks
         run: mypy ascend/models/status.py ascend/treatment/models.py ascend/validation/provenance.py
+      - name: Check architecture documentation and protected sources
+        run: python tools/check_architecture.py
+      - name: Check new typed service boundaries
+        run: >-
+          mypy ascend/app/contracts.py ascend/app/case_management.py
+          ascend/app/configuration.py ascend/app/auxiliary_dose.py ascend/app/workflow.py
+          ascend/dicom/stored_geometry.py ascend/persistence/arrays.py ascend/validation/dvh_contracts.py
+      - name: Check shared interface imports and bug-prone constructs
+        run: >-
+          ruff check --select F,I,B ascend/app/contracts.py ascend/app/case_management.py
+          ascend/app/configuration.py ascend/app/auxiliary_dose.py ascend/app/workflow.py
+          ascend/dicom/stored_geometry.py ascend/persistence/arrays.py
+          ascend/validation/dvh_contracts.py ascend/gui/qt3d_primitives.py
       - name: Validate repository schemas
         run: |
           check-jsonschema --check-metaschema validation/validation_schema.json configs/parameter_schema.json
@@ -99,8 +112,38 @@ jobs:
           python -m pip check
           python -c "import ascend; print(ascend.__version__)"
           ascend --help
-      - name: Run complete minimum-version suite
-        run: xvfb-run -a python -m pytest -q
+      - name: Install branch coverage tooling
+        run: python -m pip install 'coverage>=7,<8'
+      - name: Run complete minimum-version suite with branch coverage
+        run: |
+          xvfb-run -a python -m coverage run --branch --source=ascend -m pytest -q
+          python -m coverage json -o "${{ runner.temp }}/coverage.json"
+          python -m coverage report
+      - name: Upload statement and branch coverage
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-linux-python311
+          path: ${{ runner.temp }}/coverage.json
+          if-no-files-found: error
+      - name: Check out the frozen refactoring baseline
+        uses: actions/checkout@v7
+        with:
+          ref: da4525821128969188574975e3800a30b4574d92
+          path: refactoring-baseline
+      - name: Capture baseline with the same interpreter and dependencies
+        env:
+          ASCEND_SOURCE_ROOT: ${{ github.workspace }}/refactoring-baseline
+        run: python tools/refactoring_regression.py "${{ runner.temp }}/refactoring-baseline" --capture-baseline
+      - name: Verify exact refactoring equivalence
+        run: >-
+          python tools/refactoring_regression.py "${{ runner.temp }}/refactoring-equivalence.json"
+          --baseline "${{ runner.temp }}/refactoring-baseline"
+      - name: Upload refactoring equivalence evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: refactoring-equivalence
+          path: ${{ runner.temp }}/refactoring-equivalence.json
+          if-no-files-found: error
 
   cross-platform:
     name: ${{ matrix.os }} / Python ${{ matrix.python-version }} / ${{ matrix.suite }}
@@ -245,6 +288,10 @@ jobs:
         run: >-
           python tools/validate_built_wheel.py dist
           "${{ runner.temp }}/package-${{ runner.os }}-py3.11.json"
+      - name: Validate source distribution in a clean isolated environment
+        run: >-
+          python tools/validate_built_wheel.py dist
+          "${{ runner.temp }}/sdist-${{ runner.os }}-py3.11.json" --sdist
       - name: Upload verified distributions
         uses: actions/upload-artifact@v7
         with:
@@ -252,6 +299,7 @@ jobs:
           path: |
             dist/*
             ${{ runner.temp }}/package-${{ runner.os }}-py3.11.json
+            ${{ runner.temp }}/sdist-${{ runner.os }}-py3.11.json
           if-no-files-found: error
           retention-days: 30
 

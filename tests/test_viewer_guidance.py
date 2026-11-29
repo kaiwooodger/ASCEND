@@ -1,3 +1,8 @@
+"""Verify viewer guidance content and navigation for existing workflows.
+
+Guidance explains presentation controls and stored evidence without introducing
+scientific calculations or changing applicability states."""
+
 from __future__ import annotations
 
 import os

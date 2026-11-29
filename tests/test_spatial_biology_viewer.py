@@ -1,3 +1,8 @@
+"""Verify spatial biological fields, LPS coordinates and presentation sampling.
+
+Stored field geometry and endpoint meaning remain independent of display
+interpolation, colour and mesh settings."""
+
 from __future__ import annotations
 
 from pathlib import Path

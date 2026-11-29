@@ -1,3 +1,8 @@
+"""Verify identity-first ROI inventory and explicit structure selection.
+
+Display names are metadata; RTSTRUCT UID and ROI number determine persisted
+identity and downstream eligibility."""
+
 from __future__ import annotations
 
 import unittest

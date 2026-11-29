@@ -1,4 +1,4 @@
-"""Install an ASCEND wheel into an isolated environment and smoke-test it."""
+"""Install an ASCEND wheel or source distribution outside the checkout and verify it."""
 
 from __future__ import annotations
 
@@ -52,10 +52,16 @@ print(json.dumps({
 
 
 def _environment_python(environment: Path) -> Path:
+    """Locate the interpreter created by venv on the active platform."""
     return environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
 def validate(wheel: Path, report_path: Path) -> None:
+    """Install one distribution in a clean venv and test its installed GUI and science.
+
+    The historical argument name is retained. Source archives are built by pip
+    in isolation; wheel smoke behaviour and the existing report schema are kept.
+    """
     with tempfile.TemporaryDirectory(prefix="ascend-wheel-validation-") as directory:
         root = Path(directory)
         environment = root / "environment"
@@ -81,19 +87,24 @@ def validate(wheel: Path, report_path: Path) -> None:
             "wheel": wheel.name,
             "smoke": smoke,
         }
+        if wheel.name.endswith(".tar.gz"):
+            report["schema_version"] = "ASCEND-isolated-sdist-validation-v1"
+            report["source_distribution"] = report.pop("wheel")
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(json.dumps(report, indent=2, sort_keys=True))
 
 
 def main() -> int:
+    """Select one requested distribution type and report smoke-test failures directly."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dist", type=Path)
     parser.add_argument("report", type=Path)
+    parser.add_argument("--sdist", action="store_true", help="Validate the source archive instead of the wheel")
     args = parser.parse_args()
-    wheels = sorted(args.dist.glob("*.whl"))
+    wheels = sorted(args.dist.glob("*.tar.gz" if args.sdist else "*.whl"))
     if len(wheels) != 1:
-        raise SystemExit(f"Expected exactly one wheel in {args.dist}; found {len(wheels)}.")
+        raise SystemExit(f"Expected exactly one selected distribution in {args.dist}; found {len(wheels)}.")
     validate(wheels[0], args.report)
     return 0
 

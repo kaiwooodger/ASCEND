@@ -1,3 +1,7 @@
+"""Verify physical metric behaviour on regular anisotropic native dose grids.
+
+Synthetic cases distinguish grid handling from treatment-context applicability."""
+
 from __future__ import annotations
 
 import tempfile

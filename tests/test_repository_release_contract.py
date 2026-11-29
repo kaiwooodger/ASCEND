@@ -1,3 +1,8 @@
+"""Verify release metadata, export schemas, provenance and frozen agreement criteria.
+
+Corrupted or mixed cross-platform evidence must fail the portability gate.
+These tests do not authorise release publication or expand validation claims."""
+
 from __future__ import annotations
 
 import json

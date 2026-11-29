@@ -1,3 +1,8 @@
+"""Verify direct-clonogenic Poisson TCP from authoritative MLQ survival fields.
+
+Synthetic inputs exercise density, repopulation, sensitivity and provenance
+gates without treating modelled probabilities as validated clinical outcomes."""
+
 from __future__ import annotations
 
 import math

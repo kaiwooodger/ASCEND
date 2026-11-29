@@ -1,3 +1,8 @@
+"""Verify treatment-context resolution and metric applicability across synthetic courses.
+
+Explicit component and prescription provenance prevent unsupported clinical
+interpretation from otherwise computable dose fields."""
+
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError

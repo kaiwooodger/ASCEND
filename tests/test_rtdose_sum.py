@@ -1,3 +1,8 @@
+"""Verify derived physical RTDOSE summation on exactly compatible synthetic grids.
+
+Patient, frame, geometry and representation mismatches are rejected. Physical
+summation does not replace separate fraction-resolved biological inputs."""
+
 from __future__ import annotations
 
 from pathlib import Path
