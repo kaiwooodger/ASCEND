@@ -1,3 +1,8 @@
+"""Verify dose-gradient and saddle evidence on characterised synthetic fields.
+
+Coordinate transforms and anisotropic sampling tests keep supporting outputs
+distinct from the locked nearest-neighbour iPVDR endpoint."""
+
 from __future__ import annotations
 
 import csv

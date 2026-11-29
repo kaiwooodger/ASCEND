@@ -1,3 +1,8 @@
+"""Exercise frozen scientific primitives and synthetic reference expectations.
+
+Existing definitions and tolerances remain the regression authority; new
+architectural boundaries must preserve these results."""
+
 from __future__ import annotations
 
 import math

@@ -1,3 +1,8 @@
+"""Measure GUI orchestration boundaries using AST structure.
+
+Length and branch limits protect existing component boundaries; these structural
+checks supplement Qt behaviour tests and are not scientific correctness proofs."""
+
 from __future__ import annotations
 
 import ast

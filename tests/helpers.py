@@ -1,3 +1,8 @@
+"""Construct synthetic validated cases with explicit geometry, masks and provenance.
+
+These fixtures exercise service contracts without claiming external TPS agreement
+or reproducing a clinical anatomy. Generated files belong to temporary test roots."""
+
 from __future__ import annotations
 
 import hashlib

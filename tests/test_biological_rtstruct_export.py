@@ -1,3 +1,8 @@
+"""Verify biological field contour export against declared source geometry.
+
+Synthetic DICOM identities and masks test structure links, geometry and export
+provenance without asserting clinical suitability of derived contours."""
+
 from __future__ import annotations
 
 import json

@@ -1,3 +1,8 @@
+"""Verify non-local no-uptake fields and reuse of frozen physical graph evidence.
+
+Synthetic cases retain physical dose, model-domain restrictions, signed iPVDR
+shifts and explicit research-only interpretation."""
+
 from __future__ import annotations
 
 import json

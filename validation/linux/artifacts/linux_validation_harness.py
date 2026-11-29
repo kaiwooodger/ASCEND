@@ -1,3 +1,9 @@
+"""Historical Linux synthetic workflow harness retained with its validation evidence.
+
+This script exercises the named historical environment. Its stored outputs are
+not evidence for an untested current commit or a clinical deployment.
+"""
+
 from __future__ import annotations
 
 import copy

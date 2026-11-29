@@ -1,3 +1,8 @@
+"""Verify fraction-event reconstruction and nonlinear course-response ordering.
+
+Synthetic mixed-component schedules retain source identity, delivery history
+and independent model gates before biological transformation."""
+
 from __future__ import annotations
 
 import json

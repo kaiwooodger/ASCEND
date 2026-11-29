@@ -1,3 +1,8 @@
+"""Verify auxiliary RTDOSE/RTPLAN intake, immutable artifacts and source identity.
+
+Synthetic cases cover explicit attestations, fraction histories, coverage gates
+and invalidation; passing these tests is computational verification only."""
+
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,3 +1,8 @@
+"""Verify workstation workflows, configuration binding and stored-result presentation.
+
+Qt controls exercise ownership, signals, disabled states and failure messages.
+Synthetic inputs avoid clinical data and GUI-side scientific recalculation."""
+
 from __future__ import annotations
 
 import json

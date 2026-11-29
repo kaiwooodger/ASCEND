@@ -1,3 +1,8 @@
+"""Verify physical-viewer geometry and presentation of stored graph evidence.
+
+Tests preserve edge-specific labels, native coordinates and export interpretation
+without recomputing a scientific result in the GUI."""
+
 from __future__ import annotations
 
 import json

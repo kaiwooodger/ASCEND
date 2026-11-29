@@ -1,3 +1,8 @@
+"""Verify tumour survival, equivalent uniform dose and therapeutic-ratio branches.
+
+Analytic and synthetic scenarios retain separate applicability, model parameters
+and explicit comparator assumptions."""
+
 from __future__ import annotations
 
 import math

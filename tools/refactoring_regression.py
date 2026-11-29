@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get("ASCEND_SOURCE_ROOT", Path(__file__).resolve().parents[1])).resolve()
 sys.path.insert(0, str(ROOT))
 
 
@@ -52,6 +52,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--baseline", type=Path, default=ROOT / "docs/refactoring/evidence")
+    parser.add_argument("--capture-baseline", action="store_true", help="Record this checkout as a same-environment reference")
     args = parser.parse_args()
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -60,6 +61,12 @@ def main() -> int:
 
     scientific = generate_report()
     nonlocal_result = nonlocal_evidence()
+    if args.capture_baseline:
+        args.output.mkdir(parents=True, exist_ok=True)
+        (args.output / "baseline-scientific.json").write_text(json.dumps(scientific, indent=2) + "\n")
+        (args.output / "baseline-nonlocal.json").write_text(json.dumps(nonlocal_result, indent=2) + "\n")
+        print(f"Recorded synthetic baseline from {commit}")
+        return 0
     baseline = json.loads((args.baseline / "baseline-scientific.json").read_text())
     baseline_nonlocal = json.loads((args.baseline / "baseline-nonlocal.json").read_text())
     comparisons = {

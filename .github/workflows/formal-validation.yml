@@ -2,9 +2,9 @@ name: ASCEND formal validation
 
 on:
   push:
-    branches: [main, "validation/**"]
+    branches: [main, "validation/**", "refactor/**", "release/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "release/**"]
 
 permissions:
   contents: read

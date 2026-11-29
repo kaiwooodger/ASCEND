@@ -1,3 +1,8 @@
+"""Verify stored-field rendering, LPS transforms, colour scales and shared views.
+
+Visualisation assertions protect geometry and array ownership; rendered surfaces
+are presentation artifacts and do not replace scientific endpoint calculations."""
+
 from __future__ import annotations
 
 import numpy as np

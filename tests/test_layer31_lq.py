@@ -1,3 +1,8 @@
+"""Verify conventional LQ P/Q basis construction, caching, BED and EQD2.
+
+Analytic synthetic fields exercise parameter, geometry and provenance gates;
+expected values do not imply clinical calibration."""
+
 from __future__ import annotations
 
 import json

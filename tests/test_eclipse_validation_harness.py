@@ -1,3 +1,8 @@
+"""Verify independent reference matching, acceptance criteria and validation outputs.
+
+Synthetic endpoint discrepancies exercise frozen thresholds and provenance.
+Passing the harness tests does not establish clinical or external TPS validation."""
+
 from __future__ import annotations
 
 import csv
