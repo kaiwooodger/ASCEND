@@ -1,0 +1,47 @@
+{
+  "source_commit": "da4525821128969188574975e3800a30b4574d92",
+  "tests": {
+    "passed": 395,
+    "failed": 0,
+    "skipped": 0,
+    "subtests_passed": 40,
+    "warnings": 4097,
+    "pytest_seconds": 2202.98,
+    "wall_seconds": 2204.59,
+    "maximum_rss_bytes": 1264156672,
+    "peak_memory_footprint_bytes": 2206534608
+  },
+  "checks": {
+    "pip_check": "PASS",
+    "compileall": "PASS",
+    "repository_boundary": "PASS",
+    "ruff_existing": "PASS",
+    "mypy_existing_three_files": "PASS",
+    "source_integrity": "PASS",
+    "synthetic_anisotropic": "PASS",
+    "synthetic_treatment_context": "PASS"
+  },
+  "coverage": {
+    "covered_lines": 17609,
+    "num_statements": 23754,
+    "percent_covered": 69.78658938216309,
+    "percent_covered_display": "70",
+    "missing_lines": 6145,
+    "excluded_lines": 0,
+    "percent_statements_covered": 74.13067272880357,
+    "percent_statements_covered_display": "74",
+    "num_branches": 6610,
+    "num_partial_branches": 1241,
+    "covered_branches": 3581,
+    "missing_branches": 3029,
+    "percent_branches_covered": 54.175491679273826,
+    "percent_branches_covered_display": "54"
+  },
+  "typing_audit": {
+    "python311_config": "blocked_by_numpy_stub_Python312_syntax",
+    "python312_override_errors": 1261,
+    "files_with_errors": 73,
+    "checked_files": 161
+  },
+  "ruff_extended_findings": 254
+}

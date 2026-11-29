@@ -1,3 +1,8 @@
+"""Verify volume-representation diagnostics and declared sensitivity assumptions.
+
+Synthetic comparisons distinguish contour, CT-grid and dose-sampled volumes;
+model-derived offsets are not inferred planning-system algorithms."""
+
 from __future__ import annotations
 
 import unittest

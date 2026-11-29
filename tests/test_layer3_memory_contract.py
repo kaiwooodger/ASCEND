@@ -1,3 +1,8 @@
+"""Verify selective mask loading and reuse of fraction-history arrays.
+
+Identity and immutability assertions detect repeated materialisation that scalar
+endpoint comparisons would not reveal."""
+
 from __future__ import annotations
 
 from pathlib import Path

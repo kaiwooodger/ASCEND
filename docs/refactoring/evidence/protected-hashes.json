@@ -1,0 +1,8 @@
+{
+  "ascend/scientific/legacy/layer22_reference_validated.py": "3e262d5e2c9bdcebbc6aed0fd14aba2eac286e8d03e833c87f312f4d239d7ae4",
+  "ascend/scientific/legacy/layer21_validated.py": "4ddfa7eef71118db8edb40eba7331c3ee70a07021cd5386caf6f5f7c00cb3621",
+  "ascend/scientific/legacy/layer1_validated.py": "dfa1d6ba3e9ba4d49390b962e1cb04716a65a8d70320d37b729e86ec29c1c490",
+  "ascend/scientific/legacy/layer22_validated.py": "2a45da69f21428078ec227fb69e0175168f0528d39432bdc60a3724b313eeb24",
+  "tests/test_source_integrity.py": "721f50c4842cf5d51b1290f90125eb29edf619ca59851b1dc01a302c9e817cd7",
+  "validation/acceptance_criteria.json": "2d39ec9cc72a4cdf7ca8d0c68a7162a693192a965eeab980ba2243873247429a"
+}

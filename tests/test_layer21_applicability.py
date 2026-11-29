@@ -1,3 +1,8 @@
+"""Verify treatment-context gates and the definitions of locked physical endpoints.
+
+Unavailable quantities retain their applicability state instead of plausible
+numerical placeholders."""
+
 from __future__ import annotations
 
 from pathlib import Path

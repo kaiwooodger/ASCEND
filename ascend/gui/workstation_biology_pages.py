@@ -80,6 +80,131 @@ class WorkstationBiologyPagesMixin:
         self.layer32_warnings = WarningBanner("No Non-local biological modelling warnings recorded.")
         layout.addWidget(self.layer32_warnings)
 
+        self._build_layer32_parameters(layout)
+        self._build_layer32_graph(layout)
+        self._build_layer32_context(layout)
+        viewer_card, viewer_layout = self._card(
+            "3D biological fields, anatomical CAD surfaces, and graph profiles",
+            "The viewer renders stored scalar isosurfaces in DICOM LPS coordinates. Edge profiles are visualisation-only; Non-local biological modelling iPVDR still uses the unchanged Spatial PVDR analysis node and 3 mm midpoint-sphere definitions.",
+        )
+        self.layer32_viewer_status = QLabel("Run Non-local biological modelling, then build the hash-verified 3D/2D stored-field viewer.")
+        self.layer32_viewer_status.setObjectName("sectionDescription")
+        self.layer32_viewer_status.setWordWrap(True)
+        self.layer32_viewer_layout = viewer_layout
+        viewer_layout.addWidget(self.layer32_viewer_status)
+        layout.addWidget(viewer_card, 1)
+
+        provenance_card, provenance_layout = self._card(
+            "Model provenance", "Source commit, hashes, dependency run IDs, and no-uptake assertions."
+        )
+        self.layer32_provenance = _text_view()
+        self.layer32_provenance.setMaximumHeight(240)
+        provenance_layout.addWidget(self.layer32_provenance)
+        layout.addWidget(provenance_card)
+        self.layer32_parameter_controls = [
+            self.layer32_preset,
+            self.layer32_scaling,
+            self.layer32_steps,
+            self.layer32_dt,
+            self.layer32_grid_spacing,
+            self.layer32_margin,
+            self.layer32_alpha_beta_mode,
+            self.layer32_alpha,
+            self.layer32_beta,
+            self.layer32_ab_sensitivity_mode,
+            self.layer32_ab_tumour_site,
+            self.layer32_ab_minimum,
+            self.layer32_ab_maximum,
+            self.layer32_ab_samples,
+            self.layer32_ab_scaling,
+            self.layer32_ab_source,
+        ]
+        self._update_layer32_enabled_controls(False)
+
+    def _build_layer32_context(self, layout: QVBoxLayout) -> None:
+        """Create the ordered GTV, spill, OAR, assay and regional context tabs."""
+        self.layer32_context_tabs = QTabWidget()
+        self.layer32_context_tabs.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
+        self.layer32_context_tabs.setMaximumHeight(260)
+        gtv_page = QWidget()
+        gtv_layout = QVBoxLayout(gtv_page)
+        self.layer32_gtv_table = _table(["Field", "Mean", "D95", "D50", "D2", "Units"])
+        gtv_layout.addWidget(self.layer32_gtv_table)
+        spill_page = QWidget()
+        spill_layout = QVBoxLayout(spill_page)
+        self.layer32_shell_table = _table(
+            ["Shell (mm)", "Voxels", "Physical mean", "Biological mean", "Additional effect mean", "Survival mean"]
+        )
+        spill_layout.addWidget(self.layer32_shell_table)
+        oar_page = QWidget()
+        oar_layout = QVBoxLayout(oar_page)
+        self.layer32_oar_table = _table(
+            [
+                "OAR",
+                "Classification",
+                "Nearest vertex",
+                "Distance (mm)",
+                "Physical mean",
+                "Biological mean",
+                "Biological D2",
+                "Additional effect mean",
+                "Compliance",
+            ]
+        )
+        oar_layout.addWidget(self.layer32_oar_table)
+        assay_page = QWidget()
+        assay_layout = QVBoxLayout(assay_page)
+        self.layer32_assay_table = _table(["Observable", "Mean", "Maximum", "Units", "Scope"])
+        assay_layout.addWidget(self.layer32_assay_table)
+        regional_page = QWidget()
+        regional_layout = QVBoxLayout(regional_page)
+        regional_title = QLabel("Modelled regional exposure and consequence")
+        regional_title.setObjectName("sectionTitle")
+        regional_layout.addWidget(regional_title)
+        self.layer32_regional_table = _table(
+            [
+                "Structure",
+                "Mean H",
+                "P95 H",
+                "Mean additional reduction",
+                "Maximum reduction",
+                "Volume ≥5%",
+                "Final survival change",
+            ]
+        )
+        regional_layout.addWidget(self.layer32_regional_table)
+        self.layer32_context_tabs.addTab(gtv_page, "GTV context")
+        self.layer32_context_tabs.addTab(spill_page, "Peri-GTV spill")
+        self.layer32_context_tabs.addTab(oar_page, "Adjacent OAR spill")
+        self.layer32_context_tabs.addTab(assay_page, "Model observables")
+        self.layer32_context_tabs.addTab(regional_page, "Regional exposure and consequence")
+        layout.addWidget(self.layer32_context_tabs)
+
+    def _build_layer32_graph(self, layout: QVBoxLayout) -> None:
+        """Create stored biological graph summary and edge tables."""
+        summary_card, summary_layout = self._card(
+            "Biological graph reinterpretation",
+            "iPVDR shift is signed. A negative shift indicates biological contrast compression; ASCEND does not assume an uplift.",
+        )
+        self.layer32_graph_summary = _table(["Metric", "Value", "Meaning"])
+        self.layer32_edge_table = _table(
+            [
+                "Edge",
+                "Nodes",
+                "Physical iPVDR",
+                "Baseline LQ iPVDR",
+                "Biological iPVDR",
+                "Biological shift",
+                "Non-local-only shift",
+                "Valley effect shift",
+            ]
+        )
+        summary_layout.addWidget(self.layer32_graph_summary)
+        summary_layout.addWidget(self.layer32_edge_table)
+        layout.addWidget(summary_card)
+
+    def _build_layer32_parameters(self, layout: QVBoxLayout) -> None:
+        """Construct non-local parameter controls without resolving or running the model."""
         parameters_card, parameters_layout = self._card(
             "Model parameters",
             "Reference parameters are structured controls. Vascular geometry and vascular uptake are absent from this layer; the PDE has no sink term.",
@@ -185,122 +310,6 @@ class WorkstationBiologyPagesMixin:
         parameters_layout.addWidget(self.layer32_ab_sensitivity_table)
         layout.addWidget(parameters_card)
 
-        summary_card, summary_layout = self._card(
-            "Biological graph reinterpretation",
-            "iPVDR shift is signed. A negative shift indicates biological contrast compression; ASCEND does not assume an uplift.",
-        )
-        self.layer32_graph_summary = _table(["Metric", "Value", "Meaning"])
-        self.layer32_edge_table = _table(
-            [
-                "Edge",
-                "Nodes",
-                "Physical iPVDR",
-                "Baseline LQ iPVDR",
-                "Biological iPVDR",
-                "Biological shift",
-                "Non-local-only shift",
-                "Valley effect shift",
-            ]
-        )
-        summary_layout.addWidget(self.layer32_graph_summary)
-        summary_layout.addWidget(self.layer32_edge_table)
-        layout.addWidget(summary_card)
-
-        self.layer32_context_tabs = QTabWidget()
-        self.layer32_context_tabs.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
-        self.layer32_context_tabs.setMaximumHeight(260)
-        gtv_page = QWidget()
-        gtv_layout = QVBoxLayout(gtv_page)
-        self.layer32_gtv_table = _table(["Field", "Mean", "D95", "D50", "D2", "Units"])
-        gtv_layout.addWidget(self.layer32_gtv_table)
-        spill_page = QWidget()
-        spill_layout = QVBoxLayout(spill_page)
-        self.layer32_shell_table = _table(
-            ["Shell (mm)", "Voxels", "Physical mean", "Biological mean", "Additional effect mean", "Survival mean"]
-        )
-        spill_layout.addWidget(self.layer32_shell_table)
-        oar_page = QWidget()
-        oar_layout = QVBoxLayout(oar_page)
-        self.layer32_oar_table = _table(
-            [
-                "OAR",
-                "Classification",
-                "Nearest vertex",
-                "Distance (mm)",
-                "Physical mean",
-                "Biological mean",
-                "Biological D2",
-                "Additional effect mean",
-                "Compliance",
-            ]
-        )
-        oar_layout.addWidget(self.layer32_oar_table)
-        assay_page = QWidget()
-        assay_layout = QVBoxLayout(assay_page)
-        self.layer32_assay_table = _table(["Observable", "Mean", "Maximum", "Units", "Scope"])
-        assay_layout.addWidget(self.layer32_assay_table)
-        regional_page = QWidget()
-        regional_layout = QVBoxLayout(regional_page)
-        regional_title = QLabel("Modelled regional exposure and consequence")
-        regional_title.setObjectName("sectionTitle")
-        regional_layout.addWidget(regional_title)
-        self.layer32_regional_table = _table(
-            [
-                "Structure",
-                "Mean H",
-                "P95 H",
-                "Mean additional reduction",
-                "Maximum reduction",
-                "Volume ≥5%",
-                "Final survival change",
-            ]
-        )
-        regional_layout.addWidget(self.layer32_regional_table)
-        self.layer32_context_tabs.addTab(gtv_page, "GTV context")
-        self.layer32_context_tabs.addTab(spill_page, "Peri-GTV spill")
-        self.layer32_context_tabs.addTab(oar_page, "Adjacent OAR spill")
-        self.layer32_context_tabs.addTab(assay_page, "Model observables")
-        self.layer32_context_tabs.addTab(regional_page, "Regional exposure and consequence")
-        layout.addWidget(self.layer32_context_tabs)
-
-        viewer_card, viewer_layout = self._card(
-            "3D biological fields, anatomical CAD surfaces, and graph profiles",
-            "The viewer renders stored scalar isosurfaces in DICOM LPS coordinates. Edge profiles are visualisation-only; Non-local biological modelling iPVDR still uses the unchanged Spatial PVDR analysis node and 3 mm midpoint-sphere definitions.",
-        )
-        self.layer32_viewer_status = QLabel("Run Non-local biological modelling, then build the hash-verified 3D/2D stored-field viewer.")
-        self.layer32_viewer_status.setObjectName("sectionDescription")
-        self.layer32_viewer_status.setWordWrap(True)
-        self.layer32_viewer_layout = viewer_layout
-        viewer_layout.addWidget(self.layer32_viewer_status)
-        layout.addWidget(viewer_card, 1)
-
-        provenance_card, provenance_layout = self._card(
-            "Model provenance", "Source commit, hashes, dependency run IDs, and no-uptake assertions."
-        )
-        self.layer32_provenance = _text_view()
-        self.layer32_provenance.setMaximumHeight(240)
-        provenance_layout.addWidget(self.layer32_provenance)
-        layout.addWidget(provenance_card)
-        self.layer32_parameter_controls = [
-            self.layer32_preset,
-            self.layer32_scaling,
-            self.layer32_steps,
-            self.layer32_dt,
-            self.layer32_grid_spacing,
-            self.layer32_margin,
-            self.layer32_alpha_beta_mode,
-            self.layer32_alpha,
-            self.layer32_beta,
-            self.layer32_ab_sensitivity_mode,
-            self.layer32_ab_tumour_site,
-            self.layer32_ab_minimum,
-            self.layer32_ab_maximum,
-            self.layer32_ab_samples,
-            self.layer32_ab_scaling,
-            self.layer32_ab_source,
-        ]
-        self._update_layer32_enabled_controls(False)
-
     def _update_layer32_enabled_controls(self, enabled: bool) -> None:
         """Apply the optional Non-local biological modelling gate to controls without running science."""
         self.layer32_run_button.setEnabled(enabled)
@@ -392,6 +401,156 @@ class WorkstationBiologyPagesMixin:
         self.layer31_tabs.currentChanged.connect(self._update_layer31_tab_size_policy)
         layout.addWidget(self.layer31_tabs, 1)
 
+        self._build_layer31_configuration_tab()
+        self._build_layer31_map_tab()
+        self._build_layer31_survival_tab()
+        self._build_layer31_regional_tab()
+        self._build_layer31_sensitivity_tab()
+        self._build_layer31_tcp_tab()
+        provenance = QWidget()
+        provenance_layout = QVBoxLayout(provenance)
+        provenance_title = QLabel("Step 17 — Audit provenance, validation state, hashes, and exports")
+        provenance_title.setObjectName("sectionTitle")
+        provenance_layout.addWidget(provenance_title)
+        self.layer31_provenance = _text_view()
+        provenance_layout.addWidget(self.layer31_provenance)
+        self.layer31_tabs.addTab(provenance, "17 Provenance / export")
+        self._update_layer31_tab_size_policy(self.layer31_tabs.currentIndex())
+
+    def _build_layer31_tcp_tab(self) -> None:
+        """Create TCP result and provenance views with the existing research scope."""
+        tcp = QWidget()
+        tcp_layout = QVBoxLayout(tcp)
+        tcp_title = QLabel("Tumour control probability — Spatial MLQ-Poisson tumour control probability")
+        tcp_title.setObjectName("sectionTitle")
+        tcp_layout.addWidget(tcp_title)
+        tcp_scope = QLabel("RESEARCH MODEL · BIOLOGICALLY UNVALIDATED · DIRECT RADIATION KILL ONLY · NOT A CLINICAL OUTCOME PREDICTION")
+        tcp_scope.setObjectName("sectionDescription")
+        tcp_scope.setWordWrap(True)
+        tcp_layout.addWidget(tcp_scope)
+        self.layer31d_warning = WarningBanner()
+        tcp_layout.addWidget(self.layer31d_warning)
+        self.layer31d_summary = _table(["Endpoint", "Value", "Units / state", "Interpretation"])
+        tcp_layout.addWidget(self.layer31d_summary)
+        self.layer31d_comparison = _table(["Model", "TCP", "ln(TCP)", "Expected surviving clonogens"])
+        tcp_layout.addWidget(self.layer31d_comparison)
+        self.layer31d_spatial = _table(["Region", "Volume (cm3)", "Mean MLQ survival", "Residual clonogens", "Residual fraction", "P0"])
+        tcp_layout.addWidget(self.layer31d_spatial)
+        self.layer31d_sensitivity = _table(["Parameter", "Value", "Radiation-only TCP", "Expected surviving clonogens"])
+        tcp_layout.addWidget(self.layer31d_sensitivity)
+        provenance_label = QLabel("Dependency provenance and model assumptions")
+        provenance_label.setObjectName("sectionTitle")
+        tcp_layout.addWidget(provenance_label)
+        self.layer31d_provenance = _text_view()
+        tcp_layout.addWidget(self.layer31d_provenance)
+        self.layer31_tabs.addTab(tcp, "Tumour control probability")
+
+    def _build_layer31_sensitivity_tab(self) -> None:
+        """Create read-only scenario, OAR and therapeutic-ratio result tables."""
+        ratio = QWidget()
+        ratio_layout = QVBoxLayout(ratio)
+        ratio_title = QLabel("Step 16 — Recalculate declared sensitivity scenarios and assess gated therapeutic ratio")
+        ratio_title.setObjectName("sectionTitle")
+        ratio_layout.addWidget(ratio_title)
+        self.layer31c_summary = _table(["Result", "Value", "Applicability", "Comparator"])
+        ratio_layout.addWidget(self.layer31c_summary)
+        oar_eud_title = QLabel("Configured OAR normal-tissue survival-equivalent EUD summary")
+        oar_eud_title.setObjectName("sectionTitle")
+        ratio_layout.addWidget(oar_eud_title)
+        self.layer31c_oar_eud = _table(
+            ["OAR", "Classification", "Voxel count", "Volume (cm³)", "Mean normal SF", "Normal-tissue EUD (Gy)", "State"]
+        )
+        ratio_layout.addWidget(self.layer31c_oar_eud)
+        alpha_beta_title = QLabel("Tumour-site α/β range sensitivity")
+        alpha_beta_title.setObjectName("sectionTitle")
+        ratio_layout.addWidget(alpha_beta_title)
+        self.layer31b_alpha_beta_sensitivity = _table(
+            ["Tumour site", "α/β (Gy)", "α (Gy⁻¹)", "β (Gy⁻²)", "SF2", "Mean tumour SF", "Tumour EUD (Gy)"]
+        )
+        ratio_layout.addWidget(self.layer31b_alpha_beta_sensitivity)
+        matrix_note = QLabel("C1–C3 and N1–N3 are standardised sensitivity scenarios, not patient-specific radiosensitivity estimates.")
+        matrix_note.setWordWrap(True)
+        matrix_note.setObjectName("sectionDescription")
+        ratio_layout.addWidget(matrix_note)
+        self.layer31c_matrix = _table(
+            ["Tumour scenario", "Normal scenario", "TR", "Tumour EUD (Gy)", "Normal SF actual", "Normal SF reference", "Applicability"]
+        )
+        ratio_layout.addWidget(self.layer31c_matrix)
+        self.layer31_tabs.addTab(ratio, "16 Scenarios / therapeutic ratio")
+
+    def _build_layer31_regional_tab(self) -> None:
+        """Bind regional selection to the shared viewer without recalculating survival."""
+        regional = QWidget()
+        regional_layout = QVBoxLayout(regional)
+        regional_title = QLabel("Step 15 — REGIONAL EXPLANATION")
+        regional_title.setObjectName("sectionTitle")
+        regional_layout.addWidget(regional_title)
+        regional_note = QLabel(
+            "The primary regional visual is the 100% residual-survival contribution bar in the unified viewer. Selecting its vertex, valley, or other-GTV segment focuses the corresponding validated mask in both 2D and 3D."
+        )
+        regional_note.setObjectName("sectionDescription")
+        regional_note.setWordWrap(True)
+        regional_layout.addWidget(regional_note)
+        self.layer31b_contribution_bar = SurvivalContributionBar()
+        self.layer31b_contribution_bar.selected.connect(self._focus_layer31_region)
+        regional_layout.addWidget(self.layer31b_contribution_bar)
+        self.layer31b_regional = _table(
+            ["Region", "Voxel count", "Tumour volume fraction", "Mean surviving fraction", "Survivor contribution φ"]
+        )
+        regional_layout.addWidget(self.layer31b_regional)
+        self.layer31b_hf_reconciliation = _table(
+            ["High-dose fraction representation", "Value (%)", "Basis", "Difference (percentage points)"]
+        )
+        regional_layout.addWidget(self.layer31b_hf_reconciliation)
+        self.layer31_tabs.addTab(regional, "15 Regional explanation")
+
+    def _build_layer31_survival_tab(self) -> None:
+        """Present stored whole-tumour outputs; reparent the existing LQ table here."""
+        survival = QWidget()
+        survival_layout = QVBoxLayout(survival)
+        whole_title = QLabel("Step 14 — WHOLE-TUMOUR RESULT")
+        whole_title.setObjectName("sectionTitle")
+        survival_layout.addWidget(whole_title)
+        whole_note = QLabel(
+            "Mean tumour surviving fraction SFᵀ and tumour EUDᵀ are the major numerical outputs. The spatial survival map explains how those whole-tumour values arise."
+        )
+        whole_note.setObjectName("sectionDescription")
+        whole_note.setWordWrap(True)
+        survival_layout.addWidget(whole_note)
+        self.layer31b_summary = _table(["Result", "Value", "Units / state", "Evidence"])
+        survival_layout.addWidget(self.layer31b_summary)
+        self.layer31b_comparison = _table(["Paired-course output", "Value", "State", "Evidence"])
+        survival_layout.addWidget(self.layer31b_comparison)
+        self.layer31b_incremental_lrt = _table(["Within-case LRT addition", "Value", "Units / state", "Evidence"])
+        survival_layout.addWidget(self.layer31b_incremental_lrt)
+        lq_table_title = QLabel("Stored spatial BED/EQD2 ROI summaries")
+        lq_table_title.setObjectName("sectionTitle")
+        survival_layout.addWidget(lq_table_title)
+        survival_layout.addWidget(self.layer31a_table)
+        self.layer31_tabs.addTab(survival, "14 Whole-tumour SF / EUD")
+
+    def _build_layer31_map_tab(self) -> None:
+        """Create the stored-field viewer host and BED/EQD2 summary table."""
+        spatial = QWidget()
+        spatial_layout = QVBoxLayout(spatial)
+        spatial_layout.setContentsMargins(0, 0, 0, 0)
+        spatial_layout.setSpacing(4)
+        self.layer31a_warning = WarningBanner()
+        spatial_layout.addWidget(self.layer31a_warning)
+        viewer_card, self.layer31_viewer_layout = self._card(
+            "Embedded unified treatment-planning viewer",
+            "Transverse, sagittal, coronal, and 3D biological/CAD views share one endpoint, colour range, anatomy state, crosshair, zoom, pan, rotation, and fit state.",
+        )
+        self.layer31_viewer_status = QLabel("Run Radiobiological response modelling, then build the hash-verified field viewer.")
+        self.layer31_viewer_status.setObjectName("sectionDescription")
+        self.layer31_viewer_status.setWordWrap(True)
+        self.layer31_viewer_layout.addWidget(self.layer31_viewer_status)
+        spatial_layout.addWidget(viewer_card, 1)
+        self.layer31a_table = _table(["ROI", "α/β (Gy)", "s-BED mean", "s-BED D95", "s-BED D50", "s-EQD2 mean", "s-EQD2 D95", "Flagged %"])
+        self.layer31_tabs.addTab(spatial, "10–13 Map")
+
+    def _build_layer31_configuration_tab(self) -> None:
+        """Construct the configuration tab before result tabs bind to its controls."""
         overview = QWidget()
         overview_layout = QVBoxLayout(overview)
         workflow_card, workflow_layout = self._card(
@@ -432,6 +591,180 @@ class WorkstationBiologyPagesMixin:
             "Steps 3–9 — Biological configuration and run",
             "All parameters are explicit, identity-bound, and stored with provenance. No JSON entry is required.",
         )
+        self._build_layer31_source_controls(config_layout)
+        self._build_layer31_model_controls(config_layout)
+        self._build_layer31_comparator_controls(config_layout)
+        self._build_layer31_tcp_controls(config_layout)
+        run_title = QLabel("Step 9 — Save configuration and run the gated workflow")
+        run_title.setObjectName("sectionTitle")
+        config_layout.addWidget(run_title)
+        run_note = QLabel(
+            "A blocked or incomplete branch remains visibly blocked. ASCEND does not create normal-looking placeholder biological results."
+        )
+        run_note.setObjectName("sectionDescription")
+        run_note.setWordWrap(True)
+        config_layout.addWidget(run_note)
+        save = QPushButton("Save biological configuration")
+        save.clicked.connect(self._save_configuration)
+        config_layout.addWidget(save, 0, Qt.AlignLeft)
+        overview_layout.addWidget(config_card)
+        self.layer31_tabs.addTab(overview, "1–9 Configure / run")
+
+    def _build_layer31_tcp_controls(self, config_layout: QVBoxLayout) -> None:
+        """Build TCP inputs and initialise optional gates after their dependent controls exist."""
+        tcp_title = QLabel("Tumour control probability — Configure direct-clonogenic Poisson TCP")
+        tcp_title.setObjectName("sectionTitle")
+        config_layout.addWidget(tcp_title)
+        tcp_note = QLabel(
+            "TCP consumes the Tumour response MLQ survival field. It does not recalculate dose, MLQ, EUD, masks, or geometry. Parameters are research-model inputs and are not clinically validated."
+        )
+        tcp_note.setObjectName("sectionDescription")
+        tcp_note.setWordWrap(True)
+        config_layout.addWidget(tcp_note)
+        tcp_grid = QGridLayout()
+        self.layer31_tcp_density = QLineEdit()
+        self.layer31_tcp_density.setPlaceholderText("Required clonogens/cm3")
+        self.layer31_tcp_units = QComboBox()
+        self.layer31_tcp_units.addItem("clonogens/cm3")
+        self.layer31_tcp_source = QLineEdit()
+        self.layer31_tcp_source.setPlaceholderText("Required source")
+        self.layer31_tcp_parameter_set = QLineEdit()
+        self.layer31_tcp_parameter_set.setPlaceholderText("Required parameter-set ID")
+        tcp_grid.addWidget(QLabel("Clonogen density"), 0, 0)
+        tcp_grid.addWidget(self.layer31_tcp_density, 0, 1)
+        tcp_grid.addWidget(QLabel("Units"), 0, 2)
+        tcp_grid.addWidget(self.layer31_tcp_units, 0, 3)
+        tcp_grid.addWidget(QLabel("Source"), 1, 0)
+        tcp_grid.addWidget(self.layer31_tcp_source, 1, 1)
+        tcp_grid.addWidget(QLabel("Parameter-set ID"), 1, 2)
+        tcp_grid.addWidget(self.layer31_tcp_parameter_set, 1, 3)
+        self.layer31_tcp_repopulation = QCheckBox("Apply delayed exponential repopulation")
+        self.layer31_tcp_overall_time = QLineEdit()
+        self.layer31_tcp_overall_time.setPlaceholderText("Overall treatment time (days)")
+        self.layer31_tcp_kickoff = QLineEdit()
+        self.layer31_tcp_kickoff.setPlaceholderText("Kick-off time Tk (days)")
+        self.layer31_tcp_doubling = QLineEdit()
+        self.layer31_tcp_doubling.setPlaceholderText("Potential doubling time Tpot (days)")
+        tcp_grid.addWidget(self.layer31_tcp_repopulation, 2, 0, 1, 2)
+        tcp_grid.addWidget(self.layer31_tcp_overall_time, 2, 2)
+        tcp_grid.addWidget(self.layer31_tcp_kickoff, 2, 3)
+        tcp_grid.addWidget(self.layer31_tcp_doubling, 2, 4)
+        self.layer31_tcp_sensitivity = QCheckBox("Enable clonogen-density sensitivity")
+        self.layer31_tcp_sensitivity_values = QLineEdit()
+        self.layer31_tcp_sensitivity_values.setPlaceholderText("Comma-separated positive densities")
+        tcp_grid.addWidget(self.layer31_tcp_sensitivity, 3, 0, 1, 2)
+        tcp_grid.addWidget(self.layer31_tcp_sensitivity_values, 3, 2, 1, 3)
+        config_layout.addLayout(tcp_grid)
+        self.layer31_tcp_repopulation.toggled.connect(self._update_layer31_tcp_controls)
+        self.layer31_tcp_sensitivity.toggled.connect(self._update_layer31_tcp_controls)
+        self._update_layer31_tcp_controls()
+        self._update_layer31_high_dose_controls()
+        self._update_layer31_tr_controls(False)
+
+    def _build_layer31_comparator_controls(self, config_layout: QVBoxLayout) -> None:
+        """Build explicit comparator and paired-course inputs without inventing a schedule."""
+        comparator_title = QLabel("Step 8 — Define an explicit therapeutic-ratio comparator when required")
+        comparator_title.setObjectName("sectionTitle")
+        config_layout.addWidget(comparator_title)
+        comparator = QHBoxLayout()
+        self.layer31_tr_enabled = QCheckBox("Define therapeutic-ratio comparator schedule")
+        self.layer31_tr_fraction_count = QLineEdit()
+        self.layer31_tr_fraction_count.setPlaceholderText("Fractions")
+        self.layer31_tr_delivery_time = QLineEdit()
+        self.layer31_tr_delivery_time.setPlaceholderText("Delivery time per fraction")
+        self.layer31_tr_source = QLineEdit()
+        self.layer31_tr_source.setPlaceholderText("Comparator source / protocol")
+        comparator.addWidget(self.layer31_tr_enabled)
+        comparator.addWidget(self.layer31_tr_fraction_count)
+        comparator.addWidget(self.layer31_tr_delivery_time)
+        comparator.addWidget(self.layer31_tr_source, 1)
+        config_layout.addLayout(comparator)
+        self.layer31_tr_note = QLabel(
+            "Disabled unless normal-tissue response is explicitly configured. Sequential mixed-fraction LRT+cERT requires a protocol-defined comparator; ASCEND does not invent one."
+        )
+        self.layer31_tr_note.setObjectName("sectionDescription")
+        self.layer31_tr_note.setWordWrap(True)
+        config_layout.addWidget(self.layer31_tr_note)
+        self.layer31_tr_enabled.toggled.connect(self._update_layer31_tr_controls)
+        paired_row = QHBoxLayout()
+        self.layer31_paired_course_path = QLineEdit()
+        self.layer31_paired_course_path.setReadOnly(True)
+        self.layer31_paired_course_path.setPlaceholderText("Optional prior Radiobiological response modelling result for formal LRT versus LRT+cERT comparison")
+        paired_select = QPushButton("Select paired-course result…")
+        paired_clear = QPushButton("Clear")
+        paired_select.clicked.connect(self._select_layer31_paired_course_result)
+        paired_clear.clicked.connect(self.layer31_paired_course_path.clear)
+        paired_row.addWidget(QLabel("Paired-course reference"))
+        paired_row.addWidget(self.layer31_paired_course_path, 1)
+        paired_row.addWidget(paired_select)
+        paired_row.addWidget(paired_clear)
+        config_layout.addLayout(paired_row)
+        self.layer31_incremental_lrt_enabled = QCheckBox(
+            "Compare cERT alone with cERT + LRT in this case"
+        )
+        self.layer31_incremental_lrt_enabled.setObjectName("layer31IncrementalLrtToggle")
+        config_layout.addWidget(self.layer31_incremental_lrt_enabled)
+        incremental_note = QLabel(
+            "Optional modelled incremental LRT effect on the same validated GTV. Requires separate sequential cERT and LRT fraction events. Reports physical target coverage when T_L and the cERT prescription are available. Not observed clinical benefit or TCP."
+        )
+        incremental_note.setObjectName("sectionDescription")
+        incremental_note.setWordWrap(True)
+        config_layout.addWidget(incremental_note)
+
+    def _build_layer31_model_controls(self, config_layout: QVBoxLayout) -> None:
+        """Build tissue and sensitivity editors; initialise presets after both editors exist."""
+        tumour_card, tumour_layout = self._layer31_model_editor("Step 6 — Configure the tumour-response model", "tumour")
+        sensitivity_card, sensitivity_layout = self._card(
+            "Step 6A — Configure optional tumour-site α/β sensitivity",
+            "Exploratory range analysis. Select which baseline parameter remains fixed because an α/β ratio alone does not determine both α and β.",
+        )
+        sensitivity_grid = QGridLayout()
+        self.layer31_ab_sensitivity_enabled = QCheckBox("Enable tumour α/β sensitivity analysis")
+        self.layer31_ab_sensitivity_enabled.setObjectName("layer31AlphaBetaSensitivityToggle")
+        self.layer31_ab_tumour_site = QLineEdit()
+        self.layer31_ab_tumour_site.setPlaceholderText("Tumour site, e.g. sarcoma")
+        self.layer31_ab_minimum = QLineEdit("2")
+        self.layer31_ab_minimum.setPlaceholderText("Minimum α/β (Gy)")
+        self.layer31_ab_maximum = QLineEdit("10")
+        self.layer31_ab_maximum.setPlaceholderText("Maximum α/β (Gy)")
+        self.layer31_ab_samples = QLineEdit("9")
+        self.layer31_ab_samples.setPlaceholderText("Samples (2-101)")
+        self.layer31_ab_scaling = QComboBox()
+        self.layer31_ab_scaling.addItem("Hold α constant; derive β", "hold_alpha")
+        self.layer31_ab_scaling.addItem("Hold β constant; derive α", "hold_beta")
+        self.layer31_ab_source = QLineEdit()
+        self.layer31_ab_source.setPlaceholderText("Required source or exploratory rationale")
+        sensitivity_grid.addWidget(self.layer31_ab_sensitivity_enabled, 0, 0, 1, 3)
+        sensitivity_grid.addWidget(QLabel("Tumour site"), 1, 0)
+        sensitivity_grid.addWidget(self.layer31_ab_tumour_site, 1, 1, 1, 2)
+        sensitivity_grid.addWidget(QLabel("α/β range (Gy)"), 2, 0)
+        sensitivity_grid.addWidget(self.layer31_ab_minimum, 2, 1)
+        sensitivity_grid.addWidget(self.layer31_ab_maximum, 2, 2)
+        sensitivity_grid.addWidget(QLabel("Sample count"), 3, 0)
+        sensitivity_grid.addWidget(self.layer31_ab_samples, 3, 1)
+        sensitivity_grid.addWidget(self.layer31_ab_scaling, 3, 2)
+        sensitivity_grid.addWidget(QLabel("Source / rationale"), 4, 0)
+        sensitivity_grid.addWidget(self.layer31_ab_source, 4, 1, 1, 2)
+        sensitivity_layout.addLayout(sensitivity_grid)
+        self.layer31_ab_sensitivity_enabled.toggled.connect(
+            self._update_layer31_alpha_beta_sensitivity_controls
+        )
+        self._update_layer31_alpha_beta_sensitivity_controls()
+        normal_card, normal_layout = self._layer31_model_editor(
+            "Step 7 — Configure the normal-cell model only when required", "normal_cell"
+        )
+        self.layer31_tumour_kinetics = tumour_layout
+        self.layer31_normal_kinetics = normal_layout
+        self.layer31_tumour_scenario = tumour_layout["scenario"]
+        self.layer31_normal_scenario = normal_layout["scenario"]
+        self._update_layer31_model_preset("tumour")
+        self._update_layer31_model_preset("normal_cell")
+        config_layout.addWidget(tumour_card)
+        config_layout.addWidget(sensitivity_card)
+        config_layout.addWidget(normal_card)
+
+    def _build_layer31_source_controls(self, config_layout: QVBoxLayout) -> None:
+        """Build source, ROI and high-dose-warning controls in their original connection order."""
         source_title = QLabel("Step 3 — Select treatment-source representation")
         source_title.setObjectName("sectionTitle")
         config_layout.addWidget(source_title)
@@ -518,297 +851,6 @@ class WorkstationBiologyPagesMixin:
         warning_layout.addLayout(warning_row)
         config_layout.addWidget(warning_card)
         self.layer31_high_dose_criterion.currentIndexChanged.connect(self._update_layer31_high_dose_controls)
-
-        tumour_card, tumour_layout = self._layer31_model_editor("Step 6 — Configure the tumour-response model", "tumour")
-        sensitivity_card, sensitivity_layout = self._card(
-            "Step 6A — Configure optional tumour-site α/β sensitivity",
-            "Exploratory range analysis. Select which baseline parameter remains fixed because an α/β ratio alone does not determine both α and β.",
-        )
-        sensitivity_grid = QGridLayout()
-        self.layer31_ab_sensitivity_enabled = QCheckBox("Enable tumour α/β sensitivity analysis")
-        self.layer31_ab_sensitivity_enabled.setObjectName("layer31AlphaBetaSensitivityToggle")
-        self.layer31_ab_tumour_site = QLineEdit()
-        self.layer31_ab_tumour_site.setPlaceholderText("Tumour site, e.g. sarcoma")
-        self.layer31_ab_minimum = QLineEdit("2")
-        self.layer31_ab_minimum.setPlaceholderText("Minimum α/β (Gy)")
-        self.layer31_ab_maximum = QLineEdit("10")
-        self.layer31_ab_maximum.setPlaceholderText("Maximum α/β (Gy)")
-        self.layer31_ab_samples = QLineEdit("9")
-        self.layer31_ab_samples.setPlaceholderText("Samples (2-101)")
-        self.layer31_ab_scaling = QComboBox()
-        self.layer31_ab_scaling.addItem("Hold α constant; derive β", "hold_alpha")
-        self.layer31_ab_scaling.addItem("Hold β constant; derive α", "hold_beta")
-        self.layer31_ab_source = QLineEdit()
-        self.layer31_ab_source.setPlaceholderText("Required source or exploratory rationale")
-        sensitivity_grid.addWidget(self.layer31_ab_sensitivity_enabled, 0, 0, 1, 3)
-        sensitivity_grid.addWidget(QLabel("Tumour site"), 1, 0)
-        sensitivity_grid.addWidget(self.layer31_ab_tumour_site, 1, 1, 1, 2)
-        sensitivity_grid.addWidget(QLabel("α/β range (Gy)"), 2, 0)
-        sensitivity_grid.addWidget(self.layer31_ab_minimum, 2, 1)
-        sensitivity_grid.addWidget(self.layer31_ab_maximum, 2, 2)
-        sensitivity_grid.addWidget(QLabel("Sample count"), 3, 0)
-        sensitivity_grid.addWidget(self.layer31_ab_samples, 3, 1)
-        sensitivity_grid.addWidget(self.layer31_ab_scaling, 3, 2)
-        sensitivity_grid.addWidget(QLabel("Source / rationale"), 4, 0)
-        sensitivity_grid.addWidget(self.layer31_ab_source, 4, 1, 1, 2)
-        sensitivity_layout.addLayout(sensitivity_grid)
-        self.layer31_ab_sensitivity_enabled.toggled.connect(
-            self._update_layer31_alpha_beta_sensitivity_controls
-        )
-        self._update_layer31_alpha_beta_sensitivity_controls()
-        normal_card, normal_layout = self._layer31_model_editor(
-            "Step 7 — Configure the normal-cell model only when required", "normal_cell"
-        )
-        self.layer31_tumour_kinetics = tumour_layout
-        self.layer31_normal_kinetics = normal_layout
-        self.layer31_tumour_scenario = tumour_layout["scenario"]
-        self.layer31_normal_scenario = normal_layout["scenario"]
-        self._update_layer31_model_preset("tumour")
-        self._update_layer31_model_preset("normal_cell")
-        config_layout.addWidget(tumour_card)
-        config_layout.addWidget(sensitivity_card)
-        config_layout.addWidget(normal_card)
-        comparator_title = QLabel("Step 8 — Define an explicit therapeutic-ratio comparator when required")
-        comparator_title.setObjectName("sectionTitle")
-        config_layout.addWidget(comparator_title)
-        comparator = QHBoxLayout()
-        self.layer31_tr_enabled = QCheckBox("Define therapeutic-ratio comparator schedule")
-        self.layer31_tr_fraction_count = QLineEdit()
-        self.layer31_tr_fraction_count.setPlaceholderText("Fractions")
-        self.layer31_tr_delivery_time = QLineEdit()
-        self.layer31_tr_delivery_time.setPlaceholderText("Delivery time per fraction")
-        self.layer31_tr_source = QLineEdit()
-        self.layer31_tr_source.setPlaceholderText("Comparator source / protocol")
-        comparator.addWidget(self.layer31_tr_enabled)
-        comparator.addWidget(self.layer31_tr_fraction_count)
-        comparator.addWidget(self.layer31_tr_delivery_time)
-        comparator.addWidget(self.layer31_tr_source, 1)
-        config_layout.addLayout(comparator)
-        self.layer31_tr_note = QLabel(
-            "Disabled unless normal-tissue response is explicitly configured. Sequential mixed-fraction LRT+cERT requires a protocol-defined comparator; ASCEND does not invent one."
-        )
-        self.layer31_tr_note.setObjectName("sectionDescription")
-        self.layer31_tr_note.setWordWrap(True)
-        config_layout.addWidget(self.layer31_tr_note)
-        self.layer31_tr_enabled.toggled.connect(self._update_layer31_tr_controls)
-        paired_row = QHBoxLayout()
-        self.layer31_paired_course_path = QLineEdit()
-        self.layer31_paired_course_path.setReadOnly(True)
-        self.layer31_paired_course_path.setPlaceholderText("Optional prior Radiobiological response modelling result for formal LRT versus LRT+cERT comparison")
-        paired_select = QPushButton("Select paired-course result…")
-        paired_clear = QPushButton("Clear")
-        paired_select.clicked.connect(self._select_layer31_paired_course_result)
-        paired_clear.clicked.connect(self.layer31_paired_course_path.clear)
-        paired_row.addWidget(QLabel("Paired-course reference"))
-        paired_row.addWidget(self.layer31_paired_course_path, 1)
-        paired_row.addWidget(paired_select)
-        paired_row.addWidget(paired_clear)
-        config_layout.addLayout(paired_row)
-        self.layer31_incremental_lrt_enabled = QCheckBox(
-            "Compare cERT alone with cERT + LRT in this case"
-        )
-        self.layer31_incremental_lrt_enabled.setObjectName("layer31IncrementalLrtToggle")
-        config_layout.addWidget(self.layer31_incremental_lrt_enabled)
-        incremental_note = QLabel(
-            "Optional modelled incremental LRT effect on the same validated GTV. Requires separate sequential cERT and LRT fraction events. Reports physical target coverage when T_L and the cERT prescription are available. Not observed clinical benefit or TCP."
-        )
-        incremental_note.setObjectName("sectionDescription")
-        incremental_note.setWordWrap(True)
-        config_layout.addWidget(incremental_note)
-        tcp_title = QLabel("Tumour control probability — Configure direct-clonogenic Poisson TCP")
-        tcp_title.setObjectName("sectionTitle")
-        config_layout.addWidget(tcp_title)
-        tcp_note = QLabel(
-            "TCP consumes the Tumour response MLQ survival field. It does not recalculate dose, MLQ, EUD, masks, or geometry. Parameters are research-model inputs and are not clinically validated."
-        )
-        tcp_note.setObjectName("sectionDescription")
-        tcp_note.setWordWrap(True)
-        config_layout.addWidget(tcp_note)
-        tcp_grid = QGridLayout()
-        self.layer31_tcp_density = QLineEdit()
-        self.layer31_tcp_density.setPlaceholderText("Required clonogens/cm3")
-        self.layer31_tcp_units = QComboBox()
-        self.layer31_tcp_units.addItem("clonogens/cm3")
-        self.layer31_tcp_source = QLineEdit()
-        self.layer31_tcp_source.setPlaceholderText("Required source")
-        self.layer31_tcp_parameter_set = QLineEdit()
-        self.layer31_tcp_parameter_set.setPlaceholderText("Required parameter-set ID")
-        tcp_grid.addWidget(QLabel("Clonogen density"), 0, 0)
-        tcp_grid.addWidget(self.layer31_tcp_density, 0, 1)
-        tcp_grid.addWidget(QLabel("Units"), 0, 2)
-        tcp_grid.addWidget(self.layer31_tcp_units, 0, 3)
-        tcp_grid.addWidget(QLabel("Source"), 1, 0)
-        tcp_grid.addWidget(self.layer31_tcp_source, 1, 1)
-        tcp_grid.addWidget(QLabel("Parameter-set ID"), 1, 2)
-        tcp_grid.addWidget(self.layer31_tcp_parameter_set, 1, 3)
-        self.layer31_tcp_repopulation = QCheckBox("Apply delayed exponential repopulation")
-        self.layer31_tcp_overall_time = QLineEdit()
-        self.layer31_tcp_overall_time.setPlaceholderText("Overall treatment time (days)")
-        self.layer31_tcp_kickoff = QLineEdit()
-        self.layer31_tcp_kickoff.setPlaceholderText("Kick-off time Tk (days)")
-        self.layer31_tcp_doubling = QLineEdit()
-        self.layer31_tcp_doubling.setPlaceholderText("Potential doubling time Tpot (days)")
-        tcp_grid.addWidget(self.layer31_tcp_repopulation, 2, 0, 1, 2)
-        tcp_grid.addWidget(self.layer31_tcp_overall_time, 2, 2)
-        tcp_grid.addWidget(self.layer31_tcp_kickoff, 2, 3)
-        tcp_grid.addWidget(self.layer31_tcp_doubling, 2, 4)
-        self.layer31_tcp_sensitivity = QCheckBox("Enable clonogen-density sensitivity")
-        self.layer31_tcp_sensitivity_values = QLineEdit()
-        self.layer31_tcp_sensitivity_values.setPlaceholderText("Comma-separated positive densities")
-        tcp_grid.addWidget(self.layer31_tcp_sensitivity, 3, 0, 1, 2)
-        tcp_grid.addWidget(self.layer31_tcp_sensitivity_values, 3, 2, 1, 3)
-        config_layout.addLayout(tcp_grid)
-        self.layer31_tcp_repopulation.toggled.connect(self._update_layer31_tcp_controls)
-        self.layer31_tcp_sensitivity.toggled.connect(self._update_layer31_tcp_controls)
-        self._update_layer31_tcp_controls()
-        self._update_layer31_high_dose_controls()
-        self._update_layer31_tr_controls(False)
-        run_title = QLabel("Step 9 — Save configuration and run the gated workflow")
-        run_title.setObjectName("sectionTitle")
-        config_layout.addWidget(run_title)
-        run_note = QLabel(
-            "A blocked or incomplete branch remains visibly blocked. ASCEND does not create normal-looking placeholder biological results."
-        )
-        run_note.setObjectName("sectionDescription")
-        run_note.setWordWrap(True)
-        config_layout.addWidget(run_note)
-        save = QPushButton("Save biological configuration")
-        save.clicked.connect(self._save_configuration)
-        config_layout.addWidget(save, 0, Qt.AlignLeft)
-        overview_layout.addWidget(config_card)
-        self.layer31_tabs.addTab(overview, "1–9 Configure / run")
-
-        spatial = QWidget()
-        spatial_layout = QVBoxLayout(spatial)
-        spatial_layout.setContentsMargins(0, 0, 0, 0)
-        spatial_layout.setSpacing(4)
-        self.layer31a_warning = WarningBanner()
-        spatial_layout.addWidget(self.layer31a_warning)
-        viewer_card, self.layer31_viewer_layout = self._card(
-            "Embedded unified treatment-planning viewer",
-            "Transverse, sagittal, coronal, and 3D biological/CAD views share one endpoint, colour range, anatomy state, crosshair, zoom, pan, rotation, and fit state.",
-        )
-        self.layer31_viewer_status = QLabel("Run Radiobiological response modelling, then build the hash-verified field viewer.")
-        self.layer31_viewer_status.setObjectName("sectionDescription")
-        self.layer31_viewer_status.setWordWrap(True)
-        self.layer31_viewer_layout.addWidget(self.layer31_viewer_status)
-        spatial_layout.addWidget(viewer_card, 1)
-        self.layer31a_table = _table(["ROI", "α/β (Gy)", "s-BED mean", "s-BED D95", "s-BED D50", "s-EQD2 mean", "s-EQD2 D95", "Flagged %"])
-        self.layer31_tabs.addTab(spatial, "10–13 Map")
-
-        survival = QWidget()
-        survival_layout = QVBoxLayout(survival)
-        whole_title = QLabel("Step 14 — WHOLE-TUMOUR RESULT")
-        whole_title.setObjectName("sectionTitle")
-        survival_layout.addWidget(whole_title)
-        whole_note = QLabel(
-            "Mean tumour surviving fraction SFᵀ and tumour EUDᵀ are the major numerical outputs. The spatial survival map explains how those whole-tumour values arise."
-        )
-        whole_note.setObjectName("sectionDescription")
-        whole_note.setWordWrap(True)
-        survival_layout.addWidget(whole_note)
-        self.layer31b_summary = _table(["Result", "Value", "Units / state", "Evidence"])
-        survival_layout.addWidget(self.layer31b_summary)
-        self.layer31b_comparison = _table(["Paired-course output", "Value", "State", "Evidence"])
-        survival_layout.addWidget(self.layer31b_comparison)
-        self.layer31b_incremental_lrt = _table(["Within-case LRT addition", "Value", "Units / state", "Evidence"])
-        survival_layout.addWidget(self.layer31b_incremental_lrt)
-        lq_table_title = QLabel("Stored spatial BED/EQD2 ROI summaries")
-        lq_table_title.setObjectName("sectionTitle")
-        survival_layout.addWidget(lq_table_title)
-        survival_layout.addWidget(self.layer31a_table)
-        self.layer31_tabs.addTab(survival, "14 Whole-tumour SF / EUD")
-
-        regional = QWidget()
-        regional_layout = QVBoxLayout(regional)
-        regional_title = QLabel("Step 15 — REGIONAL EXPLANATION")
-        regional_title.setObjectName("sectionTitle")
-        regional_layout.addWidget(regional_title)
-        regional_note = QLabel(
-            "The primary regional visual is the 100% residual-survival contribution bar in the unified viewer. Selecting its vertex, valley, or other-GTV segment focuses the corresponding validated mask in both 2D and 3D."
-        )
-        regional_note.setObjectName("sectionDescription")
-        regional_note.setWordWrap(True)
-        regional_layout.addWidget(regional_note)
-        self.layer31b_contribution_bar = SurvivalContributionBar()
-        self.layer31b_contribution_bar.selected.connect(self._focus_layer31_region)
-        regional_layout.addWidget(self.layer31b_contribution_bar)
-        self.layer31b_regional = _table(
-            ["Region", "Voxel count", "Tumour volume fraction", "Mean surviving fraction", "Survivor contribution φ"]
-        )
-        regional_layout.addWidget(self.layer31b_regional)
-        self.layer31b_hf_reconciliation = _table(
-            ["High-dose fraction representation", "Value (%)", "Basis", "Difference (percentage points)"]
-        )
-        regional_layout.addWidget(self.layer31b_hf_reconciliation)
-        self.layer31_tabs.addTab(regional, "15 Regional explanation")
-
-        ratio = QWidget()
-        ratio_layout = QVBoxLayout(ratio)
-        ratio_title = QLabel("Step 16 — Recalculate declared sensitivity scenarios and assess gated therapeutic ratio")
-        ratio_title.setObjectName("sectionTitle")
-        ratio_layout.addWidget(ratio_title)
-        self.layer31c_summary = _table(["Result", "Value", "Applicability", "Comparator"])
-        ratio_layout.addWidget(self.layer31c_summary)
-        oar_eud_title = QLabel("Configured OAR normal-tissue survival-equivalent EUD summary")
-        oar_eud_title.setObjectName("sectionTitle")
-        ratio_layout.addWidget(oar_eud_title)
-        self.layer31c_oar_eud = _table(
-            ["OAR", "Classification", "Voxel count", "Volume (cm³)", "Mean normal SF", "Normal-tissue EUD (Gy)", "State"]
-        )
-        ratio_layout.addWidget(self.layer31c_oar_eud)
-        alpha_beta_title = QLabel("Tumour-site α/β range sensitivity")
-        alpha_beta_title.setObjectName("sectionTitle")
-        ratio_layout.addWidget(alpha_beta_title)
-        self.layer31b_alpha_beta_sensitivity = _table(
-            ["Tumour site", "α/β (Gy)", "α (Gy⁻¹)", "β (Gy⁻²)", "SF2", "Mean tumour SF", "Tumour EUD (Gy)"]
-        )
-        ratio_layout.addWidget(self.layer31b_alpha_beta_sensitivity)
-        matrix_note = QLabel("C1–C3 and N1–N3 are standardised sensitivity scenarios, not patient-specific radiosensitivity estimates.")
-        matrix_note.setWordWrap(True)
-        matrix_note.setObjectName("sectionDescription")
-        ratio_layout.addWidget(matrix_note)
-        self.layer31c_matrix = _table(
-            ["Tumour scenario", "Normal scenario", "TR", "Tumour EUD (Gy)", "Normal SF actual", "Normal SF reference", "Applicability"]
-        )
-        ratio_layout.addWidget(self.layer31c_matrix)
-        self.layer31_tabs.addTab(ratio, "16 Scenarios / therapeutic ratio")
-
-        tcp = QWidget()
-        tcp_layout = QVBoxLayout(tcp)
-        tcp_title = QLabel("Tumour control probability — Spatial MLQ-Poisson tumour control probability")
-        tcp_title.setObjectName("sectionTitle")
-        tcp_layout.addWidget(tcp_title)
-        tcp_scope = QLabel("RESEARCH MODEL · BIOLOGICALLY UNVALIDATED · DIRECT RADIATION KILL ONLY · NOT A CLINICAL OUTCOME PREDICTION")
-        tcp_scope.setObjectName("sectionDescription")
-        tcp_scope.setWordWrap(True)
-        tcp_layout.addWidget(tcp_scope)
-        self.layer31d_warning = WarningBanner()
-        tcp_layout.addWidget(self.layer31d_warning)
-        self.layer31d_summary = _table(["Endpoint", "Value", "Units / state", "Interpretation"])
-        tcp_layout.addWidget(self.layer31d_summary)
-        self.layer31d_comparison = _table(["Model", "TCP", "ln(TCP)", "Expected surviving clonogens"])
-        tcp_layout.addWidget(self.layer31d_comparison)
-        self.layer31d_spatial = _table(["Region", "Volume (cm3)", "Mean MLQ survival", "Residual clonogens", "Residual fraction", "P0"])
-        tcp_layout.addWidget(self.layer31d_spatial)
-        self.layer31d_sensitivity = _table(["Parameter", "Value", "Radiation-only TCP", "Expected surviving clonogens"])
-        tcp_layout.addWidget(self.layer31d_sensitivity)
-        provenance_label = QLabel("Dependency provenance and model assumptions")
-        provenance_label.setObjectName("sectionTitle")
-        tcp_layout.addWidget(provenance_label)
-        self.layer31d_provenance = _text_view()
-        tcp_layout.addWidget(self.layer31d_provenance)
-        self.layer31_tabs.addTab(tcp, "Tumour control probability")
-
-        provenance = QWidget()
-        provenance_layout = QVBoxLayout(provenance)
-        provenance_title = QLabel("Step 17 — Audit provenance, validation state, hashes, and exports")
-        provenance_title.setObjectName("sectionTitle")
-        provenance_layout.addWidget(provenance_title)
-        self.layer31_provenance = _text_view()
-        provenance_layout.addWidget(self.layer31_provenance)
-        self.layer31_tabs.addTab(provenance, "17 Provenance / export")
-        self._update_layer31_tab_size_policy(self.layer31_tabs.currentIndex())
 
     def _update_layer31_tab_size_policy(self, index: int) -> None:
         """Let result tabs shrink to the viewport without clipping configuration."""

@@ -1,3 +1,8 @@
+"""Verify reporting from stored result records and selected report sections.
+
+Tests protect output content and failure handling without recalculating dose
+or biological quantities during report generation."""
+
 from __future__ import annotations
 
 import tempfile

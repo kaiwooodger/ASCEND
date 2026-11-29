@@ -1,3 +1,8 @@
+"""Verify descriptive OAR-to-vertex geometry on synthetic masks.
+
+Distances are reported in physical space and are not compliance or toxicity
+assessments."""
+
 from __future__ import annotations
 
 import unittest

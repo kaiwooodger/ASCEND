@@ -1,3 +1,7 @@
+"""Verify Layer 2.2 grid-scope classification without silently changing geometry.
+
+Computable extended grids retain their warning and validation-evidence boundary."""
+
 from __future__ import annotations
 
 import unittest

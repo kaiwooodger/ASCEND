@@ -1,3 +1,8 @@
+"""Verify hash-checked reuse, deterministic serialization and cache lifecycle.
+
+Synthetic artifacts test corruption handling, immutable publication and
+invalidation without relying on a clinical case directory."""
+
 from __future__ import annotations
 
 import json

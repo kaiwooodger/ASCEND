@@ -1,3 +1,7 @@
+"""Verify Layer 1 DICOM preparation and downstream handoff as an integrated workflow.
+
+Synthetic object chains exercise validation, geometry, masks and stored evidence."""
+
 from __future__ import annotations
 
 import json

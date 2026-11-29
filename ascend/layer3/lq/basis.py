@@ -11,7 +11,7 @@ import tempfile
 from typing import Any
 
 import numpy as np
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from ascend.persistence.arrays import write_deterministic_npz as _deterministic_npz
 
 from ascend.layer2.metrics.service import validated as layer21_handoff
 from ascend.layer1.component_dose import (
@@ -162,20 +162,6 @@ def _cache_directory(case_root: Path, key: str) -> Path:
     return case_root / "cache" / "layer3_1" / key
 
 
-def _deterministic_npz(path: Path, arrays: dict[str, np.ndarray]) -> None:
-    """Write stable NPY members without loading encoded arrays back into RAM."""
-    with ZipFile(path, "w", compression=ZIP_DEFLATED, compresslevel=6) as archive:
-        for key in sorted(arrays):
-            temporary = path.parent / f".{key}.npy"
-            try:
-                np.save(temporary, np.asarray(arrays[key]), allow_pickle=False)
-                info = ZipInfo(f"{key}.npy", date_time=(1980, 1, 1, 0, 0, 0))
-                info.compress_type = ZIP_DEFLATED
-                info.external_attr = 0o600 << 16
-                with temporary.open("rb") as reader, archive.open(info, "w") as writer:
-                    shutil.copyfileobj(reader, writer, length=1024 * 1024)
-            finally:
-                temporary.unlink(missing_ok=True)
 
 
 def _load_cache(case_root: Path, key: str, expected: dict[str, Any]) -> LQBiologicalBasis | None:

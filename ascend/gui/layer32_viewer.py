@@ -25,7 +25,7 @@ from ascend.layer3.nonlocal_effect.spatial import (
     scalar_level, scalar_range, scalar_surface, voxel_volume_cc,
 )
 from ascend.validation.provenance import file_hash
-from ascend.gui.layer22_viewer import _material, _mesh_renderer
+from ascend.gui.qt3d_primitives import material, mesh_renderer
 from ascend.gui.layer32_pyvista_scene import Layer32PyVistaScene3D
 from ascend.gui.viewer_guidance import show_viewer_guide
 from ascend.visualization.biology.anatomy_colours import anatomy_colour_map
@@ -401,7 +401,7 @@ class LegacyLayer32Scene3D(QWidget):
 
     def _surface_entity(self, surface: ScalarSurface, colour: QColor, alpha: float, group: str) -> Any:
         entity = Qt3DCore.QEntity(self.root)
-        entity.addComponent(_mesh_renderer(surface, entity)); entity.addComponent(_material(entity, colour, alpha))
+        entity.addComponent(mesh_renderer(surface, entity)); entity.addComponent(material(entity, colour, alpha))
         self.entities.append(entity); self.groups[group].append(entity)
         return entity
 
@@ -411,7 +411,7 @@ class LegacyLayer32Scene3D(QWidget):
         mesh = Qt3DExtras.QCylinderMesh(entity); mesh.setRadius(radius); mesh.setLength(length); mesh.setRings(3); mesh.setSlices(10)
         transform = Qt3DCore.QTransform(entity); transform.setTranslation(QVector3D(*map(float, (first + second) / 2.0)))
         transform.setRotation(QQuaternion.rotationTo(QVector3D(0, 1, 0), QVector3D(*map(float, delta / length))))
-        entity.addComponent(mesh); entity.addComponent(transform); entity.addComponent(_material(entity, colour, 0.75))
+        entity.addComponent(mesh); entity.addComponent(transform); entity.addComponent(material(entity, colour, 0.75))
         self.entities.append(entity); self.groups[group].append(entity)
         return entity
 

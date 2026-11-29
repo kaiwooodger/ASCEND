@@ -1,3 +1,8 @@
+"""Verify Eclipse DVH parsing, units and required endpoint evidence.
+
+Inputs are synthetic text exports; failures retain explicit parsing and
+comparison states rather than manufacturing missing reference measurements."""
+
 from __future__ import annotations
 
 import csv

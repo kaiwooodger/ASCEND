@@ -1,3 +1,8 @@
+"""Verify paired-course comparison prerequisites and provenance consistency.
+
+Comparisons remain blocked when scientific contexts or source identities cannot
+be matched; synthetic differences are model outputs, not clinical benefit."""
+
 from __future__ import annotations
 
 import json

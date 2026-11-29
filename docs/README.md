@@ -32,6 +32,22 @@ This index separates current ASCEND 2.4.2 guidance from historical release and e
 
 ## Architecture and performance
 
+- [Current architectural refactoring status](refactoring/FINAL_REFACTORING_REPORT.md)
+- [Dependency graph and boundaries](refactoring/ARCHITECTURAL_DEPENDENCY_ANALYSIS.md)
+- [Architectural decisions](refactoring/ARCHITECTURE_DECISIONS.md)
+- [Scientific integrity and equivalence](refactoring/SCIENTIFIC_INTEGRITY_REPORT.md)
+- [Documentation completeness](refactoring/DOCUMENTATION_AUDIT.md)
+- [Statement and branch coverage](refactoring/TEST_COVERAGE_REPORT.md)
+- [Measured performance comparison](refactoring/PERFORMANCE_COMPARISON.md)
+- [Regression commands and execution status](refactoring/REGRESSION_VERIFICATION.md)
+- [JOSS readiness and unresolved requirements](refactoring/JOSS_READINESS_ASSESSMENT.md)
+- [AI assistance and human review record](refactoring/AI_ASSISTANCE_RECORD.md)
+- [Refactoring baseline](refactoring/BASELINE_AUDIT.md)
+- [Bounded refactoring plan](refactoring/REFACTORING_PLAN.md)
+
+The following records describe earlier engineering states. The current reports
+above identify their reference commit and do not overwrite historical evidence.
+
 - [Architecture baseline](ARCHITECTURE_BASELINE.md)
 - [Architecture refactor record](ASCEND_ARCHITECTURAL_REFACTOR_REPORT.md)
 - [Performance baseline](PERFORMANCE_BASELINE.md)

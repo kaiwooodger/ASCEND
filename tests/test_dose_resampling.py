@@ -1,3 +1,8 @@
+"""Verify explicit physical-dose interpolation, support limits and target geometry.
+
+Synthetic grids test bounded interpolation and rejection paths; they provide no
+evidence for registration or clinical dose equivalence."""
+
 from __future__ import annotations
 
 import numpy as np

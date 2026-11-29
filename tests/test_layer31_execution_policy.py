@@ -1,3 +1,8 @@
+"""Verify summary-first biological execution and explicit field materialisation.
+
+Memory-sensitive gates retain stored endpoints and avoid unnecessary full-volume
+arrays when only scalar results are requested."""
+
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,3 +1,8 @@
+"""Verify synthetic DICOM discovery, linked object selection and native geometry.
+
+Malformed metadata, frame order and scaling cases exercise fail-closed intake
+rather than repairing or guessing patient coordinates."""
+
 from __future__ import annotations
 
 import tempfile

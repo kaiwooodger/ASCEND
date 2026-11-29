@@ -1,3 +1,8 @@
+"""Verify controller state transitions, scientific dispatch and dependency invalidation.
+
+Synthetic cases exercise cache lifecycle, stale results, configuration identity
+and failure publication through the stable application facade."""
+
 from __future__ import annotations
 
 import json

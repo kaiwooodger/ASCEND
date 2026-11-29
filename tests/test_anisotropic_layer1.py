@@ -1,3 +1,8 @@
+"""Verify native anisotropic DICOM geometry and Layer 1 mask/dose preparation.
+
+Assertions retain physical coordinates and volume distinctions; regular spacing
+does not imply validation of every downstream spatial endpoint."""
+
 from __future__ import annotations
 
 import unittest

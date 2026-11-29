@@ -22,6 +22,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+audit = ["coverage>=7,<8", "radon>=6,<7", "cognitive-complexity>=1,<2", "vulture>=2,<3"]
 benchmark = ["psutil>=5.9,<8"]
 test = ["pytest>=8,<10", "jsonschema>=4.23,<5"]
 quality = ["ruff>=0.8,<1", "mypy>=1.13,<3", "build>=1.2,<2", "check-jsonschema>=0.30,<1"]
