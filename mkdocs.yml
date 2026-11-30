@@ -1,0 +1,63 @@
+site_name: ASCEND documentation
+site_description: DICOM-RT validation and lattice radiotherapy research software
+site_url: https://kaiwooodger.github.io/ASCEND/
+repo_url: https://github.com/kaiwooodger/ASCEND
+repo_name: kaiwooodger/ASCEND
+docs_dir: docs
+site_dir: site
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.tracking
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+nav:
+  - Home: index.md
+  - Getting started:
+      - Installation and use: JOSS_REVIEWER_GUIDE.md
+      - Smoke test: SMOKE_TEST.md
+  - Workflows:
+      - DICOM ingestion: DICOM_INGESTION_V2.md
+      - Eclipse DVH import: ECLIPSE_DVH_IMPORT.md
+      - Eclipse DVH validation: ECLIPSE_DVH_VALIDATION.md
+      - Auxiliary dose resampling: AUXILIARY_DOSE_RESAMPLING.md
+  - Scientific methods:
+      - Physical outputs: LAYER21_SUPPORTING_OUTPUTS.md
+      - BED and EQD2: LAYER31_LQ_BED_EQD2.md
+      - Non-local effect: LAYER32_NONLOCAL_EFFECT.md
+  - Verification:
+      - Validation status: VALIDATION_STATUS.md
+      - Code documentation: CODE_DOCUMENTATION.md
+  - Project:
+      - Contributing: CONTRIBUTOR_WORKFLOW.md
+      - Release record: RELEASE_2.4.2.md
+      - JOSS readiness: refactoring/JOSS_READINESS_ASSESSMENT.md
+plugins:
+  - search
+hooks:
+  - tools/mkdocs_links.py
+exclude_docs: |
+  /README.md
+markdown_extensions:
+  - admonition
+  - attr_list
+  - toc:
+      permalink: true
+validation:
+  nav:
+    omitted_files: ignore

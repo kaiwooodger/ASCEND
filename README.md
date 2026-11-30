@@ -141,6 +141,7 @@ reporting boundary.
 | Path | Purpose |
 | --- | --- |
 | [Documentation index](docs/README.md) | Current 2.4.2 user, scientific, architecture and validation documents |
+| [Documentation site source](mkdocs.yml) | Curated GitHub Pages navigation and searchable documentation |
 | [Reviewer guide](docs/JOSS_REVIEWER_GUIDE.md) | Installation, verification and evidence pathway for independent review |
 | [Release record](docs/RELEASE_2.4.2.md) | Version identity, release scope and tag status |
 | [Validation status](docs/VALIDATION_STATUS.md) | Computational, external and clinical evidence boundaries |
