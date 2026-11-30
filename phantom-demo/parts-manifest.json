@@ -1,0 +1,37 @@
+{
+  "archive": "ASCEND-PHPROLRT01-phantom-demo-v1.zip",
+  "size": 47210307,
+  "sha256": "d02f052d4ac856db0e41ca739f4e5bfc64e1d0320bda8f6cbc9116d4a2df4eb6",
+  "parts": [
+    {
+      "name": "part01",
+      "size": 8000000,
+      "sha256": "12f7a5a33bd52dea0a4d521bc1cdfe7234fe92d85dc7ceb4dcd92f4b4048398a"
+    },
+    {
+      "name": "part02",
+      "size": 8000000,
+      "sha256": "f772d93e9b4e5cadaa9639ed19297628dc2107382dfdfc94db31d1341f5958cc"
+    },
+    {
+      "name": "part03",
+      "size": 8000000,
+      "sha256": "4b507ae50cd8038d7befeb77614828a93366cd8beeb4585df4ef8630e7eba7c9"
+    },
+    {
+      "name": "part04",
+      "size": 8000000,
+      "sha256": "f67172a17589ba71167784e0379133b6ef9db2c32b618304154a43bc3c24b76a"
+    },
+    {
+      "name": "part05",
+      "size": 8000000,
+      "sha256": "3e11e70b99e573fa10128e2dab4bebb1eca5701715a9de1b8fac9239d991ec14"
+    },
+    {
+      "name": "part06",
+      "size": 7210307,
+      "sha256": "35d6c6c379987a2adc9abb4f8d7a2893b6653d2b6afc41c36ba35312c3be6fea"
+    }
+  ]
+}
