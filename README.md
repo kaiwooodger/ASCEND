@@ -166,9 +166,10 @@ result must record:
 - parameter-set identifiers and applicability/warning states.
 
 The release workflow accepts `v2.4.2-retrospective` only when the tag matches the
-package version and the required verification succeeds. The manuscript is a
-pre-submission draft. Author declarations, demonstrated research impact, an
-immutable archive and the required public-development history remain tracked in
+package version and the required verification succeeds. A future JOSS submission
+also requires author approval of the manuscript draft, research-impact evidence,
+an immutable archive and the public-development history required by JOSS. These
+are tracked in
 the [JOSS readiness assessment](docs/refactoring/JOSS_READINESS_ASSESSMENT.md).
 
 ## Contributing and support
