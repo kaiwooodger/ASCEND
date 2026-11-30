@@ -88,7 +88,7 @@ python -m build --outdir ../ascend-practice/dist
 python tools/validate_built_wheel.py ../ascend-practice/dist ../ascend-practice/smoke.json
 ```
 
-The distribution directory must contain one wheel. Interactive use requires a desktop environment; headless GUI checks require suitable Qt and graphics libraries.
+The distribution directory must contain exactly one wheel. Success requires a zero exit status and a JSON report with `gui_constructed: true`, BED values of 7.5 and 60 Gy, and EQD2 values of 6.25 and 50 Gy. Interactive use requires a desktop environment; headless GUI checks require suitable Qt and graphics libraries. The [smoke-test guide](docs/SMOKE_TEST.md) records the full prerequisites and pass criteria.
 
 Synthetic practice data are generated locally. The small DICOM fixture includes linked CT, RTSTRUCT, RTPLAN, and RTDOSE objects, a synthetic DVH reference, and configuration:
 

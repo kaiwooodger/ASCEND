@@ -116,6 +116,8 @@ The [reviewer guide](docs/JOSS_REVIEWER_GUIDE.md) identifies the shortest path
 through installation, synthetic verification, architecture, scientific integrity
 and known limitations. Local results and hosted CI results are reported
 separately.
+The [installed-package smoke test](docs/SMOKE_TEST.md) states its environment
+requirements and the exact conditions for a passing wheel or source build.
 
 ## Basic operating sequence
 

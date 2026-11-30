@@ -51,6 +51,11 @@ On Windows, use `.venv\Scripts\activate`. Launch the workstation with `ascend
 gui`. Qt workstation construction requires a desktop environment; Linux headless
 execution requires the OpenGL/EGL and Xvfb packages installed by the CI workflow.
 
+The [installed-package smoke test](SMOKE_TEST.md) specifies the wheel and
+source-distribution prerequisites, commands, expected JSON values and failure
+conditions. Run it before interpreting a successful source-checkout test as
+evidence that the distributed package installs correctly.
+
 ## Objective synthetic checks
 
 Run the two formal command-line workflows:
