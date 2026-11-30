@@ -6,6 +6,7 @@ license: MIT
 authors:
   - family-names: Woodger
     given-names: Kai
+    orcid: "https://orcid.org/0009-0004-0626-4899"
 version: 2.4.2
 date-released: 2026-10-20
 repository-code: "https://github.com/kaiwooodger/ASCEND"

@@ -35,6 +35,7 @@ outside its validated scope.
 - Licence: [MIT](LICENSE)
 - Release record: [ASCEND 2.4.2](docs/RELEASE_2.4.2.md)
 - Validation boundary: [current validation status](docs/VALIDATION_STATUS.md)
+- JOSS manuscript draft: [paper.md](paper.md) and [bibliography](paper.bib)
 
 The intended `v2.4.2-retrospective` tag has not yet been published. Until an
 immutable tag and archive are available, research outputs must record the exact
@@ -162,9 +163,9 @@ result must record:
 - parameter-set identifiers and applicability/warning states.
 
 The release workflow accepts `v2.4.2-retrospective` only when the tag matches the
-package version and the required verification succeeds. A future JOSS submission
-also requires an author-approved paper, research-impact evidence, an immutable
-archive and the public-development history required by JOSS. These are tracked in
+package version and the required verification succeeds. The manuscript is a
+pre-submission draft. Author declarations, demonstrated research impact, an
+immutable archive and the required public-development history remain tracked in
 the [JOSS readiness assessment](docs/refactoring/JOSS_READINESS_ASSESSMENT.md).
 
 ## Contributing and support

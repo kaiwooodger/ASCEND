@@ -1,0 +1,63 @@
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Times New Roman, Times, serif","fontSize":"16px","primaryTextColor":"#202638","lineColor":"#4b5563","clusterBkg":"#fafafa","clusterBorder":"#a7adb6"},"flowchart":{"curve":"linear","nodeSpacing":10,"rankSpacing":14,"padding":8,"subGraphTitleMargin":{"top":6,"bottom":16},"htmlLabels":true}}}%%
+flowchart TB
+    subgraph RUNTIME[" "]
+        direction LR
+        subgraph INPUT["Inputs"]
+            direction TB
+            I[/"DICOM-RT<br/>Configuration<br/>TPS DVH"/]
+        end
+        subgraph UI["Presentation"]
+            direction TB
+            U(["Qt GUI<br/>Command line<br/>Browser (optional)"])
+        end
+        subgraph CORE["Application core"]
+            direction TB
+            C["Controller<br/>Lifecycle · Routing<br/>Invalidation"]
+            S[("Runtime state<br/>Case contracts")]
+            C <--> S
+        end
+        subgraph SERVICES["Services"]
+            direction TB
+            SCI[["Validation<br/>Dosimetry<br/>Radiobiology"]]
+            INF["DICOM · Provenance<br/>Cache · Publication"]
+            OUT[["Visualisation<br/>and export"]]
+            SCI ~~~ INF ~~~ OUT
+        end
+        subgraph STORE["Case workspace"]
+            direction TB
+            W[("Case record<br/>Data artifacts")]
+            E[/"Portable<br/>deliverables"/]
+            W ~~~ E
+        end
+        INPUT --> UI --> CORE --> SERVICES
+        SERVICES -.-> STORE
+    end
+
+    subgraph ENG["Engineering pipeline"]
+        direction LR
+        REPO[("Source")]
+        CHECK{{"CI and platform<br/>checks*"}}
+        BUILD[["Wheel and<br/>source build"]]
+        RELEASE(["Tagged release*"])
+        REPO --> CHECK --> BUILD --> RELEASE
+    end
+    RUNTIME ~~~ ENG
+
+    %% Group arrows show architectural relationships, not individual calls.
+    %% Dashed arrow: persistence and export. Hidden edge: layout only.
+    %% Scientific stages are grouped; frozen kernels apply to Layer 1/2 only.
+    %% * Snapshot 3922801 / 2.4.2: hosted checks and release archive remain pending.
+    %% Layer 1/2 use four SHA-256-protected kernels; Layer 3 retains applicability gates.
+    classDef inputs fill:#f0f9ff,stroke:#0284c7,color:#0c4a6e;
+    classDef ui fill:#f6f2ff,stroke:#8050cf,color:#4c2882;
+    classDef core fill:#eff0ff,stroke:#6360c9,color:#37338b;
+    classDef services fill:#effbf8,stroke:#24988a,color:#155e58;
+    classDef store fill:#fff7ed,stroke:#d97732,color:#8b3b16;
+    classDef engineering fill:#f0fbf3,stroke:#31a359,color:#185b32;
+    class I inputs;
+    class U ui;
+    class C,S core;
+    class SCI,INF,OUT services;
+    class W,E store;
+    class REPO,CHECK,BUILD,RELEASE engineering;
+    style RUNTIME fill:none,stroke:none

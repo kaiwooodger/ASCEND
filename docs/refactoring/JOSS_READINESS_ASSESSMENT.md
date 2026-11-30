@@ -2,7 +2,7 @@
 
 ASCEND 2.4.2 is available for independent technical review but is not yet ready
 for JOSS submission. This assessment records repository evidence and unresolved
-requirements as at 29 November 2026. Editorial eligibility and acceptance remain
+requirements as at 30 November 2026. Editorial eligibility and acceptance remain
 decisions for JOSS.
 
 The current [JOSS submission guidance](https://joss.readthedocs.io/en/latest/submitting.html)
@@ -24,8 +24,8 @@ software design, related work, research impact and AI disclosure.
 | Documentation | README, reviewer guide, workflows, methods, validation boundary, contribution and support routes | API audit still identifies 707 undocumented public definitions plus substantive private-contract review |
 | Release identity | Package, source and documentation identify version 2.4.2 | `v2.4.2-retrospective`, immutable archive and DOI are absent |
 | Public development | Public repository, issues, pull requests and earlier tags exist | Repository created 24 August 2026; current six-month pre-review history requirement is not yet met |
-| Paper | Citation metadata and technical source material are available | No author-approved `paper.md`, affiliations, state-of-field section or research-impact statement |
-| AI disclosure | Detailed assistance record identifies scope and verification limits | Human authors must review all assisted outputs and make the disclosure required by current JOSS policy |
+| Paper | Repository-root `paper.md`, `paper.bib` and an architecture figure now form a concise draft with related work, design rationale, usage and a bounded impact statement | Authors must verify authorship, affiliations, funding, conflicts of interest, research-use evidence and final text; the draft is not approved for submission |
+| AI disclosure | Manuscript and assistance record identify tools, work performed and verification scope | Human authors must review and validate assisted outputs and confirm core design decisions before the submission disclosure is complete |
 
 ## Submission blockers
 
@@ -37,9 +37,10 @@ software design, related work, research impact and AI disclosure.
    use remain editorial evidence rather than documentation assertions.
 3. Complete or explicitly scope the API documentation expected for independent
    review. The current audit must remain visible until that work is verified.
-4. Prepare `paper.md` with author-approved affiliations, statement of need,
-   comparison with related software, design rationale, research-impact evidence,
-   references, conflicts/funding statements and AI disclosure.
+4. Complete author review of `paper.md`, especially co-authorship and affiliation
+   details, research-impact evidence, funding and conflict declarations, and the
+   AI disclosure's required human-review statement. Existing synthetic and
+   historical comparison evidence does not establish independent adoption.
 5. Publish a verified 2.4.2 tag only after the exact tag commit passes the release
    gates, then create an immutable archive and DOI at the appropriate JOSS stage.
 
@@ -55,6 +56,8 @@ recorded in [VALIDATION_STATUS.md](../VALIDATION_STATUS.md).
 
 The [ASCEND 2.4.2 reviewer guide](../JOSS_REVIEWER_GUIDE.md) provides installation,
 synthetic verification, architecture and evidence-navigation steps. The
+[manuscript draft](../../paper.md) is present with its [bibliography](../../paper.bib)
+and [figure](../figures/ascend-developer-architecture-joss.png). The
 [AI assistance record](AI_ASSISTANCE_RECORD.md) is an input to an author-reviewed
 disclosure; it does not assert that human review has already occurred. AI must not
 be used to author substantive communication with JOSS editors or reviewers except

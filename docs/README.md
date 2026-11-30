@@ -6,6 +6,7 @@ This index separates current ASCEND 2.4.2 guidance from historical release and e
 
 - [Project overview and setup](../README.md)
 - [Independent reviewer guide](JOSS_REVIEWER_GUIDE.md)
+- [JOSS manuscript draft](../paper.md) and [bibliography](../paper.bib)
 - [ASCEND 2.4.2 release record](RELEASE_2.4.2.md)
 - [Current validation status](VALIDATION_STATUS.md)
 - [Code and package map](CODE_DOCUMENTATION.md)

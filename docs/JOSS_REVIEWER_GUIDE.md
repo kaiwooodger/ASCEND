@@ -4,6 +4,11 @@ This guide provides a reproducible route through ASCEND for an independent
 software reviewer. It identifies what can be verified from the public repository,
 what remains external, and which JOSS-readiness requirements are not yet met.
 
+The [manuscript draft](../paper.md), [bibliography](../paper.bib), and
+[architecture figure](figures/ascend-developer-architecture-joss.png) are
+included in this repository. The draft retains author and disclosure items
+requiring verification before submission.
+
 ## Review identity
 
 - Software and documentation version: `2.4.2`
