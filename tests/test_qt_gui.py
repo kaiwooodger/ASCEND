@@ -269,7 +269,7 @@ class QtGuiTests(unittest.TestCase):
                 work.call_args.args[0]()
             picker.assert_called_once()
             add_component.assert_called_once()
-            self.assertEqual(add_component.call_args.args[:2], ("/cert/RD.dcm", "/cert/RP.dcm"))
+            self.assertEqual(add_component.call_args.args[:2], ("/cert/RD.dcm", str(Path("/cert/RP.dcm"))))
             window.close()
 
     def test_auxiliary_resampling_requires_explicit_confirmation(self) -> None:
