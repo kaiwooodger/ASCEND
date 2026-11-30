@@ -9,6 +9,7 @@ GitHub Actions publishes it after a successful build on `main`.
 
 ## Start here
 
+- [PHPROLRT01 phantom demo](PHANTOM_DEMO.md)
 - [Using ASCEND as a medical physicist](MEDICAL_PHYSICIST_GUIDE.md)
 - [Project overview and setup](../README.md)
 - [Independent reviewer guide](JOSS_REVIEWER_GUIDE.md)

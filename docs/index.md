@@ -4,6 +4,7 @@ ASCEND is a Python and Qt workstation for DICOM-RT validation, lattice radiother
 
 The documentation is organised for researchers and independent reviewers:
 
+- [PHPROLRT01 phantom demo](PHANTOM_DEMO.md) gives a downloadable, non-patient case and a first-use walkthrough.
 - [Using ASCEND as a medical physicist](MEDICAL_PHYSICIST_GUIDE.md) covers the desktop workflow and synthetic practice data.
 - [Installation and use](JOSS_REVIEWER_GUIDE.md) gives the shortest route to a working installation and synthetic checks.
 - [Smoke test](SMOKE_TEST.md) records the prerequisites and passing results for an installed wheel or source distribution.
