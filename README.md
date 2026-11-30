@@ -74,16 +74,12 @@ python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install .
-ascend gui
+./run_ascend.py
 ```
 
-On Windows, activate the environment with `.venv\Scripts\activate`. Equivalent
-launch commands are:
-
-```bash
-python -m ascend gui
-python run_ascend.py
-```
+On Windows, activate the environment with `.venv\Scripts\activate` and launch
+with `python run_ascend.py`. The [medical physicist guide](docs/MEDICAL_PHYSICIST_GUIDE.md)
+describes the desktop workflow and synthetic practice data.
 
 The desktop workstation requires a graphical environment. Linux CI and other
 headless GUI checks also require the applicable OpenGL/EGL runtime libraries.
@@ -166,11 +162,7 @@ result must record:
 - parameter-set identifiers and applicability/warning states.
 
 The release workflow accepts `v2.4.2-retrospective` only when the tag matches the
-package version and the required verification succeeds. A future JOSS submission
-also requires author approval of the manuscript draft, research-impact evidence,
-an immutable archive and the public-development history required by JOSS. These
-are tracked in
-the [JOSS readiness assessment](docs/refactoring/JOSS_READINESS_ASSESSMENT.md).
+package version and the required verification succeeds.
 
 ## Contributing and support
 
