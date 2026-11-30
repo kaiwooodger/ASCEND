@@ -18,6 +18,7 @@ def on_page_markdown(markdown: str, page, config, files) -> str:
     source = DOCS / page.file.src_path
 
     def rewrite(match: re.Match[str]) -> str:
+        """Map links outside the site tree to their tracked GitHub file."""
         target, fragment = match.group(1), match.group(2) or ""
         if ":" in target or target.startswith(("/", "#")):
             return match.group(0)
