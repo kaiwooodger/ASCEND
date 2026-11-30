@@ -56,7 +56,7 @@ recorded in [VALIDATION_STATUS.md](../VALIDATION_STATUS.md).
 
 The [ASCEND 2.4.2 reviewer guide](../JOSS_REVIEWER_GUIDE.md) provides installation,
 synthetic verification, architecture and evidence-navigation steps. The
-[manuscript draft](../../paper.md) is present with its [bibliography](../../paper.bib)
+[manuscript draft](https://github.com/kaiwooodger/ASCEND/blob/main/paper.md) is present with its [bibliography](https://github.com/kaiwooodger/ASCEND/blob/main/paper.bib)
 and [figure](../figures/ascend-developer-architecture-joss.png). The
 [AI assistance record](AI_ASSISTANCE_RECORD.md) is an input to an author-reviewed
 disclosure; it does not assert that human review has already occurred. AI must not

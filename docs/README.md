@@ -2,12 +2,10 @@
 
 This index separates current ASCEND 2.4.2 guidance from historical release and engineering records.
 
-The [documentation site configuration](../mkdocs.yml) builds a searchable
-GitHub Pages view of selected current guides. Build it locally with
-`python -m pip install -r requirements-docs.txt` and
-`python -m mkdocs build --strict` from the repository root. Publication requires
-GitHub Pages to use the GitHub Actions source and a successful deployment from
-`main`.
+The [site configuration](../mkdocs.yml) builds a searchable GitHub Pages view
+of selected current guides with Zensical. From the repository root, install
+`requirements-docs.txt` and run `zensical build --strict` to check the site.
+GitHub Actions publishes it after a successful build on `main`.
 
 ## Start here
 

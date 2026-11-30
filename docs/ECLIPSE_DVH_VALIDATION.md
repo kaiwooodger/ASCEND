@@ -13,7 +13,7 @@ The acceptance criteria are software-agreement criteria. They are not clinical t
 
 ## Reference inputs
 
-The preferred format is the canonical CSV shown in [eclipse_dvh_reference.example.csv](../configs/eclipse_dvh_reference.example.csv). Required columns are:
+The preferred format is the canonical CSV shown in [eclipse_dvh_reference.example.csv](https://github.com/kaiwooodger/ASCEND/blob/main/configs/eclipse_dvh_reference.example.csv). Required columns are:
 
 - `case_id`
 - `roi_name`
@@ -41,7 +41,7 @@ Ambiguous, missing, and identity-conflicting matches are retained as exclusions 
 
 ## Acceptance criteria
 
-The versioned defaults are stored in [eclipse_dvh_acceptance_v1.json](../configs/eclipse_dvh_acceptance_v1.json):
+The versioned defaults are stored in [eclipse_dvh_acceptance_v1.json](https://github.com/kaiwooodger/ASCEND/blob/main/configs/eclipse_dvh_acceptance_v1.json):
 
 - Dose endpoints: absolute difference at most `max(0.2 Gy, 0.02 × |Eclipse dose|)`.
 - Percentage volume-at-dose endpoints: absolute difference at most 1.0 percentage point.

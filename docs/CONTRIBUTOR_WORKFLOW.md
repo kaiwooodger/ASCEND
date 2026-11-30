@@ -82,4 +82,4 @@ Licence, citation, release and package metadata must remain mutually consistent.
 Required checks and review controls are listed in [GITHUB_REPOSITORY_SETTINGS.md](GITHUB_REPOSITORY_SETTINGS.md).
 
 Usage questions, public defects and private security reports follow
-[SUPPORT.md](../SUPPORT.md).
+[SUPPORT.md](https://github.com/kaiwooodger/ASCEND/blob/main/SUPPORT.md).

@@ -4,7 +4,7 @@ This guide provides a reproducible route through ASCEND for an independent
 software reviewer. It identifies what can be verified from the public repository,
 what remains external, and which JOSS-readiness requirements are not yet met.
 
-The [manuscript draft](../paper.md), [bibliography](../paper.bib), and
+The [manuscript draft](https://github.com/kaiwooodger/ASCEND/blob/main/paper.md), [bibliography](https://github.com/kaiwooodger/ASCEND/blob/main/paper.bib), and
 [architecture figure](figures/ascend-developer-architecture-joss.png) are
 included in this repository. The draft retains author and disclosure items
 requiring verification before submission.
@@ -13,7 +13,7 @@ requiring verification before submission.
 
 - Software and documentation version: `2.4.2`
 - Python: 3.11 and 3.12
-- Licence: [MIT](../LICENSE)
+- Licence: [MIT](https://github.com/kaiwooodger/ASCEND/blob/main/LICENSE)
 - Repository: <https://github.com/kaiwooodger/ASCEND>
 - Immutable 2.4.2 tag: not yet published
 
@@ -98,8 +98,8 @@ Reviewers should also inspect:
 - [DICOM ingestion](DICOM_INGESTION_V2.md);
 - [Layer 3.1 methods and restrictions](LAYER31_LQ_BED_EQD2.md);
 - [Layer 3.2 model status](LAYER32_NONLOCAL_EFFECT.md);
-- [validation protocol](../validation/validation_protocol.md);
-- [contribution policy](../CONTRIBUTING.md); and
+- [validation protocol](https://github.com/kaiwooodger/ASCEND/blob/main/validation/validation_protocol.md);
+- [contribution policy](https://github.com/kaiwooodger/ASCEND/blob/main/CONTRIBUTING.md); and
 - [AI assistance record](refactoring/AI_ASSISTANCE_RECORD.md).
 
 ## Data boundary
