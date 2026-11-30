@@ -9,7 +9,9 @@ them for release or JOSS evidence.
 - Keep repository visibility public for external review, issue reporting and pull requests.
 - Set `main` as the default branch.
 - Enable private vulnerability reporting, secret scanning, push protection, Dependabot alerts, and dependency graph updates.
-- Keep GitHub Pages disabled unless a separately reviewed documentation deployment is added.
+- Set GitHub Pages publishing source to GitHub Actions after the documentation
+  deployment workflow has been reviewed and merged. Restrict deployment to
+  `main` through the `github-pages` environment.
 - Set default workflow-token permissions to read-only and grant write access only in the release workflow.
 - Require approval before workflows from first-time external contributors run.
 - Review and remove obsolete remote branches periodically. Retain branches needed for active development or release provenance; a merged branch is not an immutable release.

@@ -75,3 +75,6 @@ Screenshot*.png
 *.key
 *.p12
 *.pfx
+
+# Generated documentation site
+/site/

@@ -2,10 +2,19 @@
 
 This index separates current ASCEND 2.4.2 guidance from historical release and engineering records.
 
+The [documentation site configuration](../mkdocs.yml) builds a searchable
+GitHub Pages view of selected current guides. Build it locally with
+`python -m pip install -r requirements-docs.txt` and
+`python -m mkdocs build --strict` from the repository root. Publication requires
+GitHub Pages to use the GitHub Actions source and a successful deployment from
+`main`.
+
 ## Start here
 
 - [Project overview and setup](../README.md)
 - [Independent reviewer guide](JOSS_REVIEWER_GUIDE.md)
+- [Installed-package smoke test requirements](SMOKE_TEST.md)
+- [JOSS manuscript draft](../paper.md) and [bibliography](../paper.bib)
 - [ASCEND 2.4.2 release record](RELEASE_2.4.2.md)
 - [Current validation status](VALIDATION_STATUS.md)
 - [Code and package map](CODE_DOCUMENTATION.md)

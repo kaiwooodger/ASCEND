@@ -4,6 +4,11 @@ This guide provides a reproducible route through ASCEND for an independent
 software reviewer. It identifies what can be verified from the public repository,
 what remains external, and which JOSS-readiness requirements are not yet met.
 
+The [manuscript draft](../paper.md), [bibliography](../paper.bib), and
+[architecture figure](figures/ascend-developer-architecture-joss.png) are
+included in this repository. The draft retains author and disclosure items
+requiring verification before submission.
+
 ## Review identity
 
 - Software and documentation version: `2.4.2`
@@ -45,6 +50,11 @@ ascend --help
 On Windows, use `.venv\Scripts\activate`. Launch the workstation with `ascend
 gui`. Qt workstation construction requires a desktop environment; Linux headless
 execution requires the OpenGL/EGL and Xvfb packages installed by the CI workflow.
+
+The [installed-package smoke test](SMOKE_TEST.md) specifies the wheel and
+source-distribution prerequisites, commands, expected JSON values and failure
+conditions. Run it before interpreting a successful source-checkout test as
+evidence that the distributed package installs correctly.
 
 ## Objective synthetic checks
 

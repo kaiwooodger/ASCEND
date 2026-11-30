@@ -35,6 +35,7 @@ outside its validated scope.
 - Licence: [MIT](LICENSE)
 - Release record: [ASCEND 2.4.2](docs/RELEASE_2.4.2.md)
 - Validation boundary: [current validation status](docs/VALIDATION_STATUS.md)
+- JOSS manuscript draft: [paper.md](paper.md) and [bibliography](paper.bib)
 
 The intended `v2.4.2-retrospective` tag has not yet been published. Until an
 immutable tag and archive are available, research outputs must record the exact
@@ -115,6 +116,8 @@ The [reviewer guide](docs/JOSS_REVIEWER_GUIDE.md) identifies the shortest path
 through installation, synthetic verification, architecture, scientific integrity
 and known limitations. Local results and hosted CI results are reported
 separately.
+The [installed-package smoke test](docs/SMOKE_TEST.md) states its environment
+requirements and the exact conditions for a passing wheel or source build.
 
 ## Basic operating sequence
 
@@ -138,6 +141,7 @@ reporting boundary.
 | Path | Purpose |
 | --- | --- |
 | [Documentation index](docs/README.md) | Current 2.4.2 user, scientific, architecture and validation documents |
+| [Documentation site source](mkdocs.yml) | Curated GitHub Pages navigation and searchable documentation |
 | [Reviewer guide](docs/JOSS_REVIEWER_GUIDE.md) | Installation, verification and evidence pathway for independent review |
 | [Release record](docs/RELEASE_2.4.2.md) | Version identity, release scope and tag status |
 | [Validation status](docs/VALIDATION_STATUS.md) | Computational, external and clinical evidence boundaries |
@@ -163,8 +167,9 @@ result must record:
 
 The release workflow accepts `v2.4.2-retrospective` only when the tag matches the
 package version and the required verification succeeds. A future JOSS submission
-also requires an author-approved paper, research-impact evidence, an immutable
-archive and the public-development history required by JOSS. These are tracked in
+also requires author approval of the manuscript draft, research-impact evidence,
+an immutable archive and the public-development history required by JOSS. These
+are tracked in
 the [JOSS readiness assessment](docs/refactoring/JOSS_READINESS_ASSESSMENT.md).
 
 ## Contributing and support
