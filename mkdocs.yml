@@ -29,6 +29,7 @@ theme:
     - content.code.copy
 nav:
   - Home: index.md
+  - Phantom demo: PHANTOM_DEMO.md
   - Getting started:
       - For medical physicists: MEDICAL_PHYSICIST_GUIDE.md
       - Installation and use: JOSS_REVIEWER_GUIDE.md
