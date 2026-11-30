@@ -7,6 +7,7 @@ docs_dir: docs
 site_dir: site
 theme:
   name: material
+  variant: modern
   palette:
     - scheme: default
       primary: indigo
@@ -49,8 +50,6 @@ nav:
       - JOSS readiness: refactoring/JOSS_READINESS_ASSESSMENT.md
 plugins:
   - search
-hooks:
-  - tools/mkdocs_links.py
 exclude_docs: |
   /README.md
 markdown_extensions:

@@ -29,7 +29,7 @@ The release also separates Qt teardown from non-GUI validation jobs and determin
 - ROI-scoped auxiliary coverage does not authorise registration, deformation, or extrapolation beyond the validated source grid.
 - All retrospective outputs require version, commit, configuration hash, and parameter-set identifiers.
 
-Read [VALIDATION_STATUS.md](VALIDATION_STATUS.md) for the current evidence boundary and [CHANGELOG.md](../CHANGELOG.md) for the complete change history.
+Read [VALIDATION_STATUS.md](VALIDATION_STATUS.md) for the current evidence boundary and [CHANGELOG.md](https://github.com/kaiwooodger/ASCEND/blob/main/CHANGELOG.md) for the complete change history.
 
 ## Build and verify
 
@@ -48,7 +48,7 @@ The GitHub release workflow repeats verification, validates the wheel outside th
 
 ## Open-source terms
 
-ASCEND 2.4.2 is distributed under the [MIT Licence](../LICENSE). The licence
+ASCEND 2.4.2 is distributed under the [MIT Licence](https://github.com/kaiwooodger/ASCEND/blob/main/LICENSE). The licence
 permits use, copying, modification and redistribution subject to preservation of
 the copyright and permission notice. Scientific applicability restrictions,
 validation status and clinical-use limitations describe the evidence boundary;
