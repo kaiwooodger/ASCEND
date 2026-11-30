@@ -67,8 +67,8 @@ unfinished work rather than presenting AI-generated completeness claims.
 On 29 November 2026, OpenAI Codex assisted with a documentation-only review of
 ASCEND 2.4.2. The author explicitly selected the existing MIT Licence. Assistance
 included reconciling licence metadata, restructuring reviewer-facing guidance,
-marking historical records, drafting the reviewer pathway and updating the JOSS
-readiness assessment. No Python or scientific implementation was replaced.
+marking historical records and drafting the reviewer pathway. No Python or
+scientific implementation was replaced.
 
 Connected writing-source searches returned no suitable scientific or technical
 examples. The supplied author instructions and existing ASCEND technical records

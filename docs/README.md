@@ -9,6 +9,7 @@ GitHub Actions publishes it after a successful build on `main`.
 
 ## Start here
 
+- [Using ASCEND as a medical physicist](MEDICAL_PHYSICIST_GUIDE.md)
 - [Project overview and setup](../README.md)
 - [Independent reviewer guide](JOSS_REVIEWER_GUIDE.md)
 - [Installed-package smoke test requirements](SMOKE_TEST.md)
@@ -49,7 +50,6 @@ GitHub Actions publishes it after a successful build on `main`.
 - [Statement and branch coverage](refactoring/TEST_COVERAGE_REPORT.md)
 - [Measured performance comparison](refactoring/PERFORMANCE_COMPARISON.md)
 - [Regression commands and execution status](refactoring/REGRESSION_VERIFICATION.md)
-- [JOSS readiness and unresolved requirements](refactoring/JOSS_READINESS_ASSESSMENT.md)
 - [AI assistance and human review record](refactoring/AI_ASSISTANCE_RECORD.md)
 - [Refactoring baseline](refactoring/BASELINE_AUDIT.md)
 - [Bounded refactoring plan](refactoring/REFACTORING_PLAN.md)

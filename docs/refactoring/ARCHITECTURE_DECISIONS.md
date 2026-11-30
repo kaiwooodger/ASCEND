@@ -97,4 +97,4 @@ is not substituted for passing CI, and the later merge does not supply those
 results. The licence conflict recorded during that work was subsequently resolved
 by consistently declaring the existing MIT Licence in the package metadata,
 citation metadata, release guidance and README. Incomplete API documentation
-remains an explicit finding in the readiness assessment.
+remains an explicit finding in the documentation audit.

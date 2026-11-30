@@ -1,13 +1,12 @@
 # ASCEND 2.4.2 reviewer guide
 
 This guide provides a reproducible route through ASCEND for an independent
-software reviewer. It identifies what can be verified from the public repository,
-what remains external, and which JOSS-readiness requirements are not yet met.
+software reviewer. It identifies what can be verified from the public repository
+and what remains external.
 
 The [manuscript draft](https://github.com/kaiwooodger/ASCEND/blob/main/paper.md), [bibliography](https://github.com/kaiwooodger/ASCEND/blob/main/paper.bib), and
 [architecture figure](figures/ascend-developer-architecture-joss.png) are
-included in this repository. The draft retains author and disclosure items
-requiring verification before submission.
+included in this repository.
 
 ## Review identity
 
@@ -47,8 +46,10 @@ python -m pip check
 ascend --help
 ```
 
-On Windows, use `.venv\Scripts\activate`. Launch the workstation with `ascend
-gui`. Qt workstation construction requires a desktop environment; Linux headless
+On Windows, use `.venv\Scripts\activate`. Launch the workstation with
+`./run_ascend.py` on macOS or Linux, or `python run_ascend.py` on Windows. The
+[medical physicist guide](MEDICAL_PHYSICIST_GUIDE.md) describes the desktop
+workflow. Qt workstation construction requires a desktop environment; Linux headless
 execution requires the OpenGL/EGL and Xvfb packages installed by the CI workflow.
 
 The [installed-package smoke test](SMOKE_TEST.md) specifies the wheel and
@@ -109,26 +110,3 @@ non-identifiable summaries. Clinical DICOM and patient-derived artifacts remain
 in the approved clinical environment. Reviewers must not request or attach
 patient material to a public issue. The repository boundary check rejects common
 medical-image, array, mesh, credential and machine-path artifacts.
-
-## JOSS readiness status
-
-The repository is available for technical review but is not represented as ready
-for JOSS submission. As at 29 November 2026:
-
-- the MIT licence is present and consistently declared;
-- package installation, local tests and synthetic equivalence have recorded
-  evidence;
-- GitHub-hosted jobs remain unable to start because the account is locked for a
-  billing issue;
-- the repository has approximately three months of public history, below the
-  current JOSS six-month pre-review requirement;
-- the 2.4.2 tag and immutable archive/DOI are absent;
-- no author-approved `paper.md` is present;
-- research-impact and state-of-the-field statements require author-supplied
-  evidence; and
-- API documentation remains incomplete, as quantified in the
-  [documentation audit](refactoring/DOCUMENTATION_AUDIT.md).
-
-These findings are submission blockers, not software-test failures. The current
-[JOSS readiness assessment](refactoring/JOSS_READINESS_ASSESSMENT.md) separates
-completed evidence from author, infrastructure and publication work.
