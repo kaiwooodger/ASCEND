@@ -24,7 +24,7 @@ affiliations:
     index: 1
   - name: "Northern Sydney Cancer Centre, Royal North Shore Hospital, St Leonards, Australia"
     index: 2
-date: "29 November 2026" # Draft preparation date; submission date not supplied.
+date: "3 December 2026" # Draft revision date; submission date not supplied.
 bibliography: paper.bib
 ---
 
@@ -56,62 +56,25 @@ The Qt, command-line, and optional browser interfaces share an application contr
 
 Configuration hashes, software identity, parameter provenance, and atomic artifact publication support reproducibility. Calculation and interpretation states are separate, preventing successful execution from implying model applicability. Auxiliary-dose interpolation requires explicit confirmation; differing frames of reference require a separate same-CT coordinate-identity attestation. No image registration is performed, and component doses and fraction histories remain separate biological inputs.
 
-![ASCEND developer architecture. Solid arrows show grouped input and call relationships; the dashed arrow denotes persistence and export. Scientific services are separated from presentation and case management. Asterisks identify hosted checks and release archiving pending for snapshot 3922801.\label{fig:architecture}](docs/figures/ascend-developer-architecture-joss.png)
+![ASCEND developer architecture. Solid arrows show grouped input and call relationships; the dashed arrow denotes persistence and export. Scientific services are separated from presentation and case management.\label{fig:architecture}](docs/figures/ascend-developer-architecture-joss.png)
 
 # Research impact statement
 
 ASCEND's development programme includes comparisons with TPS exports and spatial lattice analysis. Historical records include an Eclipse comparison across nine structures and a synthetic five-vertex DICOM fixture completing physical graph analysis. Outstanding endpoint and volume discrepancies remain documented [@ascendvalidation]. These records demonstrate research use during development, without establishing external adoption or complete TPS agreement.
 
-Public synthetic fixtures, acceptance criteria, and regression reports provide reproducible materials for investigating geometry, treatment-context interpretation, and preservation of scientific outputs. Their value is the ability to inspect and repeat the analysis with explicit input and model provenance.
+Public synthetic fixtures, acceptance criteria, and regression reports provide reproducible materials for investigating geometry, treatment-context interpretation, and preservation of scientific outputs. A de-identified phantom DICOM-RT and Eclipse-DVH case supports a guided first import [@ascend2026]. These materials make the analysis inspectable; they do not establish external adoption or clinical validity.
 
 # Verification
 
-At the cited version 2.4.2 snapshot (`3922801`), the recorded macOS/CPython 3.12.14 suite passed 404 tests and 40 subtests without failures or skips. Statement and branch coverage were 74.3% and 54.2%, respectively; the report retains 4,097 warnings [@ascendcoverage]. Synthetic comparisons preserved selected physical and biological endpoints, geometry, and non-local array hashes [@ascendvalidation].
+At the cited version 2.4.2 snapshot (`3922801`), the recorded macOS/CPython 3.12.14 suite passed 404 tests and 40 subtests without failures or skips. Statement and branch coverage were 74.3% and 54.2%, respectively; the report retains 4,097 warnings [@ascendcoverage]. Synthetic comparisons preserved selected physical and biological endpoints, geometry, and non-local array hashes [@ascendvalidation]. Later GitHub Actions runs passed on Linux, macOS, and Windows with Python 3.11 and 3.12; these runs verify the current repository state rather than the earlier frozen snapshot.
 
-Configured checks include static analysis, targeted type checking, architecture audits, and kernel-integrity tests. Hosted jobs did not execute for this revision, so these local results do not establish cross-platform verification.
+Configured checks include static analysis, targeted type checking, architecture audits, kernel-integrity tests, package installation, and synthetic formal validation. Neither synthetic nor cross-platform checks establish clinical validity.
 
 # Installation and use
 
-From the repository root, install `ASCEND` with Python 3.11 or 3.12 in an isolated environment [@ascend2026]:
+Install `ASCEND` with Python 3.11 or 3.12 in an isolated environment, then launch the desktop workstation with `run_ascend.py` [@ascend2026]. The [medical physicist guide](docs/MEDICAL_PHYSICIST_GUIDE.md) gives the platform-specific commands. The [installed-package smoke test](docs/SMOKE_TEST.md) checks a built wheel in an isolated environment, including GUI construction and analytical BED/EQD2 values. The [PHPROLRT01 phantom demo](docs/PHANTOM_DEMO.md) provides DICOM-RT and Eclipse-DVH data for a guided first import. It has no GTV ROI or independently established `Rx_L` and `Rx_H`, so it is not a complete downstream analysis case.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -e ".[test,quality]"
-python -m pip check
-```
-
-On Windows, use `.venv\Scripts\activate` in Command Prompt. Launch the workstation with `ascend gui`. The isolated-package smoke test installs the built wheel outside the checkout, constructs the GUI, checks analytical BED/EQD2 values, and writes a JSON report:
-
-```bash
-python -m build --outdir ../ascend-practice/dist
-python tools/validate_built_wheel.py ../ascend-practice/dist ../ascend-practice/smoke.json
-```
-
-The distribution directory must contain exactly one wheel. Success requires a zero exit status and a JSON report with `gui_constructed: true`, BED values of 7.5 and 60 Gy, and EQD2 values of 6.25 and 50 Gy. Interactive use requires a desktop environment; headless GUI checks require suitable Qt and graphics libraries. The [smoke-test guide](docs/SMOKE_TEST.md) records the full prerequisites and pass criteria.
-
-Synthetic practice data are generated locally. The small DICOM fixture includes linked CT, RTSTRUCT, RTPLAN, and RTDOSE objects, a synthetic DVH reference, and configuration:
-
-```bash
-python benchmarks/generate_eclipse_fixture.py ../ascend-practice/dicom --profile small
-ascend discover ../ascend-practice/dicom
-```
-
-This fixture supports import practice; prescriptions are unspecified, so downstream calculations may remain blocked. For downstream dosimetry practice, create a saved synthetic case in a Python session at the repository root:
-
-```python
-from pathlib import Path
-from tests.helpers import synthetic_case
-
-case = synthetic_case(
-    Path("../ascend-practice/analysis").resolve(),
-    explicit_vertices=True, include_oar=True,
-)
-```
-
-Use a new destination directory. Open the generated `ascend_case.json` in the GUI, or run `ascend resume ../ascend-practice/analysis/ascend_case.json --layer physical`. This fixture supplies test-only Layer 1 and DVH-verification records; it does not establish external agreement. Additional synthetic checks are available through `validate-anisotropic` and `validate-treatment-context`, each invoked as `python -m ascend.cli <command> --output <directory>`.
-
-For DICOM analysis, select the plan–dose–structure chain, bind TPS DVH evidence containing D2% and D95%, and confirm prescriptions, fractionation, and structure roles. Complete Validation before Dosimetry, then configure Radiobiology where applicable. Review calculation status, interpretation status, and warnings before export, retaining the software commit, configuration hash, source identities, and model parameters with the results.
+For a characterised research case, select the plan–dose–structure chain, bind TPS DVH evidence containing D2% and D95%, and confirm prescriptions, fractionation, and structure roles. Complete Validation before Dosimetry, then configure Radiobiology where applicable. Review calculation status, interpretation status, and warnings before export, retaining the software commit, configuration hash, source identities, and model parameters with the results.
 
 # Limitations
 
