@@ -85,7 +85,7 @@ For a characterised research case, select the plan–dose–structure chain, bin
 ASCEND uses the Python scientific-computing ecosystem and Qt. Dependency and third-party notices are maintained in the repository.
 
 <!-- Author-supplied funding, sponsor involvement and conflict-of-interest
-statements remain outstanding; see completion-notes.txt. -->
+statements remain outstanding. -->
 
 # AI usage disclosure
 

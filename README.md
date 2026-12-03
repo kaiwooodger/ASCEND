@@ -1,5 +1,7 @@
 # ASCEND 2.4.2
 
+ASCEND stands for Automated Spatial Characterisation and Evaluation of Non-Uniform Dose.
+
 ASCEND is an open-source, cross-platform Qt 6 workstation for DICOM-RT
 validation, lattice-radiotherapy dosimetry and research radiobiology. It provides
 one traceable path from selected DICOM objects and imported treatment-planning

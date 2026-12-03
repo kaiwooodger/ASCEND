@@ -1,12 +1,18 @@
 cff-version: 1.2.0
 message: "If you use ASCEND 2.4.2 in research, cite this software and record its exact Git commit and v2.4.2-retrospective release tag."
-title: "ASCEND: Lattice Radiotherapy Analysis Workstation"
+title: "ASCEND: Automated Spatial Characterisation and Evaluation of Non-Uniform Dose"
 type: software
 license: MIT
 authors:
   - family-names: Woodger
     given-names: Kai
     orcid: "https://orcid.org/0009-0004-0626-4899"
+  - family-names: Moghaddasi
+    given-names: Leyla
+  - family-names: Stewart
+    given-names: Maegen
+  - family-names: Booth
+    given-names: Jeremy
 version: 2.4.2
 date-released: 2026-10-20
 repository-code: "https://github.com/kaiwooodger/ASCEND"
