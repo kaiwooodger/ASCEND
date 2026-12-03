@@ -1,5 +1,5 @@
 ---
-title: 'ASCEND: reproducible DICOM-RT analysis for lattice radiotherapy research'
+title: 'ASCEND: Automated Spatial Characterisation and Evaluation of Non-Uniform Dose'
 tags:
   - Python
   - medical physics
