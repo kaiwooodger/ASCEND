@@ -14,11 +14,11 @@ included in this repository.
 - Python: 3.11 and 3.12
 - Licence: [MIT](https://github.com/kaiwooodger/ASCEND/blob/main/LICENSE)
 - Repository: <https://github.com/kaiwooodger/ASCEND>
-- Immutable 2.4.2 tag: not yet published
+- Immutable 2.4.2 tag: [v2.4.2-retrospective](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.2-retrospective)
 
-Use the exact commit under review. The version string alone is insufficient while
-`v2.4.2-retrospective` remains unpublished. Historical `*-retrospective` tags
-identify earlier frozen states and must not be used as substitutes for 2.4.2.
+Use the tagged commit `5b73178ab59de17808d5e5f258191ce3e858d88d` for release
+review. Later changes on `main` do not alter this frozen release. Historical
+`*-retrospective` tags identify earlier frozen states.
 
 ## What ASCEND is intended to establish
 

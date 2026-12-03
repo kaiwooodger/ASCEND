@@ -55,13 +55,9 @@ non-existent local label manifest.
 
 ## ASCEND 2.4.2 release
 
-The `v2.4.2-retrospective` tag is not currently published. After the exact release
-commit passes all required checks on `main`, create the signed immutable tag:
-
-```bash
-git tag -s v2.4.2-retrospective -m "ASCEND 2.4.2 ROI-scoped cERT coverage and incremental LRT comparison"
-git push origin v2.4.2-retrospective
-```
+The [v2.4.2-retrospective tag](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.2-retrospective)
+points to `5b73178ab59de17808d5e5f258191ce3e858d88d`. The full main branch
+matrix passed before the annotated tag was published.
 
 The release workflow rejects a tag that does not match the package version, repeats verification, builds the wheel and source archive, verifies the wheel outside the checkout, creates SHA-256 checksums, and publishes the public GitHub release.
 
@@ -74,4 +70,4 @@ configuration_hash: <SHA-256>
 parameter_set_ids: [<versioned IDs>]
 ```
 
-The cohort must remain on the frozen tag. Any correction requires a separate branch, pull request, validation cycle, and release tag. Do not create the tag while hosted checks are blocked or substitute local verification for the required platform matrix.
+The cohort must remain on the frozen tag. Any correction requires a separate branch, pull request, validation cycle, and release tag.

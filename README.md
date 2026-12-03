@@ -37,9 +37,9 @@ outside its validated scope.
 - Validation boundary: [current validation status](docs/VALIDATION_STATUS.md)
 - JOSS manuscript draft: [paper.md](paper.md) and [bibliography](paper.bib)
 
-The intended `v2.4.2-retrospective` tag has not yet been published. Until an
-immutable tag and archive are available, research outputs must record the exact
-40-character Git commit in addition to the `2.4.2` package version.
+The [v2.4.2-retrospective release](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.2-retrospective)
+provides the frozen source archive and installable wheel. Research outputs should
+record the exact 40-character Git commit alongside the `2.4.2` package version.
 
 ## Capabilities and boundaries
 

@@ -6,15 +6,15 @@ Release date: 20 October 2026
 
 - Package version: `2.4.2`
 - Release branch: `release/ascend-2-4-2`
-- Intended release tag: `v2.4.2-retrospective` (not yet published)
+- Release tag: [v2.4.2-retrospective](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.2-retrospective)
+- Tagged commit: `5b73178ab59de17808d5e5f258191ce3e858d88d`
+- Retrospective publication: 3 December 2026
 - Supported Python: 3.11 and 3.12
 - Licence: MIT
 
-ASCEND 2.4.2 is the current package and documentation identity. The corresponding
-GitHub release tag has not been published. The tag is created only after the
-release branch is merged, required checks pass, and the working tree is clean.
-Before tag publication, use the exact 40-character commit as the immutable
-identity. Do not treat a branch name as a frozen release identifier.
+ASCEND 2.4.2 is the current package and documentation identity. The tagged commit
+is the immutable release identity; the branch name is not. The GitHub release
+contains the wheel, source archive and SHA-256 checksums.
 
 ## Release scope
 
@@ -44,7 +44,7 @@ python -m pytest -q
 python -m build
 ```
 
-The GitHub release workflow repeats verification, validates the wheel outside the checkout, creates SHA-256 checksums, and publishes the wheel and source archive. The release remains pending while required GitHub jobs cannot execute; local verification is recorded separately and does not replace the hosted platform matrix.
+The [GitHub release workflow](https://github.com/kaiwooodger/ASCEND/actions/runs/47013815808) passed. It repeated verification, validated the wheel outside the checkout, created SHA-256 checksums, and published the wheel and source archive. The [main branch CI matrix](https://github.com/kaiwooodger/ASCEND/actions/runs/47012253071) also passed before tagging.
 
 ## Open-source terms
 
