@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .config import CaseConfiguration
 from .status import CalculationStatus, InterpretationStatus, Layer1Status
+from ascend.persistence.case_repository import CaseRepository
 
 
 @dataclass
@@ -86,17 +86,15 @@ class ASCENDCase:
         return data
 
     def save(self) -> Path:
-        """Handle save for the enclosing ASCEND workflow."""
+        """Persist the case through the atomic manifest repository."""
         self.initialise_directories()
-        path = self.root / "ascend_case.json"
-        path.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
-        return path
+        return CaseRepository().save(self.root, self.to_dict())
 
     @classmethod
     def load(cls, path: str | Path) -> "ASCENDCase":
         """Load load and verify its expected contract."""
         source = Path(path).resolve()
-        raw = json.loads(source.read_text(encoding="utf-8"))
+        raw = CaseRepository().load(source)
         saved_root = Path(raw.get("case_root", source.parent))
         current_root = source.parent
         if current_root != saved_root and not (saved_root / "ascend_case.json").is_file():
