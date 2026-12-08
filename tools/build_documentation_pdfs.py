@@ -43,6 +43,7 @@ CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN
 
 
 def sources() -> list[Path]:
+    """List repository Markdown sources, excluding the generated PDF catalog."""
     roots = [ROOT, ROOT / "docs", ROOT / "validation"]
     found = set()
     for directory in roots:
@@ -52,6 +53,7 @@ def sources() -> list[Path]:
 
 
 def register_font() -> str:
+    """Register a Unicode font for the current build platform."""
     candidates = (
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
         Path("/System/Library/Fonts/Supplemental/Arial Unicode.ttf"),
@@ -64,6 +66,7 @@ def register_font() -> str:
 
 
 def inline(node: Tag | NavigableString) -> str:
+    """Convert Markdown inline markup to ReportLab paragraph markup."""
     if isinstance(node, NavigableString):
         return html.escape(str(node).replace("\n", " "))
     content = "".join(inline(child) for child in node.children)
@@ -86,6 +89,7 @@ def inline(node: Tag | NavigableString) -> str:
 
 
 def source_signature(source: Path) -> str:
+    """Identify a PDF's source and the version of its renderer."""
     digest = hashlib.sha256()
     digest.update(Path(__file__).read_bytes())
     digest.update(source.read_bytes())
@@ -93,6 +97,7 @@ def source_signature(source: Path) -> str:
 
 
 def create_pdf(source: Path, font: str) -> bytes:
+    """Render one Markdown source as a paginated PDF byte string."""
     content = source.read_text(encoding="utf-8")
     rendered = markdown.markdown(content, extensions=["tables", "fenced_code", "sane_lists", "toc"])
     soup = BeautifulSoup(rendered, "html.parser")
@@ -112,6 +117,7 @@ def create_pdf(source: Path, font: str) -> bytes:
     story = []
 
     def add(node: Tag, depth: int = 0) -> None:
+        """Append one rendered Markdown block to the PDF story."""
         name = node.name
         if name == "p" and node.find("img"):
             caption = inline(node).strip()
@@ -195,6 +201,7 @@ def create_pdf(source: Path, font: str) -> bytes:
                   rightPadding=0, topPadding=0, bottomPadding=0)
 
     def footer(canvas, current_doc):
+        """Label each page with its source path and page number."""
         canvas.setFont(font, 7.5)
         canvas.setFillColor(colors.HexColor("#667386"))
         canvas.drawString(MARGIN, 32, title)
@@ -206,6 +213,7 @@ def create_pdf(source: Path, font: str) -> bytes:
 
 
 def catalog_text(paths: list[Path]) -> str:
+    """List every generated PDF in a reader-facing Markdown catalog."""
     sections = {"Current guides": [], "Repository files": [], "Validation records": [],
                 "Engineering and release records": []}
     current = {"index.md", "PHANTOM_DEMO.md", "MEDICAL_PHYSICIST_GUIDE.md",
@@ -235,6 +243,7 @@ def catalog_text(paths: list[Path]) -> str:
 
 
 def main() -> None:
+    """Build PDFs, or check that committed PDFs match their sources."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="fail if generated files differ from committed files")
     args = parser.parse_args()
