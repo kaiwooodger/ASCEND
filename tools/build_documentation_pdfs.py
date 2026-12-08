@@ -36,10 +36,13 @@ from reportlab.platypus import (
 ROOT = Path(__file__).resolve().parents[1]
 PDF_DIR = ROOT / "docs" / "pdf"
 CATALOG = ROOT / "docs" / "PDF_DOWNLOADS.md"
+RECORDS_DIR = ROOT / "docs" / "records"
 PAGE_WIDTH = 595.28
 PAGE_HEIGHT = 841.89
 MARGIN = 48
 CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN
+# Increment when PDF rendering changes. Catalog layout changes do not alter PDFs.
+PDF_RENDERER_VERSION = b"1"
 
 
 def sources() -> list[Path]:
@@ -48,7 +51,7 @@ def sources() -> list[Path]:
     found = set()
     for directory in roots:
         iterator = directory.glob("*.md") if directory == ROOT else directory.rglob("*.md")
-        found.update(path for path in iterator if path != CATALOG)
+        found.update(path for path in iterator if path != CATALOG and RECORDS_DIR not in path.parents)
     return sorted(found, key=lambda path: str(path.relative_to(ROOT)).casefold())
 
 
@@ -89,9 +92,9 @@ def inline(node: Tag | NavigableString) -> str:
 
 
 def source_signature(source: Path) -> str:
-    """Identify a PDF's source and the version of its renderer."""
+    """Identify a PDF's source and rendering version."""
     digest = hashlib.sha256()
-    digest.update(Path(__file__).read_bytes())
+    digest.update(PDF_RENDERER_VERSION)
     digest.update(source.read_bytes())
     return digest.hexdigest()
 
@@ -212,10 +215,10 @@ def create_pdf(source: Path, font: str) -> bytes:
     return stream.getvalue()
 
 
-def catalog_text(paths: list[Path]) -> str:
-    """List every generated PDF in a reader-facing Markdown catalog."""
+def catalog_pages(paths: list[Path]) -> dict[Path, bytes]:
+    """Build the short PDF catalog and separate engineering and release indexes."""
     sections = {"Current guides": [], "Repository files": [], "Validation records": [],
-                "Engineering and release records": []}
+                "Engineering records": [], "Release records": []}
     current = {"index.md", "PHANTOM_DEMO.md", "MEDICAL_PHYSICIST_GUIDE.md",
                "JOSS_REVIEWER_GUIDE.md", "SMOKE_TEST.md", "DICOM_INGESTION_V2.md",
                "ECLIPSE_DVH_IMPORT.md", "ECLIPSE_DVH_VALIDATION.md",
@@ -227,19 +230,40 @@ def catalog_text(paths: list[Path]) -> str:
         pdf = Path("pdf") / rel.with_suffix(".pdf")
         heading = next((line.lstrip("# ").strip() for line in path.read_text(encoding="utf-8").splitlines()
                         if line.startswith("# ")), rel.stem.replace("_", " "))
-        entry = f"- [{heading} (PDF)]({pdf.as_posix()}) - `{rel.as_posix()}`"
+        link = pdf.as_posix()
+        section = None
         if rel.parts[0] == "validation":
-            sections["Validation records"].append(entry)
+            section = "Validation records"
         elif rel.parts[0] != "docs":
-            sections["Repository files"].append(entry)
+            section = "Repository files"
         elif len(rel.parts) == 2 and rel.name in current:
-            sections["Current guides"].append(entry)
+            section = "Current guides"
+        elif rel.name.startswith("RELEASE_"):
+            section = "Release records"
         else:
-            sections["Engineering and release records"].append(entry)
-    output = ["# Download documentation as PDF", "", "Each link downloads one complete document. PDFs are generated from the Markdown files in this repository. Historical records retain their original version and context.", ""]
-    for heading, entries in sections.items():
-        output.extend([f"## {heading}", "", *entries, ""])
-    return "\n".join(output)
+            section = "Engineering records"
+        if section in {"Engineering records", "Release records"}:
+            link = "../" + link
+        sections[section].append(f"- [{heading} (PDF)]({link}) - `{rel.as_posix()}`")
+
+    intro = ["# Download documentation as PDF", "", "Each link downloads one complete document. PDFs are generated from repository Markdown files.", ""]
+    main = intro.copy()
+    for heading in ("Current guides", "Repository files", "Validation records"):
+        main.extend([f"## {heading}", "", *sections[heading], ""])
+    main.extend(["## Historical records", "", "Engineering and release PDFs have separate indexes:", "",
+                 "- [Engineering records](records/engineering.md)",
+                 "- [Release records](records/releases.md)", ""])
+    overview = ["# Historical records", "", "These records document earlier engineering work and named releases. Use current guidance for the active ASCEND version.", "",
+                "- [Engineering records](engineering.md)", "- [Release records](releases.md)",
+                "- [Current documentation PDFs](../PDF_DOWNLOADS.md)", ""]
+    engineering = ["# Engineering records", "", "Historical audits, architecture, performance, and workflow reports. These records retain their original version and context.", "",
+                   "[Back to historical records](index.md)", "", *sections["Engineering records"], ""]
+    releases = ["# Release records", "", "Release and freeze records for named ASCEND versions. A record does not by itself establish a published Git tag.", "",
+                "[Back to historical records](index.md)", "", *sections["Release records"], ""]
+    return {CATALOG: "\n".join(main).encode("utf-8"),
+            RECORDS_DIR / "index.md": "\n".join(overview).encode("utf-8"),
+            RECORDS_DIR / "engineering.md": "\n".join(engineering).encode("utf-8"),
+            RECORDS_DIR / "releases.md": "\n".join(releases).encode("utf-8")}
 
 
 def main() -> None:
@@ -264,11 +288,12 @@ def main() -> None:
             if not args.check:
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(create_pdf(source, font))
-    catalog = catalog_text(paths).encode("utf-8")
-    if not CATALOG.exists() or CATALOG.read_bytes() != catalog:
-        stale.append(CATALOG.relative_to(ROOT).as_posix())
-        if not args.check:
-            CATALOG.write_bytes(catalog)
+    for page, content in catalog_pages(paths).items():
+        if not page.exists() or page.read_bytes() != content:
+            stale.append(page.relative_to(ROOT).as_posix())
+            if not args.check:
+                page.parent.mkdir(parents=True, exist_ok=True)
+                page.write_bytes(content)
     extra = set(PDF_DIR.rglob("*.pdf")) - set(expected)
     for path in sorted(extra):
         stale.append(path.relative_to(ROOT).as_posix())
