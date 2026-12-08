@@ -4,7 +4,7 @@
   if (!script) return;
   const siteRoot = new URL("../", script.src);
   const route = decodeURIComponent(window.location.pathname).slice(siteRoot.pathname.length).replace(/^\/+|\/+$/g, "");
-  if (route === "PDF_DOWNLOADS" || route.startsWith("pdf/")) return;
+  if (route === "PDF_DOWNLOADS" || route === "records" || route.startsWith("pdf/") || route.startsWith("records/")) return;
   const source = route || "index";
   const pdf = new URL(`pdf/docs/${source}.pdf`, siteRoot);
 

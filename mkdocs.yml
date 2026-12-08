@@ -30,6 +30,10 @@ theme:
 nav:
   - Home: index.md
   - PDF downloads: PDF_DOWNLOADS.md
+  - Historical records:
+      - Overview: records/index.md
+      - Engineering: records/engineering.md
+      - Releases: records/releases.md
   - Phantom demo: PHANTOM_DEMO.md
   - Getting started:
       - For medical physicists: MEDICAL_PHYSICIST_GUIDE.md

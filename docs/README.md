@@ -7,10 +7,11 @@ of selected current guides with Zensical. From the repository root, install
 `requirements-docs.txt` and run `zensical build --strict` to check the site.
 GitHub Actions publishes it after a successful build on `main`.
 
-The [PDF download catalog](PDF_DOWNLOADS.md) links to a PDF of every repository
-Markdown document, including validation and historical records. After editing
+The [PDF download catalog](PDF_DOWNLOADS.md) links to current and validation PDFs.
+Historical PDFs have separate [engineering](records/engineering.md) and
+[release](records/releases.md) indexes. After editing
 documentation, run `python tools/build_documentation_pdfs.py` from the repository
-root and commit the updated PDFs and catalog. The documentation workflow checks
+root and commit the updated PDFs and indexes. The documentation workflow checks
 that the committed PDFs match their sources.
 
 ## Start here
