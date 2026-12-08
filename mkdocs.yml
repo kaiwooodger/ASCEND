@@ -29,6 +29,7 @@ theme:
     - content.code.copy
 nav:
   - Home: index.md
+  - PDF downloads: PDF_DOWNLOADS.md
   - Phantom demo: PHANTOM_DEMO.md
   - Getting started:
       - For medical physicists: MEDICAL_PHYSICIST_GUIDE.md
@@ -51,6 +52,10 @@ nav:
       - Release record: RELEASE_2.4.2.md
 plugins:
   - search
+extra_javascript:
+  - javascripts/pdf-download.js
+extra_css:
+  - stylesheets/pdf-download.css
 exclude_docs: |
   /README.md
 markdown_extensions:

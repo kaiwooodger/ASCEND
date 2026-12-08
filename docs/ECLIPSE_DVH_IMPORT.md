@@ -1,18 +1,29 @@
 # Eclipse DVH reference import
 
+[Download these DVH import instructions as PDF](pdf/docs/ECLIPSE_DVH_IMPORT.pdf).
+
 ASCEND 2.4.2 Layer 1 accepts a canonical TPS endpoint CSV, one Eclipse cumulative-DVH text export, or a folder containing Eclipse `.txt` exports. Every imported structure must supply valid D2% and D95% dose endpoints.
 
-The Eclipse path is configured under **Case configuration → Eclipse DVH reference (CSV, TXT, or folder)**. Select **Browse folder** when Eclipse produced multiple files for the same patient and plan.
+In the Qt workstation, the control is on **Module 1 → Import DICOM → Eclipse DVH references**. Use **Browse Eclipse file** for one `.txt` or `.csv`, or **Browse Eclipse folder** for several `.txt` files. The browser workstation calls the action **Import and verify DVHs**. The same input contract applies.
+
+## Export checklist for the planning system
+
+1. In Eclipse, select the same patient, course, and plan as the DICOM RTPLAN/RTDOSE export. Export a **cumulative** DVH as text. Include every structure you intend to use in ASCEND, including the GTV and any OAR or vertex structures needed later.
+2. Include D2% and D95% for every exported structure. Keep the export headers for patient, plan, course, structure, total dose, and dose/volume units. Do not convert the export to PDF or a screenshot.
+3. If Eclipse produces separate files, put only files for this patient and plan in one folder. ASCEND reads the structure sections inside each file; filenames do not establish structure identity.
+4. Check the exported patient ID and plan label against the selected DICOM chain before analysis. Keep the original exports unchanged for provenance.
+
+A canonical endpoint CSV is also accepted. Use the [example CSV](https://github.com/kaiwooodger/ASCEND/blob/main/configs/eclipse_dvh_reference.example.csv) as the column template. Replace the example identifiers and values with actual values from the selected DICOM objects and TPS export. One row represents one endpoint for one ROI; provide at least D2 and D95 rows for each imported ROI. The example values are not clinical reference values.
 
 ## New-case workflow
 
 Eclipse text exports depend on the ASCEND target-role mapping because Eclipse structure names do not carry GTV, T_L, VTV_H, or VTV_L semantics. For a new case:
 
-1. Import and select the DICOM treatment chain.
-2. Select the Eclipse text file or export folder.
-3. ASCEND verifies D2% and D95%, binds each DVH structure to one RTSTRUCT ROI, and prefills the rasterisation scope.
-4. Assign target roles only from the resulting DVH-verified ROI list and save the structure mappings.
-5. Run Layer 1 to normalize the complete reference and create comparison artifacts.
+1. On **Module 1 → Import DICOM**, import the case directory. Confirm the selected RTDOSE → RTPLAN → RTSTRUCT → planning-image chain. Resolve any selection requirement before DVH binding.
+2. Under **Eclipse DVH references**, select one text file or the folder of text exports. For a CSV, select the file. Check the displayed import status and patient/plan identity.
+3. ASCEND checks D2% and D95%, binds each DVH structure to exactly one selected RTSTRUCT ROI, and prefills the rasterisation scope. If a text import is reported as pending, continue to the role mapping step.
+4. On **Module 1 → Configure treatment**, enter documented prescription and fractionation values and save. On **Module 1 → Map structures**, assign the required GTV role and any other target roles from the DVH-verified ROI list; save mappings. This retries a pending text import.
+5. On **Module 1 → Validation**, run **Validate case**. Inspect **Eclipse DVH audit** and **Import provenance**. Compare the patient, plan, ROI identity, D2/D95 availability, units, and any TPS agreement warnings before downstream analysis.
 
 If a text reference is selected before target roles are saved, ASCEND retains the path and reports endpoint mapping as pending. Saving the mappings automatically retries endpoint import. A successful reference parse with no eligible Dxx, Vxx%Rx, or VxxGy endpoint is reported separately from a deferred mapping; it is not reported as a successful zero-endpoint mapping.
 
@@ -82,3 +93,14 @@ Each Layer 1 result stores:
 - SHA-256 hashes for every input export and generated audit artifact.
 
 The Layer 1 GUI exposes these records under **Eclipse DVH audit** and **Import provenance**.
+
+## If import is blocked or pending
+
+| Finding | Check |
+|---|---|
+| Pending endpoint mapping | Save target-role mappings on **Map structures**. Eclipse text contains structure names but no ASCEND target roles. |
+| `TPS_DVH_REQUIRED_ENDPOINTS` | Re-export a cumulative DVH with valid D2% and D95% for each imported structure. A curve or other endpoint does not substitute for a missing required value. |
+| Patient or plan mismatch | Check that DICOM and DVH exports came from the same selected patient and plan. Do not edit the headers to force a match. |
+| Missing or ambiguous ROI | Compare the DVH `Structure:` name and, when present, RTSTRUCT UID/ROI number with the selected RTSTRUCT. Resolve duplicate or absent ROIs at source. |
+| Relative dose cannot be normalized | Include the Eclipse total-dose field or export direct Gy/cGy values. ASCEND does not use RTDOSE maximum as a substitute. |
+| DVH agreement warning | Check structure identity, contour coverage, dose context, dose units, and the TPS export before interpreting the difference. |

@@ -1,5 +1,7 @@
 # ASCEND 2.4.2
 
+[Download repository documentation as PDF](docs/PDF_DOWNLOADS.md).
+
 ASCEND stands for Automated Spatial Characterisation and Evaluation of Non-Uniform Dose.
 
 ASCEND is an open-source, cross-platform Qt 6 workstation for DICOM-RT

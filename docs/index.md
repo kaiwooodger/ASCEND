@@ -2,7 +2,12 @@
 
 ASCEND is a Python and Qt workstation for DICOM-RT validation, lattice radiotherapy dosimetry, and research radiobiology. It links the selected imaging and treatment evidence to calculated outputs, model parameters, warnings, and applicability states.
 
-The documentation is organised for researchers and independent reviewers:
+!!! info "Download the documentation"
+    - [Medical physicist guide (PDF)](pdf/docs/MEDICAL_PHYSICIST_GUIDE.pdf)
+    - [Eclipse DVH import instructions (PDF)](pdf/docs/ECLIPSE_DVH_IMPORT.pdf)
+    - [All documentation PDFs](PDF_DOWNLOADS.md), including validation and historical records
+
+## Start here
 
 - [PHPROLRT01 phantom demo](PHANTOM_DEMO.md) gives a downloadable, non-patient case and a first-use walkthrough.
 - [Using ASCEND as a medical physicist](MEDICAL_PHYSICIST_GUIDE.md) covers the desktop workflow and synthetic practice data.
