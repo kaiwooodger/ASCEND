@@ -172,7 +172,7 @@ jobs:
           cache: pip
       - name: Install Windows software OpenGL
         if: runner.os == 'Windows'
-        uses: f3d-app/install-mesa-windows-action@b78081f8331c5d49d71b221ca13a25fd97dac165
+        uses: f3d-app/install-mesa-windows-action@5ab3db503fa18da3c87b989180ed441f19891daa
         with:
           path: ${{ env.pythonLocation }}
           version: 23.3.5
