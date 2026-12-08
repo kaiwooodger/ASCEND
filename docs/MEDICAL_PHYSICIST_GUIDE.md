@@ -1,6 +1,20 @@
 # Using ASCEND as a medical physicist
 
+[Download this guide as PDF](pdf/docs/MEDICAL_PHYSICIST_GUIDE.pdf).
+
 ASCEND 2.4.2 is a desktop research workstation for DICOM-RT validation, lattice radiotherapy dosimetry, and model-dependent radiobiology. It imports treatment-planning evidence; it does not create or approve a treatment plan. Use an approved environment for patient data and keep case files outside the source checkout.
+
+## What to have ready
+
+| Input | What to check before import |
+|---|---|
+| Planning CT | The full image series used by the selected RTSTRUCT, not a single slice. |
+| RTSTRUCT | Contours for the target and other structures you intend to analyse. |
+| RTPLAN and RTDOSE | The intended plan and dose export. Check that the dose represents the component or course you will configure. |
+| Eclipse DVH reference | A cumulative DVH `.txt` export (one file or a folder) or the supported endpoint `.csv`. Every imported structure needs D2% and D95%. |
+| Treatment details | Peripheral and high-dose prescription values, their sources, number of fractions, and treatment/dose context. Do not derive prescriptions from the dose maximum. |
+
+Keep the DICOM and DVH exports from the same patient and plan together. ASCEND resolves the DICOM relationship chain; verify its selection in the workstation before proceeding.
 
 ## Install and launch
 
@@ -30,12 +44,13 @@ On Windows, use `python run_ascend.py` for the second command. In **Import DICOM
 
 ## Work through a research case
 
-1. **Import DICOM:** select a complete CT, RTSTRUCT, RTPLAN, and RTDOSE export. Confirm patient, plan, and Frame of Reference identities and the selected dose relationship.
-2. **Configure treatment:** enter the documented prescription doses, fractionation, and dose context. Select the planning-system DVH export or folder. ASCEND requires D2% and D95% for each imported structure; it does not infer a prescription from RTDOSE maximum. Save the configuration.
-3. **Map structures:** assign GTV and other target roles to verified RTSTRUCT ROIs using the DVH bindings. Save the mappings. Structure names and filenames alone do not establish their roles.
-4. **Validate data:** run **Validate case**. Resolve blockers and inspect warnings before using downstream results.
-5. **Review physical outputs:** inspect dose metrics, spatial PVDR, and individual vertex QA where applicable. Check units, contours, dose-grid geometry, and the selected evidence chain.
-6. **Review biological outputs:** use radiobiological and non-local modules only with recorded model parameters and applicability. These outputs are research calculations, not patient-outcome predictions.
-7. **Review and export:** retain the selected input identities, configuration, warnings, parameter set, and exact source commit with the case results.
+1. **Import DICOM:** on **Module 1 → Import DICOM**, browse to the case directory and select **Import case**. Confirm the CT, RTSTRUCT, RTPLAN, and RTDOSE counts, patient identity, plan label, Frame of Reference, and selected dose relationship. If several complete chains appear, use **Select DICOM chain** to choose the intended one.
+2. **Import DVHs:** in **Eclipse DVH references**, use **Browse Eclipse file** for one `.txt` or `.csv`, or **Browse Eclipse folder** for several text exports. Confirm that the reference is from the selected patient and plan and that D2% and D95% exist for each imported structure. The [DVH import guide](ECLIPSE_DVH_IMPORT.md) gives the export, identity, and troubleshooting checks. A text reference may remain pending until target roles are saved.
+3. **Configure treatment:** on **Module 1 → Configure treatment**, enter the documented prescription doses, fractionation, treatment approach, and dose context. Record the source of each prescription and save the configuration. ASCEND does not infer a prescription from RTDOSE maximum.
+4. **Map structures:** on **Module 1 → Map structures**, assign GTV and other target roles to the DVH-verified RTSTRUCT ROIs. Confirm each ROI against its contour and intended meaning, then save the mappings. Saving mappings retries a pending Eclipse text import. Structure names and filenames alone do not establish roles.
+5. **Validate data:** on **Module 1 → Validation**, select **Validate case**. Resolve blocking findings. Inspect warnings, the Eclipse DVH audit, and import provenance before using downstream results.
+6. **Review physical outputs:** inspect dose metrics, spatial PVDR, and individual vertex QA where applicable. Check units, contours, dose-grid geometry, and the selected evidence chain.
+7. **Review biological outputs:** use radiobiological and non-local modules only with recorded model parameters and applicability. These outputs are research calculations, not patient-outcome predictions.
+8. **Review and export:** retain the selected input identities, configuration, warnings, parameter set, and exact source commit with the case results.
 
 The [Eclipse DVH import guide](ECLIPSE_DVH_IMPORT.md) describes accepted reference exports and identity gates. The [validation status](VALIDATION_STATUS.md) records current evidence and limits of interpretation. The [installed-package smoke test](SMOKE_TEST.md) checks that a distributed build installs and runs; it does not validate clinical use.
