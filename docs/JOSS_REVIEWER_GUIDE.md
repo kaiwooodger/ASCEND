@@ -57,6 +57,16 @@ source-distribution prerequisites, commands, expected JSON values and failure
 conditions. Run it before interpreting a successful source-checkout test as
 evidence that the distributed package installs correctly.
 
+## Run Modules 1 to 3
+
+The [synthetic case walkthrough](SYNTHETIC_WALKTHROUGH.md) generates the inputs,
+runs all three modules and shows where to inspect the results in the workstation.
+
+Layer 1 requires a DVH reference. The calculations use DICOM-RT independently
+of the TPS vendor. For a TPS other than Eclipse, transfer the required endpoints
+and DICOM identifiers to the canonical CSV described in the
+[DVH import guide](ECLIPSE_DVH_IMPORT.md).
+
 ## Objective synthetic checks
 
 Run the two formal command-line workflows:

@@ -224,7 +224,8 @@ def catalog_pages(paths: list[Path]) -> dict[Path, bytes]:
                "ECLIPSE_DVH_IMPORT.md", "ECLIPSE_DVH_VALIDATION.md",
                "AUXILIARY_DOSE_RESAMPLING.md", "LAYER21_SUPPORTING_OUTPUTS.md",
                "LAYER31_LQ_BED_EQD2.md", "LAYER32_NONLOCAL_EFFECT.md", "VALIDATION_STATUS.md",
-               "CODE_DOCUMENTATION.md", "CONTRIBUTOR_WORKFLOW.md"}
+               "CODE_DOCUMENTATION.md", "CONTRIBUTOR_WORKFLOW.md", "SYNTHETIC_WALKTHROUGH.md",
+               "LAYER22_SPATIAL_PVDR.md", "SCIENTIFIC_KERNELS.md", "API_REFERENCE.md"}
     for path in paths:
         rel = path.relative_to(ROOT)
         pdf = Path("pdf") / rel.with_suffix(".pdf")

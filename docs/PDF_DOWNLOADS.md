@@ -4,6 +4,7 @@ Each link downloads one complete document. PDFs are generated from repository Ma
 
 ## Current guides
 
+- [Core Python API (PDF)](pdf/docs/API_REFERENCE.pdf) - `docs/API_REFERENCE.md`
 - [Auxiliary cERT physical-dose resampling (ASCEND 2.4.2) (PDF)](pdf/docs/AUXILIARY_DOSE_RESAMPLING.pdf) - `docs/AUXILIARY_DOSE_RESAMPLING.md`
 - [ASCEND code documentation and interface map (PDF)](pdf/docs/CODE_DOCUMENTATION.pdf) - `docs/CODE_DOCUMENTATION.md`
 - [Contributor workflow policy (PDF)](pdf/docs/CONTRIBUTOR_WORKFLOW.pdf) - `docs/CONTRIBUTOR_WORKFLOW.md`
@@ -13,11 +14,14 @@ Each link downloads one complete document. PDFs are generated from repository Ma
 - [ASCEND (PDF)](pdf/docs/index.pdf) - `docs/index.md`
 - [ASCEND 2.4.2 reviewer guide (PDF)](pdf/docs/JOSS_REVIEWER_GUIDE.pdf) - `docs/JOSS_REVIEWER_GUIDE.md`
 - [Layer 2.1 supporting outputs v4 (PDF)](pdf/docs/LAYER21_SUPPORTING_OUTPUTS.pdf) - `docs/LAYER21_SUPPORTING_OUTPUTS.md`
+- [Layer 2.2 spatial PVDR (PDF)](pdf/docs/LAYER22_SPATIAL_PVDR.pdf) - `docs/LAYER22_SPATIAL_PVDR.md`
 - [ASCEND Layer 3.1: radiobiological response modelling (PDF)](pdf/docs/LAYER31_LQ_BED_EQD2.pdf) - `docs/LAYER31_LQ_BED_EQD2.md`
 - [Layer 3.2 non-local biological reinterpretation (PDF)](pdf/docs/LAYER32_NONLOCAL_EFFECT.pdf) - `docs/LAYER32_NONLOCAL_EFFECT.md`
 - [Using ASCEND as a medical physicist (PDF)](pdf/docs/MEDICAL_PHYSICIST_GUIDE.pdf) - `docs/MEDICAL_PHYSICIST_GUIDE.md`
 - [PHPROLRT01 phantom demo (PDF)](pdf/docs/PHANTOM_DEMO.pdf) - `docs/PHANTOM_DEMO.md`
+- [Scientific kernel reference (PDF)](pdf/docs/SCIENTIFIC_KERNELS.pdf) - `docs/SCIENTIFIC_KERNELS.md`
 - [Installed-package smoke test (PDF)](pdf/docs/SMOKE_TEST.pdf) - `docs/SMOKE_TEST.md`
+- [Run a synthetic case (PDF)](pdf/docs/SYNTHETIC_WALKTHROUGH.pdf) - `docs/SYNTHETIC_WALKTHROUGH.md`
 - [Validation status and remaining evidence (PDF)](pdf/docs/VALIDATION_STATUS.pdf) - `docs/VALIDATION_STATUS.md`
 
 ## Repository files

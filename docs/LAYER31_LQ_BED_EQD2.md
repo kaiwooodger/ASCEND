@@ -125,7 +125,33 @@ TR = SF_bar_N_LRT / SF_N_EUD
 
 This output is labelled **Modelled therapeutic ratio**. It is not clinical therapeutic ratio, clinical benefit, NTCP, toxicity prediction, OAR compliance, or a PASS/FAIL decision. Missing normal-tissue parameters suppress 3.1C only; 3.1A and 3.1B remain independent.
 
+## Layer 3.1D Poisson TCP
+
+This optional research branch uses the validated tumour survival field from
+Layer 3.1B. Each tumour voxel starts with `N0 = clonogen density × voxel volume`.
+It contributes `N0 × SF` expected surviving clonogens.
+
+```text
+N_res = sum_i(N0_i × SF_i)
+ln(TCP) = −N_res
+TCP = exp(−N_res)
+```
+
+Clonogen density requires a recorded value, units and source. If repopulation
+is enabled, the delayed exponential model multiplies the residual burden by
+`exp(phi)`, where `phi = ln(2) × max(0, overall time − kick-off time) / doubling time`.
+Use the same time unit for all three terms. MLQ delivery time describes
+intra-fraction repair. Repopulation time describes the course. The output
+records residual burden and log TCP so very small probabilities can still
+be interpreted when TCP underflows to zero.
+
+For multiple fraction events, the MLQ engine uses each event dose and delivery
+time. It combines event effects in log-survival space before averaging survival
+across the tumour. The EUD calculation uses the matched reference schedule.
+
 ## Treatment context and applicability
 
 Every result stores the treatment approach, component identities, component prescription and fractionation, optional dates and gaps, selected analysis component, dose and plan UIDs, geometry identity, provenance, and treatment-context hash. No registration, dose warping, gap correction, repopulation, or arbitrary course-level MLQ accumulation is implicit.
 
+
+See the [synthetic MLQ results](SYNTHETIC_WALKTHROUGH.md#module-3-mlq-and-the-non-local-model) in the workstation.

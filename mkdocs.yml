@@ -38,6 +38,7 @@ nav:
   - Getting started:
       - For medical physicists: MEDICAL_PHYSICIST_GUIDE.md
       - Installation and use: JOSS_REVIEWER_GUIDE.md
+      - Run a synthetic case: SYNTHETIC_WALKTHROUGH.md
       - Smoke test: SMOKE_TEST.md
   - Workflows:
       - DICOM ingestion: DICOM_INGESTION_V2.md
@@ -46,11 +47,14 @@ nav:
       - Auxiliary dose resampling: AUXILIARY_DOSE_RESAMPLING.md
   - Scientific methods:
       - Physical outputs: LAYER21_SUPPORTING_OUTPUTS.md
+      - Spatial PVDR: LAYER22_SPATIAL_PVDR.md
+      - Scientific kernels: SCIENTIFIC_KERNELS.md
       - BED and EQD2: LAYER31_LQ_BED_EQD2.md
       - Non-local effect: LAYER32_NONLOCAL_EFFECT.md
   - Verification:
       - Validation status: VALIDATION_STATUS.md
       - Code documentation: CODE_DOCUMENTATION.md
+      - Core Python API: API_REFERENCE.md
   - Project:
       - Contributing: CONTRIBUTOR_WORKFLOW.md
       - Release record: RELEASE_2.4.2.md
