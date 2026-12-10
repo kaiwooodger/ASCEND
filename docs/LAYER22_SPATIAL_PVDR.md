@@ -46,4 +46,4 @@ failure reason. The saddle is reported alongside the midpoint result.
 See the [kernel reference](SCIENTIFIC_KERNELS.md) for the functions that
 implement these calculations.
 
-See the [synthetic case graph](SYNTHETIC_WALKTHROUGH.md#module-2-dosimetry-and-spatial-pvdr) in the workstation.
+See the [synthetic case graph](EXAMPLE_CASES.md#module-2-dosimetry-and-spatial-pvdr) in the workstation.

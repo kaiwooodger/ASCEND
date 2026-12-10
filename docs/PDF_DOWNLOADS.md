@@ -11,6 +11,7 @@ Each link downloads one complete document. PDFs are generated from repository Ma
 - [ASCEND DICOM ingestion v2 (PDF)](pdf/docs/DICOM_INGESTION_V2.pdf) - `docs/DICOM_INGESTION_V2.md`
 - [Eclipse DVH reference import (PDF)](pdf/docs/ECLIPSE_DVH_IMPORT.pdf) - `docs/ECLIPSE_DVH_IMPORT.md`
 - [Formal Eclipse DVH comparison harness (PDF)](pdf/docs/ECLIPSE_DVH_VALIDATION.pdf) - `docs/ECLIPSE_DVH_VALIDATION.md`
+- [ASCEND example cases (PDF)](pdf/docs/EXAMPLE_CASES.pdf) - `docs/EXAMPLE_CASES.md`
 - [ASCEND (PDF)](pdf/docs/index.pdf) - `docs/index.md`
 - [ASCEND 2.4.2 reviewer guide (PDF)](pdf/docs/JOSS_REVIEWER_GUIDE.pdf) - `docs/JOSS_REVIEWER_GUIDE.md`
 - [Layer 2.1 supporting outputs v4 (PDF)](pdf/docs/LAYER21_SUPPORTING_OUTPUTS.pdf) - `docs/LAYER21_SUPPORTING_OUTPUTS.md`
@@ -18,10 +19,8 @@ Each link downloads one complete document. PDFs are generated from repository Ma
 - [ASCEND Layer 3.1: radiobiological response modelling (PDF)](pdf/docs/LAYER31_LQ_BED_EQD2.pdf) - `docs/LAYER31_LQ_BED_EQD2.md`
 - [Layer 3.2 non-local biological reinterpretation (PDF)](pdf/docs/LAYER32_NONLOCAL_EFFECT.pdf) - `docs/LAYER32_NONLOCAL_EFFECT.md`
 - [Using ASCEND as a medical physicist (PDF)](pdf/docs/MEDICAL_PHYSICIST_GUIDE.pdf) - `docs/MEDICAL_PHYSICIST_GUIDE.md`
-- [PHPROLRT01 phantom demo (PDF)](pdf/docs/PHANTOM_DEMO.pdf) - `docs/PHANTOM_DEMO.md`
 - [Scientific kernel reference (PDF)](pdf/docs/SCIENTIFIC_KERNELS.pdf) - `docs/SCIENTIFIC_KERNELS.md`
 - [Installed-package smoke test (PDF)](pdf/docs/SMOKE_TEST.pdf) - `docs/SMOKE_TEST.md`
-- [Run a synthetic case (PDF)](pdf/docs/SYNTHETIC_WALKTHROUGH.pdf) - `docs/SYNTHETIC_WALKTHROUGH.md`
 - [Validation status and remaining evidence (PDF)](pdf/docs/VALIDATION_STATUS.pdf) - `docs/VALIDATION_STATUS.md`
 
 ## Repository files

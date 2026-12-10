@@ -16,7 +16,7 @@ that the committed PDFs match their sources.
 
 ## Start here
 
-- [PHPROLRT01 phantom demo](PHANTOM_DEMO.md)
+- [PHPROLRT01 phantom demo](EXAMPLE_CASES.md#phprolrt01-phantom-demo)
 - [Using ASCEND as a medical physicist](MEDICAL_PHYSICIST_GUIDE.md)
 - [Project overview and setup](../README.md)
 - [Independent reviewer guide](JOSS_REVIEWER_GUIDE.md)

@@ -34,9 +34,7 @@ nav:
       - Overview: records/index.md
       - Engineering: records/engineering.md
       - Releases: records/releases.md
-  - Example cases:
-      - Phantom demo: PHANTOM_DEMO.md
-      - Run a synthetic case: SYNTHETIC_WALKTHROUGH.md
+  - Example cases: EXAMPLE_CASES.md
   - Getting started:
       - For medical physicists: MEDICAL_PHYSICIST_GUIDE.md
       - Installation and use: JOSS_REVIEWER_GUIDE.md

@@ -84,7 +84,7 @@ python -m pip install .
 On Windows, activate the environment with `.venv\Scripts\activate` and launch
 with `python run_ascend.py`. The [medical physicist guide](docs/MEDICAL_PHYSICIST_GUIDE.md)
 describes the desktop workflow and synthetic practice data.
-The [PHPROLRT01 phantom demo](docs/PHANTOM_DEMO.md) provides a downloadable
+The [PHPROLRT01 phantom demo](docs/EXAMPLE_CASES.md#phprolrt01-phantom-demo) provides a downloadable
 non-patient DICOM-RT case for a guided first run.
 
 The desktop workstation requires a graphical environment. Linux CI and other

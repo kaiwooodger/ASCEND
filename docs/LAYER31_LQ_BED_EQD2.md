@@ -154,4 +154,4 @@ across the tumour. The EUD calculation uses the matched reference schedule.
 Every result stores the treatment approach, component identities, component prescription and fractionation, optional dates and gaps, selected analysis component, dose and plan UIDs, geometry identity, provenance, and treatment-context hash. No registration, dose warping, gap correction, repopulation, or arbitrary course-level MLQ accumulation is implicit.
 
 
-See the [synthetic MLQ results](SYNTHETIC_WALKTHROUGH.md#module-3-mlq-and-the-non-local-model) in the workstation.
+See the [synthetic MLQ results](EXAMPLE_CASES.md#module-3-mlq-and-the-non-local-model) in the workstation.

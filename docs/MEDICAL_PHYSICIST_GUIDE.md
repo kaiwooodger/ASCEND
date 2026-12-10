@@ -31,7 +31,7 @@ On Windows, activate with `.venv\Scripts\activate` and launch with `python run_a
 
 ## Practice with synthetic data
 
-For a downloadable phantom DICOM-RT export and a guided first run, use the [PHPROLRT01 phantom demo](PHANTOM_DEMO.md). The smaller generated example below is useful for import practice without a download.
+For a downloadable phantom DICOM-RT export and a guided first run, use the [PHPROLRT01 phantom demo](EXAMPLE_CASES.md#phprolrt01-phantom-demo). The smaller generated example below is useful for import practice without a download.
 
 Generate a non-clinical DICOM-RT example outside the checkout:
 

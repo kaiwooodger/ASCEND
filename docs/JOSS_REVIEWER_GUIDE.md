@@ -59,7 +59,7 @@ evidence that the distributed package installs correctly.
 
 ## Run Modules 1 to 3
 
-The [synthetic case walkthrough](SYNTHETIC_WALKTHROUGH.md) generates the inputs,
+The [synthetic case walkthrough](EXAMPLE_CASES.md#run-a-synthetic-case) generates the inputs,
 runs all three modules and shows where to inspect the results in the workstation.
 
 Layer 1 requires a DVH reference. The calculations use DICOM-RT independently

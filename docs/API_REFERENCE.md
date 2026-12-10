@@ -2,7 +2,7 @@
 
 The signatures below come from the Python source. Use the application
 controller to manage a saved case and run the layers in order. The
-[synthetic walkthrough](SYNTHETIC_WALKTHROUGH.md) shows the inputs and
+[synthetic walkthrough](EXAMPLE_CASES.md#run-a-synthetic-case) shows the inputs and
 expected results of a complete run.
 
 ## Application
