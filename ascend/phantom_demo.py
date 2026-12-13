@@ -50,6 +50,7 @@ def download_phantom(destination: Path, progress: Callable[[str], None] | None =
 
 
 def _download_archive(directory: Path, progress: Callable[[str], None] | None) -> Path:
+    """Fetch and verify the manifest, its parts, and the assembled archive."""
     with urlopen(f"{BASE_URL}/parts-manifest.json", timeout=60) as response:
         manifest = json.load(response)
     if manifest["sha256"] != ARCHIVE_SHA256:

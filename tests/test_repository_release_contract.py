@@ -140,7 +140,9 @@ class RepositoryReleaseContractTests(unittest.TestCase):
 
     def test_release_checksums_exclude_and_verify_the_manifest(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
-        self.assertIn("sha256sum ./*.whl ./*.tar.gz > SHA256SUMS.txt", workflow)
+        self.assertIn(
+            "sha256sum ./*.whl ./*.tar.gz ./*-Windows-x64-Setup.exe > SHA256SUMS.txt", workflow
+        )
         self.assertIn("sha256sum --check SHA256SUMS.txt", workflow)
         self.assertNotIn("sha256sum ./* > SHA256SUMS.txt", workflow)
 

@@ -302,6 +302,7 @@ class MainWindow(
                 self.case_name.setText(Path(path).name)
 
     def _download_phantom(self) -> None:
+        """Choose a location and download the phantom outside the Qt event loop."""
         if self._workers:
             return
         parent = QFileDialog.getExistingDirectory(
@@ -312,6 +313,7 @@ class MainWindow(
         destination = Path(parent) / "ascend-phantom-demo"
 
         def ready(path: Path) -> None:
+            """Offer the verified files as inputs when the workstation has no active case."""
             if self.controller.case is None:
                 self.source_path.setText(str(path / "DICOM"))
                 self.case_name.setText("PHPROLRT01-demo")
