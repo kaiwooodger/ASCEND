@@ -10,7 +10,7 @@ The Windows x64 installer bundles Python and installs ASCEND for the current use
 
 1. On the destination workstation, download the [ASCEND 2.4.4 Windows x64 installer](https://github.com/kaiwooodger/ASCEND/releases/download/v2.4.4-retrospective/ASCEND-2.4.4-Windows-x64-Setup.exe). You can also download the installer on another computer and transfer it using your organisation's approved method.
 2. Verify the downloaded file against `SHA256SUMS.txt` from the [same GitHub release](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.4-retrospective). Use the PowerShell command below.
-3. Run the installer, complete Setup, then open **ASCEND** from the Windows Start menu. Administrator privileges are normally unnecessary. The installer is unsigned, so Windows SmartScreen may flag it. If hospital workstation policy blocks Setup, contact your local IT team for the approved installation route.
+3. Run the installer, complete Setup, then open **ASCEND** from the Windows Start menu. Administrator privileges are normally unnecessary. The installer is unsigned, so Windows SmartScreen may flag it.
 
 In PowerShell, from the folder containing the installer, run:
 
