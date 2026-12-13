@@ -10,6 +10,12 @@ All notable ASCEND changes are recorded here. Tagged releases are immutable; ret
 - Remove obsolete internal review tooling and the superseded 1.3.5 root-level user guide from the publication tree.
 - Raise the minimum supported Python version to 3.11 after Python 3.10 reached end-of-life and could no longer resolve the patched Pillow dependency required by the security gate.
 
+## 2.4.3
+
+- Add wheel installation instructions and the installed `ascend-download-phantom` command for the public PHPROLRT01 phantom.
+- Verify the live phantom download from the built wheel during the tagged release workflow.
+- Preserve the scientific methods and validation scope documented for 2.4.2.
+
 ## [2.4.2] - 2026-10-20
 
 - Scope auxiliary cERT coverage validation to the biological ROI set required by the configured run while retaining explicit source, geometry, and coverage provenance.

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ascend-lrt"
-version = "2.4.2"
+version = "2.4.3"
 description = "ASCEND DICOM, physical LRT, and fraction-resolved research-radiobiology Qt workstation"
 readme = "README.md"
 authors = [{name = "Kai Woodger"}]
@@ -29,6 +29,7 @@ quality = ["ruff>=0.8,<1", "mypy>=1.13,<3", "build>=1.2,<2", "check-jsonschema>=
 
 [project.scripts]
 ascend = "ascend.cli:main"
+ascend-download-phantom = "ascend.phantom_demo:main"
 ascend-sum-rtdose = "ascend.dicom.dose_sum:main"
 
 [project.urls]

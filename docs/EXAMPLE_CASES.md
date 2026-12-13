@@ -12,39 +12,31 @@ The source export's identifying metadata, staff and institution fields, private 
 
 ### 1. Install ASCEND
 
-Use Python 3.11 or 3.12. From the repository root on macOS or Linux:
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install .
-```
-
-On Windows, activate the environment with `.venv\Scripts\activate`. The [medical physicist guide](MEDICAL_PHYSICIST_GUIDE.md) gives the general installation and research-case workflow.
+Install the wheel into a Python 3.11 or 3.12 virtual environment using the
+[installation guide](../README.md#installation). Run the commands below from
+a writable working directory with that environment active.
 
 ### 2. Download the phantom case
 
-Run this command from the repository root while connected to the internet:
-
 ```bash
-python tools/download_phantom_demo.py
+ascend-download-phantom ./ascend-phantom-demo
 ```
 
-The script creates `../ascend-phantom-demo`, beside the repository. Allow approximately 300 MB of free disk space for the 47 MB archive and extracted DICOM files. The verified archive SHA-256 is `d02f052d4ac856db0e41ca739f4e5bfc64e1d0320bda8f6cbc9116d4a2df4eb6`.
+For older wheels that predate this command, run
+`python tools/download_phantom_demo.py ./ascend-phantom-demo` from a source
+checkout. Allow approximately 300 MB of free space for the 47 MB archive
+and extracted DICOM files. The verified archive SHA-256 is
+`d02f052d4ac856db0e41ca739f4e5bfc64e1d0320bda8f6cbc9116d4a2df4eb6`.
 
 ### 3. Open and inspect the case
 
-Launch ASCEND from the repository root:
-
 ```bash
-./run_ascend.py
+ascend gui
 ```
 
-On Windows, use `python run_ascend.py`.
-
-1. Open **Import DICOM**. Select `../ascend-phantom-demo/DICOM` with **Browse**. Enter `PHPROLRT01-demo` as the **Case storage name**, then select **Import case**.
+1. Open **Import DICOM**. Select `ascend-phantom-demo/DICOM` with **Browse**. Enter `PHPROLRT01-demo` as the **Case storage name**, then select **Import case**.
 2. Confirm that ASCEND reports 164 CT images, one RTSTRUCT, one RTPLAN, and one RTDOSE. One complete RTDOSE → RTPLAN → RTSTRUCT → CT chain should be selected. The plan label is `Lattice_LLU2`.
-3. Under **Eclipse DVH references**, select `../ascend-phantom-demo/eclipse_dvh.txt` with **Browse Eclipse file**. The export contains nine structures and D2% and D95% endpoints. Check the displayed patient ID `PHPROLRT01` and plan label against the selected DICOM chain.
+3. Under **Eclipse DVH references**, select `ascend-phantom-demo/eclipse_dvh.txt` with **Browse Eclipse file**. The export contains nine structures and D2% and D95% endpoints. Check the displayed patient ID `PHPROLRT01` and plan label against the selected DICOM chain.
 4. Inspect the imported structure names and chain details. ASCEND stores the imported case automatically; use **Open ASCEND case** to return to it later.
 
 ### What this demo establishes
@@ -53,7 +45,7 @@ The exercise checks installation, GUI launch, DICOM discovery, relationship sele
 
 ## Run a synthetic case
 
-Use this example from an installed source checkout. It generates a CT series,
+Use this example from an environment with ASCEND installed. It generates a CT series,
 RTSTRUCT, RTPLAN, RTDOSE, a matching DVH endpoint CSV and a treatment
 configuration. The case has four individual vertices on a 1 mm dose grid.
 Use a fresh output directory for each run. The input and model parameters are
