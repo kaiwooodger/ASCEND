@@ -28,7 +28,7 @@ Each link downloads one complete document. PDFs are generated from repository Ma
 - [Changelog (PDF)](pdf/CHANGELOG.pdf) - `CHANGELOG.md`
 - [Contributing to ASCEND (PDF)](pdf/CONTRIBUTING.pdf) - `CONTRIBUTING.md`
 - [Summary (PDF)](pdf/paper.pdf) - `paper.md`
-- [ASCEND 2.4.2 (PDF)](pdf/README.pdf) - `README.md`
+- [ASCEND 2.4.3 (PDF)](pdf/README.pdf) - `README.md`
 - [Security and data handling (PDF)](pdf/SECURITY.pdf) - `SECURITY.md`
 - [Validated source selection audit (PDF)](pdf/SOURCE_AUDIT.pdf) - `SOURCE_AUDIT.md`
 - [ASCEND support (PDF)](pdf/SUPPORT.pdf) - `SUPPORT.md`

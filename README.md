@@ -83,20 +83,9 @@ ascend gui
 ```
 
 On Windows, activate with `.venv\Scripts\activate` in Command Prompt.
-For a development installation, create an isolated environment from the
-repository root:
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install .
-./run_ascend.py
-```
-
-On Windows, activate the environment with `.venv\Scripts\activate` and launch
-with `python run_ascend.py`. The [medical physicist guide](docs/MEDICAL_PHYSICIST_GUIDE.md)
-describes the desktop workflow and synthetic practice data.
+For development, run `python -m pip install .` from the repository root in the
+activated environment, then run `ascend gui`. The [medical physicist guide](docs/MEDICAL_PHYSICIST_GUIDE.md)
+covers the desktop workflow.
 The [PHPROLRT01 phantom demo](docs/EXAMPLE_CASES.md#phprolrt01-phantom-demo) provides a downloadable
 non-patient DICOM-RT case for a guided first run.
 
