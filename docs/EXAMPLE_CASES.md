@@ -12,7 +12,7 @@ The source export's identifying metadata, staff and institution fields, private 
 
 ### Windows installer workflow
 
-Install ASCEND with the [Windows x64 installer](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.4-retrospective).
+Use the [Windows workstation installation checklist](MEDICAL_PHYSICIST_GUIDE.md#install-ascend-on-a-windows-workstation) to download, verify, and install ASCEND.
 Open ASCEND from the Start menu, select **Import DICOM → Download phantom demo**,
 and choose a writable parent folder. ASCEND downloads and verifies the case,
 then fills the DICOM and Eclipse file paths in a fresh session. Select

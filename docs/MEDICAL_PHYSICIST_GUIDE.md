@@ -2,7 +2,33 @@
 
 [Download this guide as PDF](pdf/docs/MEDICAL_PHYSICIST_GUIDE.pdf).
 
-ASCEND 2.4.2 is a desktop research workstation for DICOM-RT validation, lattice radiotherapy dosimetry, and model-dependent radiobiology. It imports treatment-planning evidence; it does not create or approve a treatment plan. Use an approved environment for patient data and keep case files outside the source checkout.
+ASCEND is a desktop research workstation for DICOM-RT validation, lattice radiotherapy dosimetry, and model-dependent radiobiology. It imports treatment-planning evidence; it does not create or approve a treatment plan. Use an approved environment for patient data and keep case files outside the source checkout.
+
+## Install ASCEND on a Windows workstation
+
+The Windows x64 installer bundles Python and installs ASCEND for the current user. Use the same procedure on each workstation where you need ASCEND.
+
+1. On the destination workstation, download the [ASCEND 2.4.4 Windows x64 installer](https://github.com/kaiwooodger/ASCEND/releases/download/v2.4.4-retrospective/ASCEND-2.4.4-Windows-x64-Setup.exe). You can also download the installer on another computer and transfer it using your organisation's approved method.
+2. Verify the downloaded file against `SHA256SUMS.txt` from the [same GitHub release](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.4-retrospective). Use the PowerShell command below.
+3. Run the installer, complete Setup, then open **ASCEND** from the Windows Start menu. Administrator privileges are normally unnecessary. The installer is unsigned, so Windows SmartScreen may flag it. If hospital workstation policy blocks Setup, contact your local IT team for the approved installation route.
+
+In PowerShell, from the folder containing the installer, run:
+
+```powershell
+Get-FileHash .\ASCEND-2.4.4-Windows-x64-Setup.exe -Algorithm SHA256
+```
+
+Compare the displayed hash with the entry for the `.exe` in `SHA256SUMS.txt`.
+
+For macOS, Linux, or a Python-managed installation, use the [Python wheel instructions](https://github.com/kaiwooodger/ASCEND#python-wheel). The wheel requires Python 3.11 or 3.12 and a graphical desktop session.
+
+## Check the workstation with the public phantom
+
+1. Open **ASCEND → Import DICOM → Download phantom demo**. Choose a writable parent folder with about 300 MB of free space. The workstation needs internet access for this download.
+2. In a fresh ASCEND session, the verified download fills the DICOM and Eclipse DVH paths. Select **Import case**.
+3. Confirm 164 CT images, one RTSTRUCT, one RTPLAN, one RTDOSE, and one complete DICOM chain. The plan label is `Lattice_LLU2` and the phantom ID is `PHPROLRT01`.
+
+The public phantom checks that the workstation can launch and import DICOM-RT and Eclipse DVH data. Use the [phantom walkthrough](EXAMPLE_CASES.md#phprolrt01-phantom-demo) for expected findings and the limits of this exercise.
 
 ## What to have ready
 
@@ -16,22 +42,9 @@ ASCEND 2.4.2 is a desktop research workstation for DICOM-RT validation, lattice 
 
 Keep the DICOM and DVH exports from the same patient and plan together. ASCEND resolves the DICOM relationship chain; verify its selection in the workstation before proceeding.
 
-## Install and launch
+## Generate a synthetic case from a source checkout
 
-Use Python 3.11 or 3.12 on Windows, macOS, or Linux. From the repository root:
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install .
-./run_ascend.py
-```
-
-On Windows, activate with `.venv\Scripts\activate` and launch with `python run_ascend.py`. In later sessions, activate the same environment and run the launcher again. A graphical desktop session is required.
-
-## Practice with synthetic data
-
-For a downloadable phantom DICOM-RT export and a guided first run, use the [PHPROLRT01 phantom demo](EXAMPLE_CASES.md#phprolrt01-phantom-demo). The smaller generated example below is useful for import practice without a download.
+If you have the ASCEND source checkout and an active Python environment, you can generate a smaller case for import practice.
 
 Generate a non-clinical DICOM-RT example outside the checkout:
 

@@ -81,7 +81,8 @@ installer is unsigned, so Windows SmartScreen may display a warning.
 
 In **Import DICOM**, select **Download phantom demo** and choose where to save
 the public PHPROLRT01 case. ASCEND verifies the download before making it
-available for import.
+available for import. See the [medical physicist workstation checklist](docs/MEDICAL_PHYSICIST_GUIDE.md#install-ascend-on-a-windows-workstation)
+for transfer, checksum verification, and the expected phantom results.
 
 ### Python wheel
 
