@@ -8,6 +8,7 @@ include THIRD_PARTY_NOTICES.md
 include SOURCE_AUDIT.md
 include BASELINE_MANIFEST.json
 recursive-include ascend *.py *.json *.png *.html *.css *.js
+recursive-include packaging/windows *.py *.spec *.iss
 recursive-include configs *.json *.csv
 recursive-include docs *.md *.json
 recursive-include validation *.md *.json *.csv

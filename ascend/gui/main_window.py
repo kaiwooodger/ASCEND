@@ -49,6 +49,7 @@ from ascend.gui.workstation_widgets import (
 from ascend.gui.workstation_widgets import (
     heading as _heading,
 )
+from ascend.phantom_demo import download_phantom
 
 __all__ = ["GraphCanvas", "VerticesQACanvas", "MainWindow", "launch", "supporting_output_rows"]
 
@@ -300,6 +301,28 @@ class MainWindow(
             if not self.case_name.text().strip():
                 self.case_name.setText(Path(path).name)
 
+    def _download_phantom(self) -> None:
+        """Choose a location and download the phantom outside the Qt event loop."""
+        if self._workers:
+            return
+        parent = QFileDialog.getExistingDirectory(
+            self, "Choose where to save the 47 MB PHPROLRT01 phantom", str(Path.home())
+        )
+        if not parent:
+            return
+        destination = Path(parent) / "ascend-phantom-demo"
+
+        def ready(path: Path) -> None:
+            """Offer the verified files as inputs when the workstation has no active case."""
+            if self.controller.case is None:
+                self.source_path.setText(str(path / "DICOM"))
+                self.case_name.setText("PHPROLRT01-demo")
+                self._pending_eclipse_reference = str(path / "eclipse_dvh.txt")
+                self.tps_csv.setText(self._pending_eclipse_reference)
+            QMessageBox.information(self, "PHPROLRT01 phantom", f"Verified phantom saved to:\n{path}")
+
+        self._work(lambda: download_phantom(destination), ready, busy_message="Downloading PHPROLRT01 phantom")
+
     def _browse_tps_csv(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self,
@@ -496,12 +519,18 @@ class MainWindow(
         self.export_result.setPlainText("\n".join(str(path) for path in paths))
         self.refresh()
 
-    def _work(self, operation: Callable[[], Any], finished: Callable[[Any], None] | None = None) -> None:
+    def _work(
+        self,
+        operation: Callable[[], Any],
+        finished: Callable[[Any], None] | None = None,
+        *,
+        busy_message: str = "Calculation in progress",
+    ) -> None:
         if self._workers:
             return
         self.activity.set_status("WARN")
         self.activity.setText("WORKING")
-        self.footer_stage.setText("Calculation in progress")
+        self.footer_stage.setText(busy_message)
         self.navigation.setEnabled(False)
         self.pages.setEnabled(False)
         self.reset_button.setEnabled(False)

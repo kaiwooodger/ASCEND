@@ -10,6 +10,12 @@ All notable ASCEND changes are recorded here. Tagged releases are immutable; ret
 - Remove obsolete internal review tooling and the superseded 1.3.5 root-level user guide from the publication tree.
 - Raise the minimum supported Python version to 3.11 after Python 3.10 reached end-of-life and could no longer resolve the patched Pillow dependency required by the security gate.
 
+## 2.4.4
+
+- Publish a per-user Windows x64 installer with bundled Python and scientific dependencies.
+- Download and verify the public PHPROLRT01 phantom from the Import DICOM page.
+- Verify the installed executable, live phantom and uninstaller on a Windows runner before publishing.
+
 ## 2.4.3
 
 - Add wheel installation instructions and the installed `ascend-download-phantom` command for the public PHPROLRT01 phantom.

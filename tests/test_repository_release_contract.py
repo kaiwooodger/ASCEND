@@ -44,7 +44,7 @@ class RepositoryReleaseContractTests(unittest.TestCase):
             payload = json.loads(next(path for path in output if path.name == "ascend_result.json").read_text())
             schema = json.loads((ROOT / "validation" / "validation_schema.json").read_text())
             Draft202012Validator(schema, format_checker=FormatChecker()).validate(payload)
-            self.assertEqual(payload["provenance"]["ascend_version"], "2.4.3")
+            self.assertEqual(payload["provenance"]["ascend_version"], "2.4.4")
             self.assertEqual(payload["provenance"]["git_commit"], TEST_COMMIT)
             self.assertEqual(payload["provenance"]["parameter_set_ids"], ["tcp-v1", "tumour-v1"])
 
@@ -140,7 +140,9 @@ class RepositoryReleaseContractTests(unittest.TestCase):
 
     def test_release_checksums_exclude_and_verify_the_manifest(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
-        self.assertIn("sha256sum ./*.whl ./*.tar.gz > SHA256SUMS.txt", workflow)
+        self.assertIn(
+            "sha256sum ./*.whl ./*.tar.gz ./*-Windows-x64-Setup.exe > SHA256SUMS.txt", workflow
+        )
         self.assertIn("sha256sum --check SHA256SUMS.txt", workflow)
         self.assertNotIn("sha256sum ./* > SHA256SUMS.txt", workflow)
 

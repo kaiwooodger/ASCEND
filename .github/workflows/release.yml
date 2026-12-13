@@ -14,7 +14,13 @@ env:
   ASCEND_GIT_COMMIT: ${{ github.sha }}
 
 jobs:
+  windows-installer:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows-installer.yml
+
   release:
+    needs: windows-installer
     name: Build verified research release
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -47,10 +53,14 @@ jobs:
           "$RUNNER_TEMP/phantom-venv/bin/ascend-download-phantom" "$RUNNER_TEMP/phantom-demo"
           test -d "$RUNNER_TEMP/phantom-demo/DICOM"
           test -f "$RUNNER_TEMP/phantom-demo/eclipse_dvh.txt"
+      - uses: actions/download-artifact@v8
+        with:
+          name: ASCEND-Windows-x64
+          path: dist
       - name: Create checksums
         run: |
           cd dist
-          sha256sum ./*.whl ./*.tar.gz > SHA256SUMS.txt
+          sha256sum ./*.whl ./*.tar.gz ./*-Windows-x64-Setup.exe > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:

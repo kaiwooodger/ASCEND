@@ -1,4 +1,4 @@
-# ASCEND 2.4.3
+# ASCEND 2.4.4
 
 [Download repository documentation as PDF](docs/PDF_DOWNLOADS.md).
 
@@ -33,17 +33,17 @@ outside its validated scope.
 
 ## Current release identity
 
-- Package version: `2.4.3`
+- Package version: `2.4.4`
 - Supported Python versions: 3.11 and 3.12
 - Supported operating systems: Windows, macOS and Linux
 - Licence: [MIT](LICENSE)
-- Release record: [ASCEND 2.4.3 changelog](CHANGELOG.md#243)
+- Release record: [ASCEND 2.4.4 changelog](CHANGELOG.md#243)
 - Validation boundary: [current validation status](docs/VALIDATION_STATUS.md)
 - JOSS manuscript draft: [paper.md](paper.md) and [bibliography](paper.bib)
 
-The [v2.4.3-retrospective release](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.3-retrospective)
-provides the frozen source archive and installable wheel. Research outputs should
-record the exact 40-character Git commit alongside the `2.4.3` package version.
+The [v2.4.4-retrospective release](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.4-retrospective)
+provides the Windows x64 installer, source archive and installable wheel. Research outputs should
+record the exact 40-character Git commit alongside the `2.4.4` package version.
 
 ## Capabilities and boundaries
 
@@ -71,14 +71,29 @@ fraction histories remain separate for fraction-resolved radiobiology.
 
 ## Installation
 
-Download the wheel from the [tagged release](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.3-retrospective)
+### Windows x64 installer
+
+Download the `ASCEND-2.4.4-Windows-x64-Setup.exe` asset from the
+[tagged release](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.4-retrospective)
+and verify it against `SHA256SUMS.txt`. Run Setup and open **ASCEND** from the
+Start menu. Setup installs for the current user and includes Python. The
+installer is unsigned, so Windows SmartScreen may display a warning.
+
+In **Import DICOM**, select **Download phantom demo** and choose where to save
+the public PHPROLRT01 case. ASCEND verifies the download before making it
+available for import.
+
+### Python wheel
+
+
+Download the wheel from the [tagged release](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.4-retrospective)
 and verify it against the release's `SHA256SUMS.txt`. With Python 3.11 or 3.12,
 install the downloaded wheel in a virtual environment:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install /path/to/ascend_lrt-2.4.3-py3-none-any.whl
+python -m pip install /path/to/ascend_lrt-2.4.4-py3-none-any.whl
 ascend gui
 ```
 
@@ -169,7 +184,7 @@ result must record:
 - selected DICOM chain and relevant input hashes; and
 - parameter-set identifiers and applicability/warning states.
 
-The release workflow accepts `v2.4.3-retrospective` only when the tag matches the
+The release workflow accepts `v2.4.4-retrospective` only when the tag matches the
 package version and the required verification succeeds.
 
 ## Contributing and support
