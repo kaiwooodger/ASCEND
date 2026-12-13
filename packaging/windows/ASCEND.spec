@@ -10,7 +10,7 @@ root = Path(SPECPATH).resolve().parents[1]
 commit_file = Path(os.environ["ASCEND_BUILD_COMMIT_FILE"])
 datas = collect_data_files("ascend", includes=["**/*.png", "**/*.json", "**/*.html", "**/*.css", "**/*.js"])
 datas += [(str(root / name), ".") for name in ("LICENSE", "THIRD_PARTY_NOTICES.md")]
-datas.append((str(commit_file), "."))
+datas += [(str(commit_file), "."), (os.environ["ASCEND_PYTHON_LICENSE"], ".")]
 for distribution in ("numpy", "pydicom", "PySide6", "pyvista", "reportlab", "scikit-image", "scipy"):
     datas += copy_metadata(distribution, recursive=True)
 

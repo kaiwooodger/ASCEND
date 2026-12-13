@@ -40,6 +40,15 @@ jobs:
         run: |
           $env:ASCEND_BUILD_COMMIT_FILE = Join-Path $env:RUNNER_TEMP "ascend-source-commit.txt"
           git rev-parse HEAD | Set-Content -Encoding ascii $env:ASCEND_BUILD_COMMIT_FILE
+          $env:ASCEND_PYTHON_LICENSE = Join-Path $env:RUNNER_TEMP "PYTHON-LICENSE.txt"
+          $pythonRoot = python -c "import sys; print(sys.base_prefix)"
+          $license = Join-Path $pythonRoot "LICENSE.txt"
+          if (Test-Path $license) {
+            Copy-Item $license $env:ASCEND_PYTHON_LICENSE
+          } else {
+            $pythonVersion = python -c "import platform; print(platform.python_version())"
+            Invoke-WebRequest "https://raw.githubusercontent.com/python/cpython/v$pythonVersion/LICENSE" -OutFile $env:ASCEND_PYTHON_LICENSE
+          }
           python -m PyInstaller --noconfirm --distpath "$env:RUNNER_TEMP\frozen" packaging/windows/ASCEND.spec
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = python -c "import ascend; print(ascend.__version__)"
