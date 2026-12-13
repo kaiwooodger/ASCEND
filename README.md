@@ -1,4 +1,4 @@
-# ASCEND 2.4.2
+# ASCEND 2.4.3
 
 [Download repository documentation as PDF](docs/PDF_DOWNLOADS.md).
 
@@ -33,17 +33,17 @@ outside its validated scope.
 
 ## Current release identity
 
-- Package and documentation version: `2.4.2`
+- Package version: `2.4.3`
 - Supported Python versions: 3.11 and 3.12
 - Supported operating systems: Windows, macOS and Linux
 - Licence: [MIT](LICENSE)
-- Release record: [ASCEND 2.4.2](docs/RELEASE_2.4.2.md)
+- Release record: [ASCEND 2.4.3 changelog](CHANGELOG.md#243)
 - Validation boundary: [current validation status](docs/VALIDATION_STATUS.md)
 - JOSS manuscript draft: [paper.md](paper.md) and [bibliography](paper.bib)
 
-The [v2.4.2-retrospective release](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.2-retrospective)
+The [v2.4.3-retrospective release](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.3-retrospective)
 provides the frozen source archive and installable wheel. Research outputs should
-record the exact 40-character Git commit alongside the `2.4.2` package version.
+record the exact 40-character Git commit alongside the `2.4.3` package version.
 
 ## Capabilities and boundaries
 
@@ -71,7 +71,20 @@ fraction histories remain separate for fraction-resolved radiobiology.
 
 ## Installation
 
-Create an isolated environment and install ASCEND from the repository root:
+Download the wheel from the [tagged release](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.3-retrospective)
+and verify it against the release's `SHA256SUMS.txt`. With Python 3.11 or 3.12,
+install the downloaded wheel in a virtual environment:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install /path/to/ascend_lrt-2.4.3-py3-none-any.whl
+ascend gui
+```
+
+On Windows, activate with `.venv\Scripts\activate` in Command Prompt.
+For a development installation, create an isolated environment from the
+repository root:
 
 ```bash
 python -m venv .venv
@@ -145,7 +158,7 @@ reporting boundary.
 | [Documentation index](docs/README.md) | Current 2.4.2 user, scientific, architecture and validation documents |
 | [Documentation site source](mkdocs.yml) | Curated GitHub Pages navigation and searchable documentation |
 | [Reviewer guide](docs/JOSS_REVIEWER_GUIDE.md) | Installation, verification and evidence pathway for independent review |
-| [Release record](docs/RELEASE_2.4.2.md) | Version identity, release scope and tag status |
+| [Changelog](CHANGELOG.md#243) | Version identity and release scope |
 | [Validation status](docs/VALIDATION_STATUS.md) | Computational, external and clinical evidence boundaries |
 | [Code documentation](docs/CODE_DOCUMENTATION.md) | Package responsibilities and measured API-documentation status |
 | [Contributor workflow](docs/CONTRIBUTOR_WORKFLOW.md) | Branch policy, tests, review and data boundary |
@@ -167,7 +180,7 @@ result must record:
 - selected DICOM chain and relevant input hashes; and
 - parameter-set identifiers and applicability/warning states.
 
-The release workflow accepts `v2.4.2-retrospective` only when the tag matches the
+The release workflow accepts `v2.4.3-retrospective` only when the tag matches the
 package version and the required verification succeeds.
 
 ## Contributing and support
