@@ -13,7 +13,7 @@ The source export's identifying metadata, staff and institution fields, private 
 ### 1. Install ASCEND
 
 Install the wheel into a Python 3.11 or 3.12 virtual environment using the
-[installation guide](../README.md#installation). Run the commands below from
+[installation guide](https://github.com/kaiwooodger/ASCEND#installation). Run the commands below from
 a writable working directory with that environment active.
 
 ### 2. Download the phantom case
