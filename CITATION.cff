@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use ASCEND 2.4.3 in research, cite this software and record its exact Git commit and v2.4.3-retrospective release tag."
+message: "If you use ASCEND 2.4.4 in research, cite this software and record its exact Git commit and v2.4.4-retrospective release tag."
 title: "ASCEND: Automated Spatial Characterisation and Evaluation of Non-Uniform Dose"
 type: software
 license: MIT
@@ -13,7 +13,7 @@ authors:
     given-names: Maegen
   - family-names: Booth
     given-names: Jeremy
-version: 2.4.3
+version: 2.4.4
 repository-code: "https://github.com/kaiwooodger/ASCEND"
 url: "https://github.com/kaiwooodger/ASCEND"
 abstract: "Cross-platform DICOM-RT validation, lattice-radiotherapy dosimetry, and research-radiobiology workstation."

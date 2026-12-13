@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 from zipfile import ZipFile
 
@@ -26,20 +28,40 @@ def main() -> None:
         help="directory for the extracted case (default: ../ascend-phantom-demo)",
     )
     args = parser.parse_args()
-    destination = args.destination.expanduser().resolve()
-    destination.mkdir(parents=True, exist_ok=True)
+    destination = download_phantom(args.destination, lambda message: print(message, flush=True))
+    print(f"Ready: {destination / 'DICOM'}")
+    print(f"Eclipse DVH reference: {destination / 'eclipse_dvh.txt'}")
 
+
+def download_phantom(destination: Path, progress: Callable[[str], None] | None = None) -> Path:
+    """Download the pinned archive and extract it after verifying every part."""
+    destination = destination.expanduser().resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".ascend-download-", dir=destination) as temporary:
+        archive = _download_archive(Path(temporary), progress)
+        with ZipFile(archive) as bundle:
+            for item in bundle.infolist():
+                path = PurePosixPath(item.filename)
+                if path.is_absolute() or ".." in path.parts or item.is_dir() and not path.parts:
+                    raise ValueError(f"Unsafe archive member: {item.filename}")
+            bundle.extractall(destination)
+        archive.replace(destination / archive.name)
+    return destination
+
+
+def _download_archive(directory: Path, progress: Callable[[str], None] | None) -> Path:
     with urlopen(f"{BASE_URL}/parts-manifest.json", timeout=60) as response:
         manifest = json.load(response)
     if manifest["sha256"] != ARCHIVE_SHA256:
         raise ValueError("Phantom demo manifest does not match the expected archive")
-    archive = destination / manifest["archive"]
+    archive = directory / manifest["archive"]
     total_hash = hashlib.sha256()
     with archive.open("wb") as output:
         for part in manifest["parts"]:
             part_hash = hashlib.sha256()
             size = 0
-            print(f"Downloading {part['name']}...", flush=True)
+            if progress is not None:
+                progress(f"Downloading {part['name']}...")
             with urlopen(f"{BASE_URL}/{part['name']}", timeout=120) as response:
                 while chunk := response.read(1024 * 1024):
                     output.write(chunk)
@@ -50,14 +72,7 @@ def main() -> None:
                 raise ValueError(f"Phantom demo archive segment failed verification: {part['name']}")
     if archive.stat().st_size != manifest["size"] or total_hash.hexdigest() != ARCHIVE_SHA256:
         raise ValueError("Phantom demo archive failed SHA-256 verification")
-    with ZipFile(archive) as bundle:
-        for item in bundle.infolist():
-            path = PurePosixPath(item.filename)
-            if path.is_absolute() or ".." in path.parts or item.is_dir() and not path.parts:
-                raise ValueError(f"Unsafe archive member: {item.filename}")
-        bundle.extractall(destination)
-    print(f"Ready: {destination / 'DICOM'}")
-    print(f"Eclipse DVH reference: {destination / 'eclipse_dvh.txt'}")
+    return archive
 
 
 if __name__ == "__main__":

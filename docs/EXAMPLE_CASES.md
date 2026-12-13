@@ -10,7 +10,15 @@ This example lets a new user practise the ASCEND import workflow with a non-pati
 
 The source export's identifying metadata, staff and institution fields, private DICOM tags, dates, and UIDs were replaced for public distribution. CT and RTDOSE pixel bytes were preserved. This is research demonstration data, not a clinical case or an external validation standard.
 
-### 1. Install ASCEND
+### Windows installer workflow
+
+Install ASCEND with the [Windows x64 installer](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.4-retrospective).
+Open ASCEND from the Start menu, select **Import DICOM → Download phantom demo**,
+and choose a writable parent folder. ASCEND downloads and verifies the case,
+then fills the DICOM and Eclipse file paths in a fresh session. Select
+**Import case** and check the DICOM and Eclipse details below.
+
+### 1. Install ASCEND from a Python wheel
 
 Install the wheel into a Python 3.11 or 3.12 virtual environment using the
 [installation guide](https://github.com/kaiwooodger/ASCEND#installation). Run the commands below from
