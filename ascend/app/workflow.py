@@ -9,10 +9,10 @@ from collections.abc import Callable
 
 from ascend.app.contracts import Invalidate, LogEvent
 from ascend.app.state import ApplicationState
+from ascend.core.provenance import run_id
 from ascend.layer2.graph.service import OutsideValidatedScope
 from ascend.models.case import ASCENDCase, LayerRun
 from ascend.models.status import CalculationStatus, InterpretationStatus, Layer1Status
-from ascend.validation.provenance import run_id
 
 
 def run_downstream(

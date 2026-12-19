@@ -1,7 +1,7 @@
 """Build a downloadable PDF for every repository Markdown document.
 
 Run from any directory: python tools/build_documentation_pdfs.py
-Use --check in CI to fail when committed PDFs or the catalog are stale.
+Use --check in CI to fail when generated PDFs or the catalog are stale.
 """
 
 from __future__ import annotations
@@ -219,13 +219,6 @@ def catalog_pages(paths: list[Path]) -> dict[Path, bytes]:
     """Build the short PDF catalog and separate engineering and release indexes."""
     sections = {"Current guides": [], "Repository files": [], "Validation records": [],
                 "Engineering records": [], "Release records": []}
-    current = {"index.md", "EXAMPLE_CASES.md", "MEDICAL_PHYSICIST_GUIDE.md",
-               "JOSS_REVIEWER_GUIDE.md", "SMOKE_TEST.md", "DICOM_INGESTION_V2.md",
-               "ECLIPSE_DVH_IMPORT.md", "ECLIPSE_DVH_VALIDATION.md",
-               "AUXILIARY_DOSE_RESAMPLING.md", "LAYER21_SUPPORTING_OUTPUTS.md",
-               "LAYER31_LQ_BED_EQD2.md", "LAYER32_NONLOCAL_EFFECT.md", "VALIDATION_STATUS.md",
-               "CODE_DOCUMENTATION.md", "CONTRIBUTOR_WORKFLOW.md",
-               "LAYER22_SPATIAL_PVDR.md", "SCIENTIFIC_KERNELS.md", "API_REFERENCE.md"}
     for path in paths:
         rel = path.relative_to(ROOT)
         pdf = Path("pdf") / rel.with_suffix(".pdf")
@@ -237,7 +230,7 @@ def catalog_pages(paths: list[Path]) -> dict[Path, bytes]:
             section = "Validation records"
         elif rel.parts[0] != "docs":
             section = "Repository files"
-        elif len(rel.parts) == 2 and rel.name in current:
+        elif rel.name == "index.md" or rel.parts[1] in {"getting-started", "science", "workflows", "reference", "development"}:
             section = "Current guides"
         elif rel.name.startswith("RELEASE_"):
             section = "Release records"
@@ -268,9 +261,9 @@ def catalog_pages(paths: list[Path]) -> dict[Path, bytes]:
 
 
 def main() -> None:
-    """Build PDFs, or check that committed PDFs match their sources."""
+    """Build PDFs, or check that generated PDFs match their sources."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="fail if generated files differ from committed files")
+    parser.add_argument("--check", action="store_true", help="fail if generated files are missing or stale")
     args = parser.parse_args()
     paths = sources()
     font = register_font()

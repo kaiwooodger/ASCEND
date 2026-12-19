@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QVBoxLayout,
 )
 
-from ascend.dicom.biological_rtstruct import (
+from ascend.app.biological_rtstruct import (
     FIELD_DEFINITIONS,
     available_biological_rtstruct_fields,
 )

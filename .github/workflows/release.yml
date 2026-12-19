@@ -37,7 +37,7 @@ jobs:
       - name: Verify tag matches package version
         run: python -c 'import os, ascend; tag=os.environ["GITHUB_REF_NAME"]; expected=f"v{ascend.__version__}-retrospective"; assert tag == expected, f"Expected {expected}, received {tag}"'
       - name: Re-run complete verification
-        run: xvfb-run -a python -m pytest -q && python tools/audit_repository_boundary.py && ruff check ascend tests tools && mypy ascend/models/status.py ascend/treatment/models.py ascend/validation/provenance.py
+        run: xvfb-run -a python -m pytest -q && python tools/audit_repository_boundary.py && ruff check ascend tests tools && mypy ascend/models/status.py ascend/treatment/models.py ascend/core/provenance.py ascend/core/hashing.py ascend/core/dvh_contracts.py
       - name: Re-run synthetic formal validation
         run: |
           python -m ascend.cli validate-anisotropic --output "$RUNNER_TEMP/anisotropic"
@@ -57,10 +57,17 @@ jobs:
         with:
           name: ASCEND-Windows-x64
           path: dist
+      - name: Bundle documentation from the tagged source
+        run: |
+          python -m pip install -r requirements-docs.txt
+          python tools/check_documentation.py
+          python tools/build_documentation_pdfs.py
+          python tools/build_documentation_pdfs.py --check
+          python -m zipfile -c dist/ASCEND-documentation.zip docs/pdf
       - name: Create checksums
         run: |
           cd dist
-          sha256sum ./*.whl ./*.tar.gz ./*-Windows-x64-Setup.exe > SHA256SUMS.txt
+          sha256sum ./*.whl ./*.tar.gz ./*-Windows-x64-Setup.exe ./ASCEND-documentation.zip > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:

@@ -12,7 +12,7 @@ from typing import Any
 
 from ascend.gui.theme import canonical_state, public_text
 from ascend.gui.workstation_widgets import compact_table, set_table as _set_table
-from ascend.layer3.nonlocal_effect.models import resolved_parameters
+from ascend.core.nonlocal_parameters import resolved_parameters
 from ascend.models.case import ASCENDCase
 
 
@@ -74,142 +74,12 @@ def refresh_layer31(self, case: ASCENDCase) -> None:
     compact_table(self.layer31_gate_table, minimum=96, maximum=260)
     compact_table(self.layer31_history_table, minimum=86, maximum=220)
 
-    branch_a = result.get("layer3_1a_conventional_lq") or {}
-    warning = branch_a.get("high_dose_warning") or {}
-    warning_by_identity = {
-        self._layer31_identity_key(item.get("roi_identity", {})): item
-        for item in warning.get("roi_summary", [])
-    }
-    a_rows = []
-    for item in result.get("roi_results", []):
-        assignment = item.get("assignment", {}); metrics = item.get("metrics", {})
-        flag = warning_by_identity.get(self._layer31_identity_key(assignment.get("roi_identity", {})), {})
-        a_rows.append([
-            assignment.get("roi_name"), assignment.get("alpha_beta_gy"), metrics.get("bed_mean"), metrics.get("bed_d95"),
-            metrics.get("bed_d50"), metrics.get("eqd2_mean"), metrics.get("eqd2_d95"), flag.get("flagged_volume_percent"),
-        ])
-    _set_table(self.layer31a_table, a_rows, "No spatial BED/EQD2 ROI results are stored.")
-    a_messages = list(branch_a.get("warnings", []))
-    if warning.get("configured"):
-        a_messages.insert(0, warning.get("explanation") or warning.get("message"))
-    if branch_a.get("reason"):
-        a_messages.insert(0, str(branch_a["reason"]))
-    self.layer31a_warning.set_messages(a_messages, blocked=str(branch_a.get("status") or "").upper() == "BLOCKED")
+    branch_a = _present_lq(self, result)
 
-    branch_b = result.get("layer3_1b_high_dose_sfrt_response") or {}
-    _set_table(self.layer31b_summary, [
-        ["Tumour scenario", branch_b.get("scenario_id"), "Sensitivity scenario", branch_b.get("scenario_scope")],
-        ["Mean direct surviving fraction", branch_b.get("mean_tumour_survival_fraction"), "dimensionless", "Model-derived mean; not TCP"],
-        ["Equivalent log-survival effect Kᵀ,eq", branch_b.get("equivalent_log_survival_effect"), "dimensionless", branch_b.get("equivalent_log_survival_effect_definition")],
-        ["Survival-equivalent EUD", branch_b.get("tumour_eud_gy"), "Gy", branch_b.get("eud_applicability") or branch_b.get("reason")],
-        ["Reference schedule", (branch_b.get("reference_schedule") or {}).get("schedule_type"), branch_b.get("applicability_status"), branch_b.get("reference_schedule")],
-        ["Calculation state", branch_b.get("status") or branch_b.get("calculation_status"), branch_b.get("interpretation_status"), branch_b.get("reason") or ", ".join(branch_b.get("warnings", []))],
-    ] if branch_b else [], "No tumour-response result is stored.")
-    comparison = result.get("layer3_1b_paired_course_comparison") or {}
-    differences = comparison.get("comparison") or {}
-    _set_table(self.layer31b_comparison, [
-        ["Comparison state", comparison.get("status"), comparison.get("applicability_status"), comparison.get("reason") or comparison.get("comparison_scope")],
-        ["SF difference: LRT+cERT − LRT", differences.get("sf_difference_lrt_plus_cert_minus_lrt"), "dimensionless", comparison.get("arms")],
-        ["Equivalent-effect difference", differences.get("equivalent_log_survival_effect_difference"), "dimensionless", "Positive means greater modelled log-survival effect for LRT+cERT"],
-        ["EUD difference: LRT+cERT − LRT", differences.get("eud_difference_gy_lrt_plus_cert_minus_lrt"), "Gy", "Research comparison; not a clinical outcome"],
-    ] if comparison else [], "No paired-course comparison is configured.")
-    incremental = result.get("layer3_1b_incremental_lrt_comparison") or {}
-    arms = incremental.get("arms") or {}
-    cert_arm = arms.get("cert_only") or {}
-    combined_arm = arms.get("cert_plus_lrt") or {}
-    increment = incremental.get("comparison") or {}
-    coverage = incremental.get("peripheral_target_coverage") or {}
-    _set_table(self.layer31b_incremental_lrt, [
-        ["Comparison state", incremental.get("status"), incremental.get("applicability_status"), incremental.get("reason") or incremental.get("comparison_scope")],
-        ["cERT-only mean GTV SF", cert_arm.get("mean_tumour_survival_fraction"), "dimensionless", cert_arm.get("fraction_count")],
-        ["cERT + LRT mean GTV SF", combined_arm.get("mean_tumour_survival_fraction"), "dimensionless", combined_arm.get("fraction_counts")],
-        ["Added LRT: relative GTV SF reduction", increment.get("relative_sf_reduction_fraction"), "fraction", "Provisional modelled effect; not clinical benefit"],
-        ["Added LRT: equivalent log-survival effect", increment.get("equivalent_log_survival_effect_difference"), "dimensionless", "Positive indicates greater modelled tumour cell kill"],
-        ["Added LRT: GTV mean dose", increment.get("gtv_mean_dose_difference_gy"), "Gy", "Physical dose on same validated GTV"],
-        ["T_L V95, cERT alone", coverage.get("cert_only_v95_pct"), "%", coverage.get("v95_threshold_gy") or incremental.get("peripheral_target_coverage_reason")],
-        ["T_L V95, cERT + LRT", coverage.get("cert_plus_lrt_v95_pct"), "%", coverage.get("v95_difference_percentage_points")],
-    ] if incremental and incremental.get("enabled") else [], "Within-case LRT comparison is disabled.")
-    regional = (branch_b.get("regional_survival") or {}).get("records", [])
-    self.layer31b_contribution_bar.set_records(regional)
-    region_names = {"H": "High-dose vertices", "V": "Validated valley", "O": "Remaining tumour"}
-    _set_table(self.layer31b_regional, [[
-        region_names.get(item.get("region_id"), item.get("region_id")), item.get("voxel_count"),
-        item.get("tumour_volume_fraction"), item.get("mean_surviving_fraction"), item.get("survivor_contribution_fraction"),
-    ] for item in regional], "No regional survival decomposition is stored.")
-    reconciliation = (branch_b.get("regional_survival") or {}).get("high_dose_fraction_reconciliation") or {}
-    _set_table(self.layer31b_hf_reconciliation, [
-        ["Physical dose metrics reported HF", reconciliation.get("layer2_1_reported_value_pct"), reconciliation.get("layer2_1_reported_basis"), None],
-        ["Physical dose metrics dose-sampled HF", reconciliation.get("layer2_1_dose_sampled_value_pct"), "RTDOSE-sampled mask voxels", reconciliation.get("dose_sampled_difference_percentage_points_layer31b_minus_layer21")],
-        ["Tumour response regional fH", reconciliation.get("layer3_1b_value_pct"), reconciliation.get("layer3_1b_basis"), reconciliation.get("reported_difference_percentage_points_layer31b_minus_layer21")],
-    ] if reconciliation else [], "No high-dose fraction reconciliation is available.")
+    branch_b, comparison = _present_tumour_response(self, result)
 
-    branch_c = result.get("layer3_1c_modelled_therapeutic_ratio") or {}
-    _set_table(self.layer31c_summary, [
-        ["Calculation state", branch_c.get("status") or branch_c.get("calculation_status"), branch_c.get("applicability_status"), branch_c.get("reason") or branch_c.get("numerical_status")],
-        ["Modelled therapeutic ratio", branch_c.get("modelled_therapeutic_ratio"), branch_c.get("applicability_status"), branch_c.get("reference_schedule") or branch_c.get("reason")],
-        ["ln(modelled therapeutic ratio)", branch_c.get("log_modelled_therapeutic_ratio"), branch_c.get("numerical_status"), "Primary numerical endpoint if the ratio is outside floating-point range"],
-        ["Actual heterogeneous normal-cell SF", branch_c.get("normal_mean_survival_lrt"), branch_c.get("applicability_status"), "Research comparator only"],
-        ["Reference normal-cell SF", branch_c.get("normal_survival_at_tumour_eud"), branch_c.get("applicability_status"), "Uniform tumour-isoeffective schedule"],
-    ] if branch_c else [], "No therapeutic-ratio result is stored.")
-    oar_eud = branch_c.get("oar_eud_summary") or {}
-    _set_table(self.layer31c_oar_eud, [[
-        item.get("oar_name"), item.get("classification"), item.get("voxel_count"), item.get("dose_sampled_volume_cc"),
-        item.get("mean_normal_tissue_survival_fraction"), item.get("normal_tissue_eud_gy"),
-        (item.get("solver") or {}).get("solver_status") or oar_eud.get("applicability_status"),
-    ] for item in oar_eud.get("records", [])],
-    oar_eud.get("reason") or "No configured, validated OAR EUD summaries are stored.")
-    alpha_beta_sensitivity = result.get("layer3_1b_tumour_alpha_beta_sensitivity") or {}
-    _set_table(self.layer31b_alpha_beta_sensitivity, [[
-        alpha_beta_sensitivity.get("tumour_site"), item.get("alpha_beta_gy"),
-        item.get("alpha_per_gy"), item.get("beta_per_gy2"), item.get("sf2"),
-        item.get("mean_tumour_survival_fraction"), item.get("tumour_eud_gy"),
-    ] for item in alpha_beta_sensitivity.get("records", [])],
-    alpha_beta_sensitivity.get("reason") or "Tumour-site alpha/beta sensitivity is disabled or unavailable.")
-    matrix = result.get("layer3_1c_sensitivity_scenario_matrix") or {}
-    _set_table(self.layer31c_matrix, [[
-        item.get("tumour_scenario"), item.get("normal_scenario"), item.get("therapeutic_ratio"),
-        item.get("tumour_eud_gy"), item.get("normal_mean_survival_actual"), item.get("normal_survival_reference"),
-        item.get("applicability_status") or item.get("reason"),
-    ] for item in matrix.get("records", [])], "The C1–C3 × N1–N3 scenario matrix has not been calculated.")
-    branch_d = result.get("layer3_1d_tumour_control_probability") or {}
-    endpoints = branch_d.get("endpoints") or {}
-    radiation = endpoints.get("radiation_only") or {}
-    corrected = endpoints.get("repopulation_corrected") or {}
-    source_context = branch_d.get("source_context") or {}
-    spatial = endpoints.get("spatial_decomposition") or {}
-    valley_record = next((item for item in spatial.get("records", []) if item.get("region_id") == "VALLEY"), {})
-    active = corrected if branch_d.get("active_tcp_endpoint") == "TCP_MLQ_POISSON_REPOPULATION_CORRECTED" else radiation
-    _set_table(self.layer31d_summary, [
-        [branch_d.get("active_tcp_endpoint") or "Qualified TCP", _probability_display(active), "probability", "Poisson probability of zero expected surviving clonogens under the configured direct-kill model"],
-        ["Active TCP percentage", (100.0 * active["tcp"]) if active.get("tcp") is not None and active.get("numerical_status") != "UNDERFLOW_REPORTED_IN_LOG_DOMAIN" else "≈0", "%", active.get("numerical_status") or branch_d.get("interpretation_status")],
-        ["log10(TCP)", active.get("log10_tcp"), "log10 probability", "Retained when direct TCP numerically underflows"],
-        ["Expected residual clonogens", active.get("expected_surviving_clonogens"), "clonogens", "Primary endpoint retained when TCP saturates"],
-        ["Initial clonogens", endpoints.get("initial_clonogens"), "clonogens", "Density multiplied by validated physical tumour volume"],
-        ["Mean tumour MLQ survival", source_context.get("mean_tumour_survival_fraction"), "dimensionless", "Consumed from Tumour response"],
-        ["Tumour EUD", source_context.get("tumour_eud_gy"), "Gy", "Consumed from Tumour response"],
-        ["Valley residual fraction", valley_record.get("residual_fraction"), "fraction", spatial.get("status")],
-    ] if branch_d else [], "TCP unavailable: configure parameters and provide a valid Tumour response tumour survival result.")
-    _set_table(self.layer31d_comparison, [
-        ["TCP_MLQ_POISSON_RADIATION_ONLY", _probability_display(radiation), radiation.get("ln_tcp"), radiation.get("expected_surviving_clonogens")],
-        ["TCP_MLQ_POISSON_REPOPULATION_CORRECTED", _probability_display(corrected), corrected.get("ln_tcp"), corrected.get("expected_surviving_clonogens")],
-    ] if endpoints else [], "No qualified TCP comparison is available.")
-    _set_table(self.layer31d_spatial, [[
-        item.get("region_id"), item.get("volume_cm3"), item.get("mean_radiation_survival_fraction"),
-        item.get("expected_residual_clonogens"), item.get("residual_fraction"), item.get("p0"),
-    ] for item in spatial.get("records", [])], "Whole-tumour TCP may be valid; vertex/valley decomposition is unavailable.")
-    sensitivity = branch_d.get("sensitivity_analysis") or {}
-    _set_table(self.layer31d_sensitivity, [[
-        item.get("parameter"), item.get("value"), item.get("tcp_radiation_only"), item.get("expected_surviving_clonogens"),
-    ] for item in sensitivity.get("records", [])], "Tumour control probability sensitivity is disabled or unavailable.")
-    d_messages = list(branch_d.get("warnings", []))
-    if branch_d.get("reason"): d_messages.insert(0, str(branch_d["reason"]))
-    self.layer31d_warning.set_messages(d_messages, blocked=str(branch_d.get("status") or "").upper() == "BLOCKED")
-    self.layer31d_provenance.setPlainText(json.dumps({
-        "model": branch_d.get("tcp_model"), "clonogen_model": branch_d.get("clonogen_model"),
-        "repopulation": branch_d.get("repopulation"), "validation_status": branch_d.get("validation_status"),
-        "assumptions": branch_d.get("assumptions"), "gates": branch_d.get("gate_results"),
-        "provenance": branch_d.get("provenance"),
-    }, indent=2, default=str) if branch_d else "No Tumour control probability provenance is stored.")
+    branch_c = _present_therapeutic_ratio(self, result)
+    branch_d = _present_tcp(self, result)
     self.layer31_provenance.setPlainText(json.dumps({
         "scientific_position": result.get("scientific_position"), "scope_exclusions": result.get("scope_exclusions"),
         "fraction_history": history, "treatment_context": result.get("treatment_context"),
@@ -401,3 +271,157 @@ def refresh_layer32(self, case: ASCENDCase) -> None:
         self.layer32_viewer_status.setText("STALE — Non-local biological modelling changed. Rebuild the stored-field viewer.")
         if self.layer32_viewer is not None:
             self.layer32_viewer.setEnabled(False)
+
+
+def _present_lq(self, result):
+    """Render stored LQ results and return the evidence used in the provenance panel."""
+    branch_a = result.get("layer3_1a_conventional_lq") or {}
+    warning = branch_a.get("high_dose_warning") or {}
+    warning_by_identity = {
+        self._layer31_identity_key(item.get("roi_identity", {})): item
+        for item in warning.get("roi_summary", [])
+    }
+    a_rows = []
+    for item in result.get("roi_results", []):
+        assignment = item.get("assignment", {}); metrics = item.get("metrics", {})
+        flag = warning_by_identity.get(self._layer31_identity_key(assignment.get("roi_identity", {})), {})
+        a_rows.append([
+            assignment.get("roi_name"), assignment.get("alpha_beta_gy"), metrics.get("bed_mean"), metrics.get("bed_d95"),
+            metrics.get("bed_d50"), metrics.get("eqd2_mean"), metrics.get("eqd2_d95"), flag.get("flagged_volume_percent"),
+        ])
+    _set_table(self.layer31a_table, a_rows, "No spatial BED/EQD2 ROI results are stored.")
+    a_messages = list(branch_a.get("warnings", []))
+    if warning.get("configured"):
+        a_messages.insert(0, warning.get("explanation") or warning.get("message"))
+    if branch_a.get("reason"):
+        a_messages.insert(0, str(branch_a["reason"]))
+    self.layer31a_warning.set_messages(a_messages, blocked=str(branch_a.get("status") or "").upper() == "BLOCKED")
+    return branch_a
+
+
+def _present_tumour_response(self, result):
+    """Render stored tumour comparisons and return the evidence used in the provenance panel."""
+    branch_b = result.get("layer3_1b_high_dose_sfrt_response") or {}
+    _set_table(self.layer31b_summary, [
+        ["Tumour scenario", branch_b.get("scenario_id"), "Sensitivity scenario", branch_b.get("scenario_scope")],
+        ["Mean direct surviving fraction", branch_b.get("mean_tumour_survival_fraction"), "dimensionless", "Model-derived mean; not TCP"],
+        ["Equivalent log-survival effect Kᵀ,eq", branch_b.get("equivalent_log_survival_effect"), "dimensionless", branch_b.get("equivalent_log_survival_effect_definition")],
+        ["Survival-equivalent EUD", branch_b.get("tumour_eud_gy"), "Gy", branch_b.get("eud_applicability") or branch_b.get("reason")],
+        ["Reference schedule", (branch_b.get("reference_schedule") or {}).get("schedule_type"), branch_b.get("applicability_status"), branch_b.get("reference_schedule")],
+        ["Calculation state", branch_b.get("status") or branch_b.get("calculation_status"), branch_b.get("interpretation_status"), branch_b.get("reason") or ", ".join(branch_b.get("warnings", []))],
+    ] if branch_b else [], "No tumour-response result is stored.")
+    comparison = result.get("layer3_1b_paired_course_comparison") or {}
+    differences = comparison.get("comparison") or {}
+    _set_table(self.layer31b_comparison, [
+        ["Comparison state", comparison.get("status"), comparison.get("applicability_status"), comparison.get("reason") or comparison.get("comparison_scope")],
+        ["SF difference: LRT+cERT − LRT", differences.get("sf_difference_lrt_plus_cert_minus_lrt"), "dimensionless", comparison.get("arms")],
+        ["Equivalent-effect difference", differences.get("equivalent_log_survival_effect_difference"), "dimensionless", "Positive means greater modelled log-survival effect for LRT+cERT"],
+        ["EUD difference: LRT+cERT − LRT", differences.get("eud_difference_gy_lrt_plus_cert_minus_lrt"), "Gy", "Research comparison; not a clinical outcome"],
+    ] if comparison else [], "No paired-course comparison is configured.")
+    incremental = result.get("layer3_1b_incremental_lrt_comparison") or {}
+    arms = incremental.get("arms") or {}
+    cert_arm = arms.get("cert_only") or {}
+    combined_arm = arms.get("cert_plus_lrt") or {}
+    increment = incremental.get("comparison") or {}
+    coverage = incremental.get("peripheral_target_coverage") or {}
+    _set_table(self.layer31b_incremental_lrt, [
+        ["Comparison state", incremental.get("status"), incremental.get("applicability_status"), incremental.get("reason") or incremental.get("comparison_scope")],
+        ["cERT-only mean GTV SF", cert_arm.get("mean_tumour_survival_fraction"), "dimensionless", cert_arm.get("fraction_count")],
+        ["cERT + LRT mean GTV SF", combined_arm.get("mean_tumour_survival_fraction"), "dimensionless", combined_arm.get("fraction_counts")],
+        ["Added LRT: relative GTV SF reduction", increment.get("relative_sf_reduction_fraction"), "fraction", "Provisional modelled effect; not clinical benefit"],
+        ["Added LRT: equivalent log-survival effect", increment.get("equivalent_log_survival_effect_difference"), "dimensionless", "Positive indicates greater modelled tumour cell kill"],
+        ["Added LRT: GTV mean dose", increment.get("gtv_mean_dose_difference_gy"), "Gy", "Physical dose on same validated GTV"],
+        ["T_L V95, cERT alone", coverage.get("cert_only_v95_pct"), "%", coverage.get("v95_threshold_gy") or incremental.get("peripheral_target_coverage_reason")],
+        ["T_L V95, cERT + LRT", coverage.get("cert_plus_lrt_v95_pct"), "%", coverage.get("v95_difference_percentage_points")],
+    ] if incremental and incremental.get("enabled") else [], "Within-case LRT comparison is disabled.")
+    regional = (branch_b.get("regional_survival") or {}).get("records", [])
+    self.layer31b_contribution_bar.set_records(regional)
+    region_names = {"H": "High-dose vertices", "V": "Validated valley", "O": "Remaining tumour"}
+    _set_table(self.layer31b_regional, [[
+        region_names.get(item.get("region_id"), item.get("region_id")), item.get("voxel_count"),
+        item.get("tumour_volume_fraction"), item.get("mean_surviving_fraction"), item.get("survivor_contribution_fraction"),
+    ] for item in regional], "No regional survival decomposition is stored.")
+    reconciliation = (branch_b.get("regional_survival") or {}).get("high_dose_fraction_reconciliation") or {}
+    _set_table(self.layer31b_hf_reconciliation, [
+        ["Physical dose metrics reported HF", reconciliation.get("layer2_1_reported_value_pct"), reconciliation.get("layer2_1_reported_basis"), None],
+        ["Physical dose metrics dose-sampled HF", reconciliation.get("layer2_1_dose_sampled_value_pct"), "RTDOSE-sampled mask voxels", reconciliation.get("dose_sampled_difference_percentage_points_layer31b_minus_layer21")],
+        ["Tumour response regional fH", reconciliation.get("layer3_1b_value_pct"), reconciliation.get("layer3_1b_basis"), reconciliation.get("reported_difference_percentage_points_layer31b_minus_layer21")],
+    ] if reconciliation else [], "No high-dose fraction reconciliation is available.")
+    return branch_b, comparison
+
+
+def _present_therapeutic_ratio(self, result):
+    """Render stored therapeutic ratios and sensitivity and return the evidence used in the provenance panel."""
+    branch_c = result.get("layer3_1c_modelled_therapeutic_ratio") or {}
+    _set_table(self.layer31c_summary, [
+        ["Calculation state", branch_c.get("status") or branch_c.get("calculation_status"), branch_c.get("applicability_status"), branch_c.get("reason") or branch_c.get("numerical_status")],
+        ["Modelled therapeutic ratio", branch_c.get("modelled_therapeutic_ratio"), branch_c.get("applicability_status"), branch_c.get("reference_schedule") or branch_c.get("reason")],
+        ["ln(modelled therapeutic ratio)", branch_c.get("log_modelled_therapeutic_ratio"), branch_c.get("numerical_status"), "Primary numerical endpoint if the ratio is outside floating-point range"],
+        ["Actual heterogeneous normal-cell SF", branch_c.get("normal_mean_survival_lrt"), branch_c.get("applicability_status"), "Research comparator only"],
+        ["Reference normal-cell SF", branch_c.get("normal_survival_at_tumour_eud"), branch_c.get("applicability_status"), "Uniform tumour-isoeffective schedule"],
+    ] if branch_c else [], "No therapeutic-ratio result is stored.")
+    oar_eud = branch_c.get("oar_eud_summary") or {}
+    _set_table(self.layer31c_oar_eud, [[
+        item.get("oar_name"), item.get("classification"), item.get("voxel_count"), item.get("dose_sampled_volume_cc"),
+        item.get("mean_normal_tissue_survival_fraction"), item.get("normal_tissue_eud_gy"),
+        (item.get("solver") or {}).get("solver_status") or oar_eud.get("applicability_status"),
+    ] for item in oar_eud.get("records", [])],
+    oar_eud.get("reason") or "No configured, validated OAR EUD summaries are stored.")
+    alpha_beta_sensitivity = result.get("layer3_1b_tumour_alpha_beta_sensitivity") or {}
+    _set_table(self.layer31b_alpha_beta_sensitivity, [[
+        alpha_beta_sensitivity.get("tumour_site"), item.get("alpha_beta_gy"),
+        item.get("alpha_per_gy"), item.get("beta_per_gy2"), item.get("sf2"),
+        item.get("mean_tumour_survival_fraction"), item.get("tumour_eud_gy"),
+    ] for item in alpha_beta_sensitivity.get("records", [])],
+    alpha_beta_sensitivity.get("reason") or "Tumour-site alpha/beta sensitivity is disabled or unavailable.")
+    matrix = result.get("layer3_1c_sensitivity_scenario_matrix") or {}
+    _set_table(self.layer31c_matrix, [[
+        item.get("tumour_scenario"), item.get("normal_scenario"), item.get("therapeutic_ratio"),
+        item.get("tumour_eud_gy"), item.get("normal_mean_survival_actual"), item.get("normal_survival_reference"),
+        item.get("applicability_status") or item.get("reason"),
+    ] for item in matrix.get("records", [])], "The C1–C3 × N1–N3 scenario matrix has not been calculated.")
+    return branch_c
+
+
+def _present_tcp(self, result):
+    """Render stored TCP endpoints and return the evidence used in the provenance panel."""
+    branch_d = result.get("layer3_1d_tumour_control_probability") or {}
+    endpoints = branch_d.get("endpoints") or {}
+    radiation = endpoints.get("radiation_only") or {}
+    corrected = endpoints.get("repopulation_corrected") or {}
+    source_context = branch_d.get("source_context") or {}
+    spatial = endpoints.get("spatial_decomposition") or {}
+    valley_record = next((item for item in spatial.get("records", []) if item.get("region_id") == "VALLEY"), {})
+    active = corrected if branch_d.get("active_tcp_endpoint") == "TCP_MLQ_POISSON_REPOPULATION_CORRECTED" else radiation
+    _set_table(self.layer31d_summary, [
+        [branch_d.get("active_tcp_endpoint") or "Qualified TCP", _probability_display(active), "probability", "Poisson probability of zero expected surviving clonogens under the configured direct-kill model"],
+        ["Active TCP percentage", (100.0 * active["tcp"]) if active.get("tcp") is not None and active.get("numerical_status") != "UNDERFLOW_REPORTED_IN_LOG_DOMAIN" else "≈0", "%", active.get("numerical_status") or branch_d.get("interpretation_status")],
+        ["log10(TCP)", active.get("log10_tcp"), "log10 probability", "Retained when direct TCP numerically underflows"],
+        ["Expected residual clonogens", active.get("expected_surviving_clonogens"), "clonogens", "Primary endpoint retained when TCP saturates"],
+        ["Initial clonogens", endpoints.get("initial_clonogens"), "clonogens", "Density multiplied by validated physical tumour volume"],
+        ["Mean tumour MLQ survival", source_context.get("mean_tumour_survival_fraction"), "dimensionless", "Consumed from Tumour response"],
+        ["Tumour EUD", source_context.get("tumour_eud_gy"), "Gy", "Consumed from Tumour response"],
+        ["Valley residual fraction", valley_record.get("residual_fraction"), "fraction", spatial.get("status")],
+    ] if branch_d else [], "TCP unavailable: configure parameters and provide a valid Tumour response tumour survival result.")
+    _set_table(self.layer31d_comparison, [
+        ["TCP_MLQ_POISSON_RADIATION_ONLY", _probability_display(radiation), radiation.get("ln_tcp"), radiation.get("expected_surviving_clonogens")],
+        ["TCP_MLQ_POISSON_REPOPULATION_CORRECTED", _probability_display(corrected), corrected.get("ln_tcp"), corrected.get("expected_surviving_clonogens")],
+    ] if endpoints else [], "No qualified TCP comparison is available.")
+    _set_table(self.layer31d_spatial, [[
+        item.get("region_id"), item.get("volume_cm3"), item.get("mean_radiation_survival_fraction"),
+        item.get("expected_residual_clonogens"), item.get("residual_fraction"), item.get("p0"),
+    ] for item in spatial.get("records", [])], "Whole-tumour TCP may be valid; vertex/valley decomposition is unavailable.")
+    sensitivity = branch_d.get("sensitivity_analysis") or {}
+    _set_table(self.layer31d_sensitivity, [[
+        item.get("parameter"), item.get("value"), item.get("tcp_radiation_only"), item.get("expected_surviving_clonogens"),
+    ] for item in sensitivity.get("records", [])], "Tumour control probability sensitivity is disabled or unavailable.")
+    d_messages = list(branch_d.get("warnings", []))
+    if branch_d.get("reason"): d_messages.insert(0, str(branch_d["reason"]))
+    self.layer31d_warning.set_messages(d_messages, blocked=str(branch_d.get("status") or "").upper() == "BLOCKED")
+    self.layer31d_provenance.setPlainText(json.dumps({
+        "model": branch_d.get("tcp_model"), "clonogen_model": branch_d.get("clonogen_model"),
+        "repopulation": branch_d.get("repopulation"), "validation_status": branch_d.get("validation_status"),
+        "assumptions": branch_d.get("assumptions"), "gates": branch_d.get("gate_results"),
+        "provenance": branch_d.get("provenance"),
+    }, indent=2, default=str) if branch_d else "No Tumour control probability provenance is stored.")
+    return branch_d

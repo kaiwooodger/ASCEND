@@ -11,9 +11,20 @@ from typing import Any
 
 from ascend.app.contracts import Invalidate, LogEvent
 from ascend.app.state import ApplicationState
-from ascend.layer1.component_dose import validate_auxiliary_component_dose
+from ascend.core.provenance import canonical_hash
+from ascend.layer1.component_dose import (
+    ComponentDoseValidationError as ComponentDoseValidationError,
+)
+from ascend.layer1.component_dose import (
+    auxiliary_grid_differences as auxiliary_grid_differences,
+)
+from ascend.layer1.component_dose import (
+    find_referenced_rtplan_in_dose_directory as find_referenced_rtplan_in_dose_directory,
+)
+from ascend.layer1.component_dose import (
+    validate_auxiliary_component_dose,
+)
 from ascend.models.case import ASCENDCase
-from ascend.validation.provenance import canonical_hash
 
 
 def register_auxiliary_dose(

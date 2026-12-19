@@ -12,16 +12,16 @@ import pydicom
 
 from ascend.app.case_management import bindings_from_roles as _bindings_from_roles
 from ascend.app.contracts import Invalidate, LogEvent
-from ascend.dicom.roi import resolve_name
-from ascend.models.case import ASCENDCase
-from ascend.models.config import CaseConfiguration
-from ascend.validation.dvh_eligibility import (
+from ascend.core.dvh_eligibility import (
     DVH_ELIGIBILITY_SCHEMA_VERSION,
     imported_reference_records,
     load_and_bind_dvh_rois,
     verified_identity_keys,
 )
-from ascend.validation.provenance import canonical_hash
+from ascend.core.provenance import canonical_hash
+from ascend.dicom.roi import resolve_name
+from ascend.models.case import ASCENDCase
+from ascend.models.config import CaseConfiguration
 from ascend.workflow.preferences import endpoint_suggestions_from_import, merge_endpoint_suggestions
 
 

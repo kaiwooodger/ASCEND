@@ -7,24 +7,22 @@ import numpy as np
 from PySide6.QtCore import QThreadPool, Signal
 from PySide6.QtWidgets import QWidget
 
-from ascend.gui.layer31_cad_projector import _build_cad_scene_bundle
-from ascend.gui.layer31_field_adapter import prepare_layer31_viewer_data
-from ascend.gui.layer31_legacy_renderers import BiologicalScene3D, SoftwareBiologicalScene3D
+from ascend.visualization.biology.cad_projector import _build_cad_scene_bundle
+from ascend.app.viewer import prepare_layer31_viewer_data
 from ascend.gui.layer31_result_widgets import RegionalResultCard, SurvivalContributionBar, SurvivalDistributionCanvas
 from ascend.gui.layer31_responsive import Layer31ResponsiveMixin
 from ascend.gui.layer31_slice_renderer import BiologicalSliceCanvas, BiologyColorBar
 from ascend.gui.layer31_viewer_cad import Layer31CadMixin, _MeshWorker
-from ascend.gui.layer31_viewer_models import CADProjectionOptions, CADSceneBundle, Layer31ViewerData
+from ascend.visualization.biology.viewer_models import CADProjectionOptions, CADSceneBundle, Layer31ViewerData
 from ascend.gui.layer31_viewer_ui import build_layer31_viewer_ui
-from ascend.layer3.spatial_biology import (
+from ascend.visualization.spatial_biology import (
     BiologyColorScaleController,
     BiologyViewerState,
     voxel_to_world_lps,
 )
-from ascend.layer3.visualization import BiologicalMeshResult
+from ascend.visualization.biology.mesh import BiologicalMeshResult
 
 __all__ = [
-    "BiologicalScene3D",
     "BiologicalSliceCanvas",
     "BiologyColorBar",
     "CADProjectionOptions",
@@ -32,7 +30,6 @@ __all__ = [
     "Layer31Viewer",
     "Layer31ViewerData",
     "RegionalResultCard",
-    "SoftwareBiologicalScene3D",
     "SurvivalContributionBar", "SurvivalDistributionCanvas",
     "_build_cad_scene_bundle",
     "prepare_layer31_viewer_data",

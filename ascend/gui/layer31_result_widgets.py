@@ -9,7 +9,7 @@ from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout, QWidget
 
-from ascend.gui.layer31_viewer_models import Layer31ViewerData
+from ascend.visualization.biology.viewer_models import Layer31ViewerData
 
 
 class RegionalResultCard(QFrame):

@@ -45,7 +45,7 @@ jobs:
       - name: Run Ruff
         run: ruff check ascend tests tools
       - name: Run targeted static typing checks
-        run: mypy ascend/models/status.py ascend/treatment/models.py ascend/validation/provenance.py
+        run: mypy ascend/models/status.py ascend/treatment/models.py ascend/core/provenance.py ascend/core/hashing.py ascend/core/dvh_contracts.py
       - name: Check architecture documentation and protected sources
         run: python tools/check_architecture.py
       - name: Check new typed service boundaries
@@ -66,6 +66,10 @@ jobs:
           check-jsonschema --builtin-schema github-workflows .github/workflows/*.yml
           check-jsonschema --builtin-schema github-issue-forms .github/ISSUE_TEMPLATE/bug.yml .github/ISSUE_TEMPLATE/validation.yml
           for file in validation/*.json configs/*.json validation/synthetic_reference_cases/*.json; do python -m json.tool "$file" >/dev/null; done
+      - name: Check hand-calculable scientific examples
+        run: >-
+          python -m pytest -q --doctest-modules ascend/layer3/lq/metrics.py
+          ascend/layer3/response/mlq.py ascend/visualization/surfaces.py
       - name: Verify pytest collection
         run: python -m pytest --collect-only -q
 
@@ -175,7 +179,7 @@ jobs:
         uses: f3d-app/install-mesa-windows-action@5ab3db503fa18da3c87b989180ed441f19891daa
         with:
           path: ${{ env.pythonLocation }}
-          version: 23.3.5
+          version: 26.3.2
       - name: Verify primary runner architecture
         run: >-
           python -c "import os; expected={'Linux':'X64','Windows':'X64','macOS':'ARM64'};

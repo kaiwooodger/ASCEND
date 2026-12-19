@@ -2,7 +2,7 @@
 
 Describe the bounded change and affected ASCEND layers.
 
-Reference: [Contributor workflow policy](../docs/CONTRIBUTOR_WORKFLOW.md)
+Reference: [Contributor workflow policy](../docs/development/CONTRIBUTOR_WORKFLOW.md)
 
 ## Scientific impact
 
@@ -38,9 +38,9 @@ Record configuration/schema changes, parameter-set IDs, acceptance-criteria chan
 - [ ] Current documentation identifies the ASCEND version and evidence boundary.
 - [ ] Historical records remain clearly historical.
 - [ ] README, package metadata, citation metadata, release notes and `LICENSE` remain consistent.
-- [ ] JOSS-facing claims distinguish completed repository evidence from author or infrastructure work.
+- [ ] Published claims distinguish completed repository evidence from author or infrastructure work.
 
 ## Pre-merge checklist
 
-- [ ] Source branch and base branch follow `docs/CONTRIBUTOR_WORKFLOW.md` branch/base policy.
+- [ ] Source branch and base branch follow `docs/development/CONTRIBUTOR_WORKFLOW.md` branch/base policy.
 - [ ] Core local checks aligned with CI were run on this platform (`python -m pip check`, static checks, and `python -m pytest -q`).

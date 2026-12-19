@@ -2,189 +2,27 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PySide6.Qt3DCore import Qt3DCore
-from PySide6.Qt3DExtras import Qt3DExtras
-from PySide6.Qt3DRender import Qt3DRender
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPolygonF, QQuaternion, QVector3D
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QMessageBox,
     QPushButton, QSizePolicy, QSlider, QSpinBox, QSplitter, QTabWidget, QVBoxLayout, QWidget,
 )
 from scipy import ndimage
 
-from ascend.models.case import ASCENDCase
-from ascend.layer3.nonlocal_effect.spatial import (
-    CONSEQUENCE_SURFACE_COLOURS, ScalarSurface, consequence_threshold_surfaces, crop_corners_lps,
-    equivalent_exposure_h, export_spatial_package, indices_to_lps, mask_surface,
-    scalar_level, scalar_range, scalar_surface, voxel_volume_cc,
+from ascend.visualization.surfaces import (
+    CONSEQUENCE_SURFACE_COLOURS, ScalarSurface, consequence_threshold_surfaces, equivalent_exposure_h, export_spatial_package, indices_to_lps, scalar_level, scalar_range, scalar_surface, voxel_volume_cc,
 )
-from ascend.validation.provenance import file_hash
-from ascend.gui.qt3d_primitives import material, mesh_renderer
 from ascend.gui.layer32_pyvista_scene import Layer32PyVistaScene3D
 from ascend.gui.viewer_guidance import show_viewer_guide
 from ascend.visualization.biology.anatomy_colours import anatomy_colour_map
-
-
-FIELD_CATALOG = [
-    {
-        "key": "physical_absorbed_dose_gy", "group": "Physical", "label": "Physical dose",
-        "equation": "P(x) = sum_f d_f(x)", "units": "Gy",
-        "meaning": "Delivered accumulated physical dose.",
-        "exclusions": "Not a biological-effect field.",
-    },
-    {
-        "key": "baseline_lq_survival_fraction", "group": "Baseline", "label": "LQ survival S_LQ",
-        "equation": "S_LQ(x) = exp[-alpha P(x)-beta Q(x)]", "units": "fraction",
-        "meaning": "Configured local-dose-only LQ survival model.",
-        "exclusions": "Not measured survival or a clinical outcome probability.",
-    },
-    {
-        "key": "cumulative_nonlocal_hazard", "group": "Mechanism", "label": "Cumulative mediator exposure H",
-        "equation": "H(x) = integral [w_ROS C_ROS + w_cytokine C_cytokine] dt", "units": "dimensionless",
-        "meaning": "Time-integrated weighted exposure to the modelled ROS-like and cytokine-like fields. Higher values indicate stronger accumulated modelled signalling.",
-        "exclusions": "Not physical dose, measured concentration, toxicity probability or clinical risk. Advanced technical synonym: hazard field.",
-    },
-    {
-        "key": "scaled_nonlocal_exposure", "group": "Mechanism", "label": "Scaled exposure sH",
-        "equation": "sH(x)", "units": "log-survival decrement",
-        "meaning": "Configured non-local decrement applied to log survival.",
-        "exclusions": "Not toxicity, risk or absorbed dose.",
-    },
-    {
-        "key": "nonlocal_survival_multiplier", "group": "Consequence", "label": "Non-local multiplier exp(-sH)",
-        "equation": "M_NL(x) = exp[-sH(x)]", "units": "fraction of LQ baseline retained",
-        "meaning": "Fraction of baseline LQ survival retained after the configured non-local model.",
-        "exclusions": "Not a measured survival fraction or clinical probability.",
-    },
-    {
-        "key": "additional_modelled_survival_reduction_percent", "group": "Consequence",
-        "label": "Additional modelled survival reduction relative to LQ",
-        "equation": "B_NL(x) = 100[1-exp(-sH(x))]", "units": "% relative to LQ baseline",
-        "meaning": "Relative consequence of non-local signalling in the configured model.",
-        "exclusions": "Never interpret as toxicity or cell-killing probability.",
-    },
-    {
-        "key": "final_survival_fraction", "group": "Consequence", "label": "Final survival S_final",
-        "equation": "S_final(x) = S_LQ(x) exp[-sH(x)]", "units": "fraction",
-        "meaning": "Configured LQ baseline plus the no-sink non-local model.",
-        "exclusions": "Not measured survival or patient-outcome probability.",
-    },
-    {
-        "key": "additional_model_derived_effect_equivalent_dose_gy", "group": "Consequence",
-        "label": "Additional effect-equivalent dose", "equation": "D_eq,final - D_eq,LQ", "units": "Gy-equivalent",
-        "meaning": "Dose-equivalent representation of the configured model consequence.",
-        "exclusions": "Not delivered or additional physical dose.",
-    },
-    {
-        "key": "baseline_lq_effect_equivalent_dose_gy", "group": "Advanced", "label": "Baseline LQ effect-equivalent dose",
-        "equation": "LQ inversion of S_LQ", "units": "Gy-equivalent", "meaning": "Baseline effect-equivalent field.",
-        "exclusions": "Not absorbed dose.",
-    },
-    {
-        "key": "biological_effect_equivalent_dose_gy", "group": "Advanced", "label": "Final biological effect-equivalent dose",
-        "equation": "LQ inversion of S_final", "units": "Gy-equivalent", "meaning": "Final configured effect-equivalent field.",
-        "exclusions": "Not absorbed dose or clinical outcome.",
-    },
-    {
-        "key": "ros_like_concentration", "group": "Advanced", "label": "ROS-like model concentration",
-        "equation": "C_ROS(x,t_final)", "units": "model concentration", "meaning": "Final numerical ROS-like mediator state.",
-        "exclusions": "Not a measured biomarker concentration.",
-    },
-    {
-        "key": "cytokine_like_concentration", "group": "Advanced", "label": "Cytokine-like model concentration",
-        "equation": "C_cytokine(x,t_final)", "units": "model concentration", "meaning": "Final numerical cytokine-like mediator state.",
-        "exclusions": "Not a measured biomarker concentration.",
-    },
-]
-FIELD_METADATA = {item["key"]: item for item in FIELD_CATALOG}
-FIELD_LABELS = {item["key"]: item["label"] for item in FIELD_CATALOG}
-DEFAULT_FIELD = "additional_modelled_survival_reduction_percent"
-
-
-@dataclass
-class Layer32ViewerData:
-    """Verified field archive plus stored presentation records."""
-    fields: dict[str, np.ndarray]
-    oar_masks: list[tuple[str, np.ndarray]]
-    edge_profiles: list[dict[str, Any]]
-    edge_metrics: list[dict[str, Any]]
-    geometry: dict[str, Any]
-    gtv_surface: ScalarSurface
-    vertex_surface: ScalarSurface
-    oar_surfaces: list[tuple[str, ScalarSurface]]
-    parameters: dict[str, Any]
-    comparison_scenarios: list[dict[str, Any]]
-    regional_records: list[dict[str, Any]]
-
-
-def prepare_layer32_viewer_data(case: ASCENDCase) -> Layer32ViewerData:
-    """Load only the hash-verified artifact referenced by the current run."""
-    result = case.layer3_2.result or {}
-    if case.layer3_2.calculation_status not in {"completed", "completed_with_warnings"}:
-        raise ValueError("A current completed Non-local biological modelling run is required.")
-    artifact = result.get("artifacts", {})
-    path = Path(str(artifact.get("fields_path") or ""))
-    if not path.is_file() and case.layer3_2.result_path:
-        path = Path(case.layer3_2.result_path).parent / "layer3_2_fields.npz"
-    if not path.is_file() or file_hash(path) != artifact.get("fields_sha256"):
-        raise ValueError("Non-local biological modelling field archive is missing or its hash differs.")
-    with np.load(path, allow_pickle=False) as archive:
-        stored_keys = {
-            "physical_absorbed_dose_gy", "baseline_lq_effect_equivalent_dose_gy",
-            "biological_effect_equivalent_dose_gy", "additional_model_derived_effect_equivalent_dose_gy",
-            "cumulative_nonlocal_hazard", "final_survival_fraction",
-            "ros_like_concentration", "cytokine_like_concentration",
-        }
-        fields = {key: np.asarray(archive[key]) for key in stored_keys}
-        for key in FIELD_LABELS:
-            if key in archive.files:
-                fields[key] = np.asarray(archive[key])
-        oar_masks = [
-            (str(item.get("oar_name")), np.asarray(archive[str(item["array_key"])], dtype=bool))
-            for item in artifact.get("oar_mask_arrays", [])
-            if str(item.get("array_key")) in archive.files
-        ]
-        fields["gtv_mask"] = np.asarray(archive["gtv_mask"], dtype=bool)
-        fields["vertex_union_mask"] = np.asarray(archive["vertex_union_mask"], dtype=bool)
-    parameters = dict((result.get("model") or {}).get("parameters") or {})
-    scaling = float(parameters.get("nonlocal_scaling", 0.0))
-    exposure = np.asarray(fields["cumulative_nonlocal_hazard"], dtype=np.float32)
-    fields.setdefault("scaled_nonlocal_exposure", (scaling * exposure).astype(np.float32))
-    fields.setdefault("nonlocal_survival_multiplier", np.exp(-fields["scaled_nonlocal_exposure"]).astype(np.float32))
-    fields.setdefault(
-        "additional_modelled_survival_reduction_percent",
-        (100.0 * (1.0 - fields["nonlocal_survival_multiplier"])).astype(np.float32),
-    )
-    fields.setdefault(
-        "baseline_lq_survival_fraction",
-        np.clip(
-            np.divide(
-                fields["final_survival_fraction"], fields["nonlocal_survival_multiplier"],
-                out=np.ones_like(fields["final_survival_fraction"], dtype=np.float32),
-                where=fields["nonlocal_survival_multiplier"] > 0,
-            ), 1.0e-10, 1.0,
-        ).astype(np.float32),
-    )
-    shape = fields["physical_absorbed_dose_gy"].shape
-    if any(array.shape != shape for array in fields.values()) or any(mask.shape != shape for _name, mask in oar_masks):
-        raise ValueError("Non-local biological modelling viewer arrays do not share one stored crop geometry.")
-    geometry = dict((result.get("geometry") or {}).get("model_crop_geometry") or {})
-    if not geometry:
-        raise ValueError("Non-local biological modelling result does not contain its stored model-crop geometry.")
-    return Layer32ViewerData(
-        fields, oar_masks, result.get("edge_profiles", []), result.get("edge_metrics", []), geometry,
-        mask_surface(fields["gtv_mask"], geometry),
-        mask_surface(fields["vertex_union_mask"], geometry),
-        [(name, mask_surface(mask, geometry)) for name, mask in oar_masks if mask.any()],
-        parameters, list(result.get("comparison_scenarios", [])),
-        list(result.get("modelled_regional_exposure_and_consequence", [])),
-    )
+from ascend.visualization.nonlocal_fields import (
+    DEFAULT_FIELD, FIELD_CATALOG, FIELD_LABELS, FIELD_METADATA, Layer32ViewerData,
+    prepare_layer32_viewer_data as prepare_layer32_viewer_data,
+)
 
 
 def _slice(array: np.ndarray, orientation: str, index: int) -> np.ndarray:
@@ -368,110 +206,6 @@ class Layer32ProfileCanvas(QWidget):
         painter.setPen(QColor("#eef5fb"))
         painter.drawText(12, 20, f"Edge {self.profile.get('edge_id')} · physical blue · effect-equivalent red")
         painter.drawText(12, self.height()-16, f"Physical iPVDR {metric.get('physical_ipvdr', '—')} · Biological iPVDR {metric.get('biological_effect_equivalent_ipvdr', '—')} · Shift {metric.get('biological_ipvdr_shift', '—')}")
-
-
-class LegacyLayer32Scene3D(QWidget):
-    """Qt3D scene for scalar shells and stored anatomical boundaries."""
-
-    CROP_EDGES = (
-        (0, 1), (0, 2), (1, 3), (2, 3), (4, 5), (4, 6),
-        (5, 7), (6, 7), (0, 4), (1, 5), (2, 6), (3, 7),
-    )
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.window = Qt3DExtras.Qt3DWindow()
-        self.window.defaultFrameGraph().setClearColor(QColor("#071a38"))
-        self.container = QWidget.createWindowContainer(self.window, self)
-        layout = QVBoxLayout(self); layout.setContentsMargins(0, 0, 0, 0); layout.addWidget(self.container)
-        self.root = Qt3DCore.QEntity(); self.window.setRootEntity(self.root)
-        self.camera = self.window.camera(); self.camera.lens().setPerspectiveProjection(35.0, 16.0 / 9.0, 0.1, 10000.0)
-        self.camera_controller = Qt3DExtras.QOrbitCameraController(self.root)
-        self.camera_controller.setCamera(self.camera); self.camera_controller.setLinearSpeed(80.0); self.camera_controller.setLookSpeed(140.0)
-        self.data: Layer32ViewerData | None = None
-        self.entities: list[Any] = []
-        self.groups: dict[str, list[Any]] = {name: [] for name in ("scalar", "gtv", "vertices", "oars", "crop")}
-        self.center = np.zeros(3, dtype=float); self.distance = 100.0
-        self.setMinimumSize(620, 500)
-
-    def clear_scene(self) -> None:
-        for entity in self.entities:
-            entity.setParent(None); entity.deleteLater()
-        self.entities = []; self.groups = {name: [] for name in self.groups}
-
-    def _surface_entity(self, surface: ScalarSurface, colour: QColor, alpha: float, group: str) -> Any:
-        entity = Qt3DCore.QEntity(self.root)
-        entity.addComponent(mesh_renderer(surface, entity)); entity.addComponent(material(entity, colour, alpha))
-        self.entities.append(entity); self.groups[group].append(entity)
-        return entity
-
-    def _cylinder(self, first: np.ndarray, second: np.ndarray, radius: float, colour: QColor, group: str) -> Any:
-        delta = second - first; length = float(np.linalg.norm(delta))
-        entity = Qt3DCore.QEntity(self.root)
-        mesh = Qt3DExtras.QCylinderMesh(entity); mesh.setRadius(radius); mesh.setLength(length); mesh.setRings(3); mesh.setSlices(10)
-        transform = Qt3DCore.QTransform(entity); transform.setTranslation(QVector3D(*map(float, (first + second) / 2.0)))
-        transform.setRotation(QQuaternion.rotationTo(QVector3D(0, 1, 0), QVector3D(*map(float, delta / length))))
-        entity.addComponent(mesh); entity.addComponent(transform); entity.addComponent(material(entity, colour, 0.75))
-        self.entities.append(entity); self.groups[group].append(entity)
-        return entity
-
-    def set_data(self, data: Layer32ViewerData, scalar_surfaces: list[ScalarSurface], opacity: float) -> None:
-        self.clear_scene(); self.data = data
-        count = max(len(scalar_surfaces), 1)
-        for index, surface in enumerate(scalar_surfaces):
-            colour = QColor(*map(int, surface.rgb[0]))
-            shell_alpha = max(0.08, min(float(opacity) * (0.55 + 0.45 * (index + 1) / count), 0.96))
-            self._surface_entity(surface, colour, shell_alpha, "scalar")
-        self._surface_entity(data.gtv_surface, QColor("#f3d15f"), 0.20, "gtv")
-        self._surface_entity(data.vertex_surface, QColor("#17cce0"), 0.38, "vertices")
-        for _name, surface in data.oar_surfaces:
-            self._surface_entity(surface, QColor("#e95ad1"), 0.22, "oars")
-        corners = crop_corners_lps(data.geometry)
-        for first, second in self.CROP_EDGES:
-            self._cylinder(corners[first], corners[second], 0.28, QColor("#9fb4c8"), "crop")
-        low, high = np.min(corners, axis=0), np.max(corners, axis=0)
-        self.center = (low + high) / 2.0; self.distance = max(float(np.linalg.norm(high - low)) * 1.35, 40.0)
-        light_entity = Qt3DCore.QEntity(self.root)
-        light = Qt3DRender.QPointLight(light_entity); light.setColor(QColor("#ffffff")); light.setIntensity(1.3)
-        transform = Qt3DCore.QTransform(light_entity)
-        transform.setTranslation(QVector3D(*map(float, self.center + np.asarray([0.4, -0.6, 1.4]) * self.distance)))
-        light_entity.addComponent(light); light_entity.addComponent(transform); self.entities.append(light_entity)
-        self.set_view("perspective")
-
-    def set_view(self, name: str) -> None:
-        if self.data is None:
-            return
-        row = np.asarray(self.data.geometry["row_direction"], dtype=float)
-        column = np.asarray(self.data.geometry["column_direction"], dtype=float)
-        normal = np.asarray(self.data.geometry["normal"], dtype=float)
-        if name == "axial": direction, up = normal, -column
-        elif name == "sagittal": direction, up = row, normal
-        elif name == "coronal": direction, up = column, normal
-        else:
-            direction = row - column + normal; direction /= np.linalg.norm(direction); up = normal
-        self.camera.setViewCenter(QVector3D(*map(float, self.center)))
-        self.camera.setPosition(QVector3D(*map(float, self.center + direction * self.distance)))
-        self.camera.setUpVector(QVector3D(*map(float, up)))
-
-    def zoom_by(self, factor: float) -> None:
-        position = np.asarray([self.camera.position().x(), self.camera.position().y(), self.camera.position().z()])
-        vector = position - self.center; length = float(np.linalg.norm(vector))
-        if length <= 0: return
-        target = float(np.clip(length * factor, max(self.distance * 0.08, 1.0), self.distance * 12.0))
-        self.camera.setPosition(QVector3D(*map(float, self.center + vector / length * target)))
-
-    def rotate_by(self, degrees: float) -> None:
-        position = np.asarray([self.camera.position().x(), self.camera.position().y(), self.camera.position().z()])
-        vector = position - self.center; angle = np.deg2rad(float(degrees))
-        rotated = np.asarray([np.cos(angle)*vector[0]-np.sin(angle)*vector[1], np.sin(angle)*vector[0]+np.cos(angle)*vector[1], vector[2]])
-        self.camera.setPosition(QVector3D(*map(float, self.center + rotated))); self.camera.setViewCenter(QVector3D(*map(float, self.center)))
-
-    def set_visibility(self, group: str, visible: bool) -> None:
-        for entity in self.groups.get(group, []):
-            entity.setEnabled(bool(visible))
-
-
-Layer32Scene3D = Layer32PyVistaScene3D
 
 
 class Layer32Viewer(QWidget):

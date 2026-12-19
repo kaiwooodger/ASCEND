@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from ascend.validation.provenance import canonical_hash, file_hash
+from ascend.core.provenance import canonical_hash, file_hash
 
 
 SCHEMA_VERSION = "ASCEND-L3.1B-paired-course-comparison-v1"

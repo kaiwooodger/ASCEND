@@ -78,3 +78,6 @@ Screenshot*.png
 
 # Generated documentation site
 /site/
+
+# Rebuilt from Markdown for the site and release archive.
+/docs/pdf/

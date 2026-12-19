@@ -14,20 +14,21 @@ from ascend.dicom.roi import identity_key
 from ascend.models.case import ASCENDCase, LayerRun
 from ascend.models.status import CalculationStatus, InterpretationStatus
 from ascend.treatment.models import TreatmentContext
-from ascend.validation.provenance import base_provenance, canonical_hash, file_hash, run_id
+from ascend.core.provenance import base_provenance, canonical_hash, file_hash, run_id
 from ascend.layer3.history import GateResult, FractionHistoryBuild, reconstruct_fraction_history
 from ascend.layer3.layer1_handoff import load_masks, load_result
 from ascend.layer1.coverage_scope import selected_module3_mask_keys
 from ascend.layer1.component_dose import ComponentDoseValidationError, verify_roi_scoped_component_for_case
 
 from ascend.persistence.arrays import write_deterministic_npz
+from .workflow_status import summarise_workflow
 from .basis import build_basis
 from .biological_metrics import build_biological_six_metrics
 from .metrics import (
     cumulative_volume_histogram, full_bed_map, full_eqd2_map,
     roi_summary_metrics, roi_summary_values,
 )
-from .models import LQ_ALGORITHM_VERSION, LQ_RESULT_SCHEMA_VERSION, LQBiologicalBasis, Layer31ROIResult, Layer31SweepResult, ROIParameterAssignment
+from .models import BasisBuildResult, LQ_ALGORITHM_VERSION, LQ_RESULT_SCHEMA_VERSION, LQBiologicalBasis, Layer31ROIResult, Layer31SweepResult, ROIParameterAssignment
 from .parameters import parse_sweep, validate_alpha_beta, validate_parameter_assignment
 from .spatial import build_spatial_lq_result
 from ascend.layer3.response.course import (
@@ -392,8 +393,6 @@ class Layer31Service:
         try:
             self._roi_scoped_components(case)
         except ComponentDoseValidationError as exc:
-            from .models import BasisBuildResult
-            from ascend.layer3.history import FractionHistoryBuild
             reason = str(exc)
             gate = GateResult("GATE_0_UPSTREAM_DATA", "BLOCKED", reason)
             return (
@@ -431,7 +430,6 @@ class Layer31Service:
             cached.basis.provenance["last_reuse"] = "in_memory_verified_basis"
             return cached, components, history_build
         if history_build.history is None:
-            from .models import BasisBuildResult
             result = BasisBuildResult(
                 "blocked", "not_interpretable", history_build.reason, (), None,
             )
@@ -463,19 +461,7 @@ class Layer31Service:
         basis_result, configured_components, history_build = self.build_basis_with_history(case)
         identifier = run_id("L3_1")
         if basis_result.basis is None:
-            payload = {
-                "schema_version": LQ_RESULT_SCHEMA_VERSION, "algorithm_version": LAYER31_COURSE_ALGORITHM_VERSION,
-                "run_id": identifier, "status": "BLOCKED", "calculation_status": "blocked", "interpretation_status": "not_interpretable",
-                "reason": basis_result.reason, "warnings": list(basis_result.warnings),
-                "gate_results": [{"gate_id": "GATE_0_UPSTREAM_DATA", "status": "BLOCKED", "reason_code": basis_result.reason}],
-                "blocking_reasons": [basis_result.reason] if basis_result.reason else [],
-                "component_configuration": configured_components,
-                "provenance": base_provenance(case.configuration_hash or "", case.layer1.run_id),
-            }
-            output = case.root / "derived" / "layer3_1" / f"{identifier}.json"
-            output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-            return LayerRun("layer3_1", "blocked", "not_interpretable", identifier, case.layer1.run_id, str(output), payload, list(basis_result.warnings), basis_result.reason)
+            return _blocked_basis_run(case, identifier, basis_result, configured_components)
         basis: LQBiologicalBasis = basis_result.basis
         roi_scoped_components = self._roi_scoped_components(case)
         roi_scoped_coverage = bool(roi_scoped_components)
@@ -495,27 +481,62 @@ class Layer31Service:
         except ValueError as exc:
             assignments = []
             assignment_error = str(exc)
-        if not assignments:
-            biological_six_metrics = build_biological_six_metrics(
-                basis, layer1, masks, case.effective_structure_roles, assignments,
-                case.configuration.treatment_components, case.configuration.prescriptions,
-                case.layer2_1.result,
+        # ROI assignments gate conventional LQ summaries only. Independent
+        # response branches retain their own applicability and warnings.
+        results, role_values, overlap_audit, warnings = self._summarise_rois(basis, layer1, masks, assignments)
+        biological_six_metrics = build_biological_six_metrics(
+            basis, layer1, masks, case.effective_structure_roles, assignments,
+            case.configuration.treatment_components, case.configuration.prescriptions,
+            case.layer2_1.result, role_values,
+        )
+        if assignments:
+            for metric in biological_six_metrics["records"]:
+                warnings.update(metric.get("warnings", []))
+            warnings.update(layer31b.get("warnings", []))
+            warnings.update(layer31c.get("warnings", []))
+            layer31a = self._lq_formalism(
+                case, basis, assignments, results, fraction_history, treatment_context,
+                "completed_with_warnings" if warnings else "completed",
+                roi_scoped_coverage=roi_scoped_coverage,
             )
+        else:
             lq_reason = assignment_error or "no_roi_parameter_assignments"
             layer31a = self._lq_formalism(
                 case, basis, assignments, [], fraction_history, treatment_context,
                 "blocked" if assignment_error else "not_run", lq_reason,
                 roi_scoped_coverage=roi_scoped_coverage,
             )
-            if fraction_history is not None:
-                spatial_a = build_spatial_lq_result(
-                    case.root, identifier, basis, fraction_history, [], {}, [],
-                    self._viewer_geometry(layer1),
-                    case.configuration.layer31_lq_high_dose_warning_gy_per_fraction,
-                    dict(case.configuration.layer31_visualisation_settings.get("lq_high_dose_warning_criterion") or {}),
-                    materialise_fields=case.configuration.layer31_materialise_full_maps_on_run and not roi_scoped_coverage,
-                )
-                layer31a = self._merge_lq_spatial_result(layer31a, spatial_a)
+        if fraction_history is not None:
+            assignment_masks = {
+                (
+                    str(item.roi_identity["rtstruct_sop_instance_uid"]),
+                    int(item.roi_identity["roi_number"]),
+                ): self._mask_for_assignment(layer1, masks, item)
+                for item in assignments
+            }
+            spatial_a = build_spatial_lq_result(
+                case.root, identifier, basis, fraction_history, assignments,
+                assignment_masks, results, self._viewer_geometry(layer1),
+                case.configuration.layer31_lq_high_dose_warning_gy_per_fraction,
+                dict(case.configuration.layer31_visualisation_settings.get("lq_high_dose_warning_criterion") or {}),
+                materialise_fields=case.configuration.layer31_materialise_full_maps_on_run and not roi_scoped_coverage,
+            )
+            layer31a = self._merge_lq_spatial_result(layer31a, spatial_a)
+            if assignments:
+                warnings.update(spatial_a.get("warnings", []))
+
+        fraction_history_record = fraction_history.metadata() if fraction_history is not None else {
+            "status": history_build.status,
+            "reason": history_build.reason,
+            "gate_results": [item.to_dict() for item in history_build.gate_results],
+        }
+        visualisation_record = {
+            "smoothing": dict(case.configuration.layer31_visualisation_settings),
+            "scope": "display_only_no_scientific_recalculation",
+        }
+        # Keep the established record order, including the distinct evidence
+        # carried when no ROI can be evaluated.
+        if not assignments:
             independent_completed = layer31b.get("applicability_status") == "APPLICABLE"
             payload = {
                 "schema_version": LQ_RESULT_SCHEMA_VERSION, "algorithm_version": LAYER31_COURSE_ALGORITHM_VERSION,
@@ -526,102 +547,12 @@ class Layer31Service:
                 "interpretation_status": "provisional" if independent_completed else "not_interpretable",
                 "reason": lq_reason, "warnings": sorted(set(basis.warnings) | set(layer31b.get("warnings", [])) | set(layer31c.get("warnings", []))),
                 "basis": basis.metadata(), "components": [item.to_dict() for item in basis.components],
-                "fraction_history": fraction_history.metadata() if fraction_history is not None else {
-                    "status": history_build.status,
-                    "reason": history_build.reason,
-                    "gate_results": [item.to_dict() for item in history_build.gate_results],
-                },
+                "fraction_history": fraction_history_record,
                 "roi_history": [item.to_dict() for item in basis.roi_history], "roi_results": [],
-                "visualisation": {
-                    "smoothing": dict(case.configuration.layer31_visualisation_settings),
-                    "scope": "display_only_no_scientific_recalculation",
-                },
+                "visualisation": visualisation_record,
                 "biological_six_metrics": biological_six_metrics,
-                "treatment_context": treatment_context.to_dict(),
-                "layer3_1a_conventional_lq": layer31a,
-                "layer3_1b_high_dose_sfrt_response": layer31b,
-                "layer3_1b_tumour_alpha_beta_sensitivity": alpha_beta_sensitivity,
-                "layer3_1c_modelled_therapeutic_ratio": layer31c,
-                "layer3_1d_tumour_control_probability": layer31d,
-                "layer3_1c_sensitivity_scenario_matrix": scenario_matrix,
-                "research_associations": research_associations,
             }
         else:
-            voxel_cc = float(np.prod(basis.dose_grid_spacing_mm) / 1000.0)
-            results = []
-            role_values: dict[str, tuple[np.ndarray, np.ndarray, ROIParameterAssignment]] = {}
-            role_counts: dict[str, int] = {}
-            warnings = set(basis.warnings)
-            overlap_audit = self._overlap_audit(layer1, masks, assignments)
-            if overlap_audit:
-                warnings.add("overlapping_roi_parameters_independent_analysis")
-            for assignment in assignments:
-                mask = self._mask_for_assignment(layer1, masks, assignment)
-                bed_values_for_roi, eqd2_values_for_roi, metrics = roi_summary_values(
-                    basis.p_map, basis.q_map, mask, assignment.alpha_beta_gy,
-                )
-                bed_histogram = cumulative_volume_histogram(bed_values_for_roi)
-                eqd2_histogram = cumulative_volume_histogram(eqd2_values_for_roi)
-                if assignment.canonical_role:
-                    role_counts[assignment.canonical_role] = role_counts.get(assignment.canonical_role, 0) + 1
-                    role_values[assignment.canonical_role] = (
-                        bed_values_for_roi, eqd2_values_for_roi, assignment,
-                    )
-                result_warnings = tuple(sorted(set(basis.warnings) | set(assignment.warnings)))
-                warnings.update(result_warnings)
-                result = Layer31ROIResult(
-                    calculation_status="completed_with_warnings" if result_warnings else "completed",
-                    interpretation_status="provisional" if assignment.warnings or basis.warnings else "protocol_interpretable",
-                    assignment=assignment, metrics=metrics,
-                    bed_volume_histogram={**bed_histogram, "histogram_type": "BED-volume histogram", "units": "Gy BED"},
-                    eqd2_volume_histogram={**eqd2_histogram, "histogram_type": "EQD2-volume histogram", "units": "Gy EQD2"},
-                    voxel_count=int(mask.sum()), dose_sampled_volume_cc=float(mask.sum() * voxel_cc),
-                    warnings=result_warnings,
-                    provenance={
-                        "basis_hash": basis.basis_hash,
-                        "alpha_beta_gy": assignment.alpha_beta_gy,
-                        "roi_identity": assignment.roi_identity,
-                        "parameter_source": assignment.parameter_source,
-                        "parameter_set_version": assignment.parameter_set_version,
-                        "roi_history_instances": [
-                            item.to_dict() for item in basis.roi_history
-                            if identity_key(item.roi_identity) == identity_key(assignment.roi_identity)
-                        ],
-                    },
-                )
-                results.append(result.to_dict())
-            biological_six_metrics = build_biological_six_metrics(
-                basis, layer1, masks, case.effective_structure_roles, assignments,
-                case.configuration.treatment_components, case.configuration.prescriptions,
-                case.layer2_1.result,
-                {role: values for role, values in role_values.items() if role_counts.get(role) == 1},
-            )
-            for metric in biological_six_metrics["records"]:
-                warnings.update(metric.get("warnings", []))
-            warnings.update(layer31b.get("warnings", []))
-            warnings.update(layer31c.get("warnings", []))
-            layer31a = self._lq_formalism(
-                case, basis, assignments, results, fraction_history, treatment_context,
-                "completed_with_warnings" if warnings else "completed",
-                roi_scoped_coverage=roi_scoped_coverage,
-            )
-            if fraction_history is not None:
-                assignment_masks = {
-                    (
-                        str(item.roi_identity["rtstruct_sop_instance_uid"]),
-                        int(item.roi_identity["roi_number"]),
-                    ): self._mask_for_assignment(layer1, masks, item)
-                    for item in assignments
-                }
-                spatial_a = build_spatial_lq_result(
-                    case.root, identifier, basis, fraction_history, assignments,
-                    assignment_masks, results, self._viewer_geometry(layer1),
-                    case.configuration.layer31_lq_high_dose_warning_gy_per_fraction,
-                    dict(case.configuration.layer31_visualisation_settings.get("lq_high_dose_warning_criterion") or {}),
-                    materialise_fields=case.configuration.layer31_materialise_full_maps_on_run and not roi_scoped_coverage,
-                )
-                layer31a = self._merge_lq_spatial_result(layer31a, spatial_a)
-                warnings.update(spatial_a.get("warnings", []))
             payload = {
                 "schema_version": LQ_RESULT_SCHEMA_VERSION, "algorithm_version": LAYER31_COURSE_ALGORITHM_VERSION,
                 "software_version": __version__, "scientific_position": "Radiobiological Response Modelling",
@@ -630,29 +561,25 @@ class Layer31Service:
                 "calculation_status": "completed_with_warnings" if warnings else "completed",
                 "interpretation_status": "provisional" if warnings else "protocol_interpretable",
                 "warnings": sorted(warnings), "basis": basis.metadata(),
-                "fraction_history": fraction_history.metadata() if fraction_history is not None else {
-                    "status": history_build.status,
-                    "reason": history_build.reason,
-                    "gate_results": [item.to_dict() for item in history_build.gate_results],
-                },
+                "fraction_history": fraction_history_record,
                 "components": [item.to_dict() for item in basis.components], "roi_results": results,
-                "visualisation": {
-                    "smoothing": dict(case.configuration.layer31_visualisation_settings),
-                    "scope": "display_only_no_scientific_recalculation",
-                },
+                "visualisation": visualisation_record,
                 "biological_six_metrics": biological_six_metrics,
                 "roi_history": [item.to_dict() for item in basis.roi_history],
                 "roi_overlap_audit": overlap_audit,
-                "treatment_context": treatment_context.to_dict(),
-                "layer3_1a_conventional_lq": layer31a,
-                "layer3_1b_high_dose_sfrt_response": layer31b,
-                "layer3_1b_tumour_alpha_beta_sensitivity": alpha_beta_sensitivity,
-                "layer3_1c_modelled_therapeutic_ratio": layer31c,
-                "layer3_1d_tumour_control_probability": layer31d,
-                "layer3_1c_sensitivity_scenario_matrix": scenario_matrix,
-                "research_associations": research_associations,
-                "provenance": base_provenance(case.configuration_hash or "", case.layer1.run_id),
             }
+        payload.update({
+            "treatment_context": treatment_context.to_dict(),
+            "layer3_1a_conventional_lq": layer31a,
+            "layer3_1b_high_dose_sfrt_response": layer31b,
+            "layer3_1b_tumour_alpha_beta_sensitivity": alpha_beta_sensitivity,
+            "layer3_1c_modelled_therapeutic_ratio": layer31c,
+            "layer3_1d_tumour_control_probability": layer31d,
+            "layer3_1c_sensitivity_scenario_matrix": scenario_matrix,
+            "research_associations": research_associations,
+        })
+        if assignments:
+            payload["provenance"] = base_provenance(case.configuration_hash or "", case.layer1.run_id)
         fraction_record = payload.get("fraction_history") or {}
         if roi_scoped_coverage:
             payload["spatial_coverage"] = {
@@ -677,23 +604,58 @@ class Layer31Service:
             case, fraction_history, tumour_state, layer1, masks,
         )
         payload.setdefault("provenance", base_provenance(case.configuration_hash or "", case.layer1.run_id))
-        for branch in (layer31a, layer31b, layer31c, layer31d):
-            branch.setdefault("status", {
-                "completed": "PASS", "completed_with_warnings": "WARN", "blocked": "BLOCKED",
-                "not_run": "NOT_ASSESSED",
-            }.get(str(branch.get("calculation_status")), "NOT_ASSESSED"))
-            branch.setdefault("gate_results", list(fraction_record.get("gate_results", [])))
-            branch.setdefault("blocking_reasons", [str(branch["reason"])] if branch.get("reason") and str(branch.get("status", "")).upper() == "BLOCKED" else [])
-        from .workflow_status import summarise_workflow
-        summarise_workflow(payload, case.configuration)
-        output = case.root / "derived" / "layer3_1" / f"{identifier}.json"
-        output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        return LayerRun(
-            "layer3_1", payload["calculation_status"], payload["interpretation_status"], identifier,
-            case.layer1.run_id, str(output), payload, payload.get("warnings", []),
-            assignment_error if payload["calculation_status"] == "blocked" else None,
-        )
+        _complete_branch_status(layer31a, layer31b, layer31c, layer31d, fraction_record)
+        return _publish_lq(case, payload, identifier, assignment_error)
+
+    def _summarise_rois(self, basis, layer1, masks, assignments):
+        """Reuse voxel arrays only for roles with one unambiguous assignment."""
+        if not assignments:
+            return [], None, [], set()
+        voxel_cc = float(np.prod(basis.dose_grid_spacing_mm) / 1000.0)
+        results = []
+        role_values: dict[str, tuple[np.ndarray, np.ndarray, ROIParameterAssignment]] = {}
+        role_counts: dict[str, int] = {}
+        warnings = set(basis.warnings)
+        overlap_audit = self._overlap_audit(layer1, masks, assignments)
+        if overlap_audit:
+            warnings.add("overlapping_roi_parameters_independent_analysis")
+        for assignment in assignments:
+            mask = self._mask_for_assignment(layer1, masks, assignment)
+            bed_values_for_roi, eqd2_values_for_roi, metrics = roi_summary_values(
+                basis.p_map, basis.q_map, mask, assignment.alpha_beta_gy,
+            )
+            bed_histogram = cumulative_volume_histogram(bed_values_for_roi)
+            eqd2_histogram = cumulative_volume_histogram(eqd2_values_for_roi)
+            if assignment.canonical_role:
+                role_counts[assignment.canonical_role] = role_counts.get(assignment.canonical_role, 0) + 1
+                role_values[assignment.canonical_role] = (
+                    bed_values_for_roi, eqd2_values_for_roi, assignment,
+                )
+            result_warnings = tuple(sorted(set(basis.warnings) | set(assignment.warnings)))
+            warnings.update(result_warnings)
+            result = Layer31ROIResult(
+                calculation_status="completed_with_warnings" if result_warnings else "completed",
+                interpretation_status="provisional" if assignment.warnings or basis.warnings else "protocol_interpretable",
+                assignment=assignment, metrics=metrics,
+                bed_volume_histogram={**bed_histogram, "histogram_type": "BED-volume histogram", "units": "Gy BED"},
+                eqd2_volume_histogram={**eqd2_histogram, "histogram_type": "EQD2-volume histogram", "units": "Gy EQD2"},
+                voxel_count=int(mask.sum()), dose_sampled_volume_cc=float(mask.sum() * voxel_cc),
+                warnings=result_warnings,
+                provenance={
+                    "basis_hash": basis.basis_hash,
+                    "alpha_beta_gy": assignment.alpha_beta_gy,
+                    "roi_identity": assignment.roi_identity,
+                    "parameter_source": assignment.parameter_source,
+                    "parameter_set_version": assignment.parameter_set_version,
+                    "roi_history_instances": [
+                        item.to_dict() for item in basis.roi_history
+                        if identity_key(item.roi_identity) == identity_key(assignment.roi_identity)
+                    ],
+                },
+            )
+            results.append(result.to_dict())
+        unique = {role: values for role, values in role_values.items() if role_counts.get(role) == 1}
+        return results, unique, overlap_audit, warnings
 
     def _run_fraction_responses(
         self, case: ASCENDCase, basis: LQBiologicalBasis, layer1: dict[str, Any],
@@ -1055,3 +1017,44 @@ class Layer31Service:
                 })
                 created.append(path)
         return created
+
+
+def _blocked_basis_run(case, identifier, basis_result, configured_components):
+    """Record the upstream gate failure before any ROI processing."""
+    payload = {
+        "schema_version": LQ_RESULT_SCHEMA_VERSION, "algorithm_version": LAYER31_COURSE_ALGORITHM_VERSION,
+        "run_id": identifier, "status": "BLOCKED", "calculation_status": "blocked", "interpretation_status": "not_interpretable",
+        "reason": basis_result.reason, "warnings": list(basis_result.warnings),
+        "gate_results": [{"gate_id": "GATE_0_UPSTREAM_DATA", "status": "BLOCKED", "reason_code": basis_result.reason}],
+        "blocking_reasons": [basis_result.reason] if basis_result.reason else [],
+        "component_configuration": configured_components,
+        "provenance": base_provenance(case.configuration_hash or "", case.layer1.run_id),
+    }
+    output = case.root / "derived" / "layer3_1" / f"{identifier}.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return LayerRun("layer3_1", "blocked", "not_interpretable", identifier, case.layer1.run_id, str(output), payload, list(basis_result.warnings), basis_result.reason)
+
+
+def _complete_branch_status(layer31a, layer31b, layer31c, layer31d, fraction_record) -> None:
+    """Retain explicit branch outcomes and supply missing gate evidence."""
+    for branch in (layer31a, layer31b, layer31c, layer31d):
+        branch.setdefault("status", {
+            "completed": "PASS", "completed_with_warnings": "WARN", "blocked": "BLOCKED",
+            "not_run": "NOT_ASSESSED",
+        }.get(str(branch.get("calculation_status")), "NOT_ASSESSED"))
+        branch.setdefault("gate_results", list(fraction_record.get("gate_results", [])))
+        branch.setdefault("blocking_reasons", [str(branch["reason"])] if branch.get("reason") and str(branch.get("status", "")).upper() == "BLOCKED" else [])
+
+
+def _publish_lq(case, payload, identifier, assignment_error):
+    """Summarise workflow status before writing the final run record."""
+    summarise_workflow(payload, case.configuration)
+    output = case.root / "derived" / "layer3_1" / f"{identifier}.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return LayerRun(
+        "layer3_1", payload["calculation_status"], payload["interpretation_status"], identifier,
+        case.layer1.run_id, str(output), payload, payload.get("warnings", []),
+        assignment_error if payload["calculation_status"] == "blocked" else None,
+    )

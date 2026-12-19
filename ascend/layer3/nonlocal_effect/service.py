@@ -22,7 +22,7 @@ from ascend.models.case import ASCENDCase, LayerRun
 from ascend.models.status import CalculationStatus, InterpretationStatus
 from ascend.oar.geometry import OARGeometryService
 from ascend.scientific.legacy import layer22_validated as graph_validated
-from ascend.validation.provenance import base_provenance, canonical_hash, file_hash, run_id
+from ascend.core.provenance import base_provenance, canonical_hash, file_hash, run_id
 
 from .metrics import (
     baseline_survival,
@@ -389,16 +389,7 @@ class Layer32Service:
         if history_build.history is None:
             raise ValueError(history_build.reason or "Layer 3.1 fraction history is unavailable.")
         basis = basis_result.basis
-        stored_basis_hash = str((case.layer3_1.result or {}).get("basis", {}).get("basis_hash") or "")
-        if not stored_basis_hash or stored_basis_hash != basis.basis_hash:
-            raise ValueError("Layer 3.1 P/Q basis differs from the stored current Layer 3.1 result.")
-        gtv, vertex_masks, vertex_union = _role_masks(case, masks)
-        stored_node_names = [str(item.get("node")) for item in (case.layer2_2.result or {}).get("nodes", [])]
-        if list(vertex_masks) != stored_node_names:
-            raise ValueError("Layer 3.2 vertex ordering differs from the frozen Layer 2.2 graph.")
-        p_map, q_map = basis.p_map, basis.q_map
-        if p_map.shape != gtv.shape or q_map.shape != gtv.shape:
-            raise ValueError("Layer 3.1 P/Q and Layer 1 masks do not share one validated geometry.")
+        gtv, vertex_masks, vertex_union, p_map, q_map = _verify_frozen_inputs(case, basis, masks)
         spacing = np.asarray(basis.dose_grid_spacing_mm, dtype=float)
         geometry = decode_native_geometry(layer1["manifest"]["validated_geometry"])
         slices = _crop_slices(gtv, spacing, float(parameters["model_domain_margin_mm"]))
@@ -407,17 +398,7 @@ class Layer32Service:
         q_crop = np.asarray(q_map[slices], dtype=np.float32)
         gtv_crop = np.asarray(gtv[slices], dtype=bool)
         vertex_crop = {name: np.asarray(mask[slices], dtype=bool) for name, mask in vertex_masks.items()}
-        model_shape = _model_shape(p_crop.shape, spacing, float(parameters["model_grid_target_spacing_mm"]))
-        model_spacing = tuple(
-            float(source_spacing if count <= 1 else (count - 1) * source_spacing / max(target_count - 1, 1))
-            for count, source_spacing, target_count in zip(p_crop.shape, spacing, model_shape)
-        )
-        dose_model = resize_field(p_crop, model_shape, 1).astype(np.float32)
-        gtv_model = resize_field(gtv_crop.astype(np.uint8), model_shape, 0).astype(bool)
-        if not gtv_model.any():
-            raise ValueError("Layer 3.2 model-grid conversion produced an empty GTV mask.")
-        history_masks = {"GTV": gtv_model}
-        solution = solve_no_uptake(dose_model, model_spacing, gtv_model, parameters, history_masks)
+        model_shape, model_spacing, solution = _solve_model_grid(p_crop, gtv_crop, spacing, parameters)
         hazard_crop = resize_field(solution["hazard"], p_crop.shape, 1).astype(np.float32)
         ros_crop = resize_field(solution["concentration"][0], p_crop.shape, 1).astype(np.float32)
         cytokine_crop = resize_field(solution["concentration"][1], p_crop.shape, 1).astype(np.float32)
@@ -672,11 +653,7 @@ class Layer32Service:
                     "edge_profile_role": "visualisation_only",
                 },
             }
-            result_path = temporary / "layer3_2_result.json"
-            result_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-            if destination.exists():
-                raise ValueError(f"Layer 3.2 run destination already exists: {destination}")
-            temporary.rename(destination)
+            _publish_nonlocal_result(temporary, destination, payload)
         except Exception:
             shutil.rmtree(temporary, ignore_errors=True)
             raise
@@ -780,3 +757,43 @@ class Layer32Service:
             "shift_label": "signed biological iPVDR shift; not assumed to be an uplift",
         }
         return graph_summary, edge_records, profiles
+
+
+def _verify_frozen_inputs(case, basis, masks):
+    """Require the current basis, frozen node order and one common grid."""
+    stored_basis_hash = str((case.layer3_1.result or {}).get("basis", {}).get("basis_hash") or "")
+    if not stored_basis_hash or stored_basis_hash != basis.basis_hash:
+        raise ValueError("Layer 3.1 P/Q basis differs from the stored current Layer 3.1 result.")
+    gtv, vertex_masks, vertex_union = _role_masks(case, masks)
+    stored_node_names = [str(item.get("node")) for item in (case.layer2_2.result or {}).get("nodes", [])]
+    if list(vertex_masks) != stored_node_names:
+        raise ValueError("Layer 3.2 vertex ordering differs from the frozen Layer 2.2 graph.")
+    p_map, q_map = basis.p_map, basis.q_map
+    if p_map.shape != gtv.shape or q_map.shape != gtv.shape:
+        raise ValueError("Layer 3.1 P/Q and Layer 1 masks do not share one validated geometry.")
+    return gtv, vertex_masks, vertex_union, p_map, q_map
+
+
+def _publish_nonlocal_result(temporary, destination, payload) -> None:
+    """Publish completed evidence atomically without replacing an earlier run."""
+    result_path = temporary / "layer3_2_result.json"
+    result_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    if destination.exists():
+        raise ValueError(f"Layer 3.2 run destination already exists: {destination}")
+    temporary.rename(destination)
+
+
+def _solve_model_grid(p_crop, gtv_crop, spacing, parameters):
+    """Interpolate dose linearly and labels by nearest neighbour before solving."""
+    model_shape = _model_shape(p_crop.shape, spacing, float(parameters["model_grid_target_spacing_mm"]))
+    model_spacing = tuple(
+        float(source_spacing if count <= 1 else (count - 1) * source_spacing / max(target_count - 1, 1))
+        for count, source_spacing, target_count in zip(p_crop.shape, spacing, model_shape)
+    )
+    dose_model = resize_field(p_crop, model_shape, 1).astype(np.float32)
+    gtv_model = resize_field(gtv_crop.astype(np.uint8), model_shape, 0).astype(bool)
+    if not gtv_model.any():
+        raise ValueError("Layer 3.2 model-grid conversion produced an empty GTV mask.")
+    history_masks = {"GTV": gtv_model}
+    solution = solve_no_uptake(dose_model, model_spacing, gtv_model, parameters, history_masks)
+    return model_shape, model_spacing, solution

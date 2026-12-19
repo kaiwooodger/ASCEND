@@ -9,7 +9,7 @@ from typing import Any
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from ascend.gui.workstation_widgets import set_table as _set_table
-from ascend.layer3.response.mlq import TUMOUR_SCENARIOS
+from ascend.core.scenarios import TUMOUR_SCENARIOS
 
 
 class WorkstationLayer31Mixin:

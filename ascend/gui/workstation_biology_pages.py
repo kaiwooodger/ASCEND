@@ -27,7 +27,7 @@ from ascend.gui.layer31_result_widgets import SurvivalContributionBar
 from ascend.gui.viewer_guidance import show_viewer_guide
 from ascend.gui.workstation_widgets import table as _table
 from ascend.gui.workstation_widgets import text_view as _text_view
-from ascend.layer3.response.mlq import (
+from ascend.core.scenarios import (
     NORMAL_KINETIC_PRESETS,
     NORMAL_SCENARIOS,
     SCENARIO_SOURCE,

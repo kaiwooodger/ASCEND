@@ -20,8 +20,8 @@ from ascend.layer1.cache import cache_key
 from ascend.layer1.selection import selected_roi_reasons
 from ascend.models.case import ASCENDCase
 from ascend.treatment.models import TreatmentContext
-from ascend.validation.provenance import file_hash
-from ascend.validation.dvh_eligibility import load_and_bind_dvh_rois
+from ascend.core.provenance import file_hash
+from ascend.core.dvh_eligibility import load_and_bind_dvh_rois
 
 
 @dataclass(frozen=True)

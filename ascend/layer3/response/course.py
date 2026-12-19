@@ -12,7 +12,7 @@ from scipy.special import logsumexp
 from ascend import __version__
 from ascend.layer3.history import FractionHistory, GateResult
 from ascend.persistence.arrays import write_deterministic_npz
-from ascend.validation.provenance import canonical_hash, file_hash
+from ascend.core.provenance import canonical_hash, file_hash
 
 from .mlq import (
     MLQ_FORMALISM_ID, MLQ_FORMALISM_VERSION, MLQ_SOURCE,

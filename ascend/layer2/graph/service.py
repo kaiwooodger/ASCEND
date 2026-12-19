@@ -20,7 +20,7 @@ from ascend.models.status import CalculationStatus, InterpretationStatus
 from ascend.scientific.legacy import layer21_validated as handoff
 from ascend.scientific.legacy import layer22_validated as validated
 from ascend.treatment.models import TreatmentContext
-from ascend.validation.provenance import base_provenance, file_hash, run_id
+from ascend.core.provenance import base_provenance, file_hash, run_id
 
 from .dose_gradient import analyse_icru91_dose_gradient
 from .result_models import DOSE_GRADIENT_ALGORITHM_VERSION, SADDLE_GRAPH_ALGORITHM_VERSION
@@ -39,8 +39,6 @@ class OutsideValidatedScope(RuntimeError):
 MAXIMUM_EXTENDED_SPACING_ZYX_MM = np.asarray([2.0, 2.0, 2.0], dtype=float)
 
 
-
-
 class Layer22Service:
     """Coordinate the locked spatial graph calculation without GUI science."""
     algorithm_version = validated.VERSION
@@ -50,76 +48,14 @@ class Layer22Service:
 
     def run(self, case: ASCENDCase) -> LayerRun:
         """Build the nearest-neighbour graph and local midpoint-sphere PVDR."""
-        if not case.layer1.result_path or not case.layer1.run_id:
-            raise ValueError("Current Layer 1 result is required.")
-        layer1_dir = Path(case.layer1.result_path).parent
-        layer1, _layer21_dose, masks = handoff.load_handoff(layer1_dir)
-        manifest = layer1["manifest"]
-        native_dose = manifest.get("validated_native_dose", {})
-        native_dose_path = Path(str(native_dose.get("path", "")))
-        if not native_dose_path.is_file() or file_hash(native_dose_path) != native_dose.get("sha256"):
-            raise ValueError("BLOCK_LAYER1_INPUT: full-precision validated native dose is missing or its hash differs.")
-        dose = np.load(native_dose_path, allow_pickle=False)
-        if dose.ndim != 3 or not np.isfinite(dose).all() or np.any(dose < 0):
-            raise ValueError("BLOCK_LAYER1_INPUT: validated native dose must be finite, non-negative, and three-dimensional.")
-        geometry_value = manifest.get("validated_geometry")
-        if not geometry_value:
-            raise ValueError("BLOCK_LAYER1_INPUT: validated physical geometry is absent.")
-        geometry = _geometry(geometry_value)
+        layer1, masks, manifest, dose, geometry, geometry_value = _validated_native_grid(case)
         config = validated.load_config(self.config_path)
         spacing = validated.voxel_spacing_mm(geometry)
-        allowed = np.asarray(config["grid"]["validated_isotropic_spacing_mm"], dtype=float)
-        isotropy_tolerance = float(config["grid"]["isotropy_tolerance_mm"])
-        spacing_tolerance = float(config["grid"]["spacing_tolerance_mm"])
-        isotropic = bool(np.max(np.abs(spacing - spacing[0])) <= isotropy_tolerance)
-        original_validated_grid = bool(
-            isotropic and np.any(np.abs(allowed - spacing[0]) <= spacing_tolerance)
-        )
-        outside_original_grid_scope = not original_validated_grid
-        above_bounded_extension = bool(
-            np.any(spacing > MAXIMUM_EXTENDED_SPACING_ZYX_MM + spacing_tolerance)
-        )
-        roles = case.effective_structure_roles
-        gtv_name = roles.get("GTV")
-        high_name = roles.get("VTV_H")
-        individual_names = roles.get("VTV_H_individual", [])
-        if not isinstance(gtv_name, str) or gtv_name not in masks:
-            raise validated.AuditBlock("A non-empty Layer 1-validated GTV mask is required.")
-        selected: dict[str, np.ndarray] = {"GTV": masks[gtv_name]}
-        if isinstance(high_name, str) and high_name in masks:
-            selected["VTVH"] = masks[high_name]
-        if isinstance(individual_names, list):
-            for index, name in enumerate(individual_names, 1):
-                if name not in masks:
-                    raise validated.AuditBlock(f"Validated individual vertex mask is missing: {name}")
-                selected[f"VTVH_{index:02d}"] = masks[name]
-        names, vertex_masks, node_source = validated.prepare_vertices(selected)
-        if any(mask.shape != dose.shape for mask in [selected["GTV"], *vertex_masks]):
-            raise validated.AuditBlock("A Layer 1 mask shape differs from the validated RTDOSE grid.")
-        centroids = np.vstack([validated.physical_centroid(mask, geometry) for mask in vertex_masks])
-        edges, distances = validated.nearest_neighbour_edges(centroids, float(config["graph"]["tie_tolerance_mm"]))
-        if not edges:
-            raise validated.AuditBlock("Nearest-neighbour construction produced no graph edges.")
-        nonzero = distances[np.isfinite(distances)]
-        if nonzero.size and float(np.min(nonzero)) < float(config["graph"]["tie_tolerance_mm"]):
-            raise validated.AuditBlock("Duplicate or numerically indistinguishable vertex centroids were detected.")
+        outside_original_grid_scope, above_bounded_extension = _grid_scope(config, spacing)
+        selected, names, vertex_masks, node_source = _vertex_masks(case, masks, dose)
+        centroids, edges, distances = _nearest_graph(vertex_masks, geometry, config)
         all_vertices = np.logical_or.reduce(vertex_masks)
-        node_d50: list[float] = []
-        nodes: list[dict[str, Any]] = []
-        voxel_cc = float(np.prod(spacing) / 1000.0)
-        for name, mask, centroid in zip(names, vertex_masks, centroids):
-            values = dose[mask & np.isfinite(dose)]
-            if not len(values):
-                raise validated.AuditBlock(f"Vertex {name} has no finite native RTDOSE samples.")
-            d50 = float(np.median(values))
-            node_d50.append(d50)
-            nodes.append({
-                "node": name, "centroid_lps_mm": [round(float(value), 6) for value in centroid],
-                "voxel_count": int(mask.sum()), "volume_cc": float(mask.sum() * np.prod(spacing) / 1000.0),
-                "peak_d50_gy": d50,
-                "peak_d95_gy": validated.percentile_dose(values, 95.0),
-                "peak_dmean_gy": float(np.mean(values)),
-            })
+        node_d50, nodes, voxel_cc = _measure_nodes(names, vertex_masks, centroids, spacing, dose)
         # The radius is physical millimetres in patient LPS space, not a screen
         # marker size.  The 3-D viewer consumes the same stored value to scale it.
         radius = float(config["valley"]["midpoint_sphere_radius_mm"])
@@ -194,20 +130,7 @@ class Layer22Service:
             "vertex_source": vertex_source,
         }
         extension_geometry = GridGeometry.from_mapping(geometry_value)
-        treatment_context = TreatmentContext.from_case(case.configuration, manifest)
-        rx_h = case.configuration.prescriptions["Rx_H"]
-        selected_component = treatment_context.selected_component
-        if (
-            treatment_context.treatment_approach == "LRT_SEQUENTIAL_CERT"
-            and case.configuration.dose_context == "lrt_component"
-            and selected_component is not None
-            and selected_component.rx_high_gy is not None
-        ):
-            rx_h_gy = float(selected_component.rx_high_gy)
-            rx_h_source = selected_component.prescription_source or selected_component.source
-        else:
-            rx_h_gy = float(rx_h.gy) if rx_h.gy is not None else None
-            rx_h_source = rx_h.source
+        treatment_context, rx_h_gy, rx_h_source = _gradient_prescription(case, manifest)
         dose_gradient = analyse_icru91_dose_gradient(
             case_id=case.case_id,
             dose_gy=dose,
@@ -310,11 +233,127 @@ class Layer22Service:
                 "treatment_delivery_mode": case.configuration.treatment_delivery_mode,
             },
         }
-        output = case.root / "derived" / "layer2_2" / f"{identifier}.json"
-        output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        return LayerRun(
-            layer="layer2_2", calculation_status=payload["calculation_status"],
-            interpretation_status=payload["interpretation_status"], run_id=identifier,
-            parent_layer1_run_id=case.layer1.run_id, result_path=str(output), result=payload,
-            warnings=warnings,
-        )
+        return _publish_graph(case, payload, identifier, warnings)
+
+
+def _validated_native_grid(case):
+    """Check the native dose digest, physical domain and required geometry."""
+    if not case.layer1.result_path or not case.layer1.run_id:
+        raise ValueError("Current Layer 1 result is required.")
+    layer1_dir = Path(case.layer1.result_path).parent
+    layer1, _layer21_dose, masks = handoff.load_handoff(layer1_dir)
+    manifest = layer1["manifest"]
+    native_dose = manifest.get("validated_native_dose", {})
+    native_dose_path = Path(str(native_dose.get("path", "")))
+    if not native_dose_path.is_file() or file_hash(native_dose_path) != native_dose.get("sha256"):
+        raise ValueError("BLOCK_LAYER1_INPUT: full-precision validated native dose is missing or its hash differs.")
+    dose = np.load(native_dose_path, allow_pickle=False)
+    if dose.ndim != 3 or not np.isfinite(dose).all() or np.any(dose < 0):
+        raise ValueError("BLOCK_LAYER1_INPUT: validated native dose must be finite, non-negative, and three-dimensional.")
+    geometry_value = manifest.get("validated_geometry")
+    if not geometry_value:
+        raise ValueError("BLOCK_LAYER1_INPUT: validated physical geometry is absent.")
+    geometry = _geometry(geometry_value)
+    return layer1, masks, manifest, dose, geometry, geometry_value
+
+
+def _publish_graph(case, payload, identifier, warnings):
+    """Persist graph evidence and return the linked Module 2.2 run."""
+    output = case.root / "derived" / "layer2_2" / f"{identifier}.json"
+    output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return LayerRun(
+        layer="layer2_2", calculation_status=payload["calculation_status"],
+        interpretation_status=payload["interpretation_status"], run_id=identifier,
+        parent_layer1_run_id=case.layer1.run_id, result_path=str(output), result=payload,
+        warnings=warnings,
+    )
+
+
+def _grid_scope(config, spacing):
+    """Classify spacing for evidence warnings without resampling the native dose."""
+    allowed = np.asarray(config["grid"]["validated_isotropic_spacing_mm"], dtype=float)
+    isotropy_tolerance = float(config["grid"]["isotropy_tolerance_mm"])
+    spacing_tolerance = float(config["grid"]["spacing_tolerance_mm"])
+    isotropic = bool(np.max(np.abs(spacing - spacing[0])) <= isotropy_tolerance)
+    original_validated_grid = bool(
+        isotropic and np.any(np.abs(allowed - spacing[0]) <= spacing_tolerance)
+    )
+    outside_original_grid_scope = not original_validated_grid
+    above_bounded_extension = bool(
+        np.any(spacing > MAXIMUM_EXTENDED_SPACING_ZYX_MM + spacing_tolerance)
+    )
+    return outside_original_grid_scope, above_bounded_extension
+
+
+def _vertex_masks(case, masks, dose):
+    """Require one GTV and shape-compatible vertices from the verified archive."""
+    roles = case.effective_structure_roles
+    gtv_name = roles.get("GTV")
+    high_name = roles.get("VTV_H")
+    individual_names = roles.get("VTV_H_individual", [])
+    if not isinstance(gtv_name, str) or gtv_name not in masks:
+        raise validated.AuditBlock("A non-empty Layer 1-validated GTV mask is required.")
+    selected: dict[str, np.ndarray] = {"GTV": masks[gtv_name]}
+    if isinstance(high_name, str) and high_name in masks:
+        selected["VTVH"] = masks[high_name]
+    if isinstance(individual_names, list):
+        for index, name in enumerate(individual_names, 1):
+            if name not in masks:
+                raise validated.AuditBlock(f"Validated individual vertex mask is missing: {name}")
+            selected[f"VTVH_{index:02d}"] = masks[name]
+    names, vertex_masks, node_source = validated.prepare_vertices(selected)
+    if any(mask.shape != dose.shape for mask in [selected["GTV"], *vertex_masks]):
+        raise validated.AuditBlock("A Layer 1 mask shape differs from the validated RTDOSE grid.")
+    return selected, names, vertex_masks, node_source
+
+
+def _nearest_graph(vertex_masks, geometry, config):
+    """Keep physical ties while rejecting indistinguishable vertex centres."""
+    centroids = np.vstack([validated.physical_centroid(mask, geometry) for mask in vertex_masks])
+    edges, distances = validated.nearest_neighbour_edges(centroids, float(config["graph"]["tie_tolerance_mm"]))
+    if not edges:
+        raise validated.AuditBlock("Nearest-neighbour construction produced no graph edges.")
+    nonzero = distances[np.isfinite(distances)]
+    if nonzero.size and float(np.min(nonzero)) < float(config["graph"]["tie_tolerance_mm"]):
+        raise validated.AuditBlock("Duplicate or numerically indistinguishable vertex centroids were detected.")
+    return centroids, edges, distances
+
+
+def _measure_nodes(names, vertex_masks, centroids, spacing, dose):
+    """Measure native peak dose before sampling any edge midpoint."""
+    node_d50: list[float] = []
+    nodes: list[dict[str, Any]] = []
+    voxel_cc = float(np.prod(spacing) / 1000.0)
+    for name, mask, centroid in zip(names, vertex_masks, centroids):
+        values = dose[mask & np.isfinite(dose)]
+        if not len(values):
+            raise validated.AuditBlock(f"Vertex {name} has no finite native RTDOSE samples.")
+        d50 = float(np.median(values))
+        node_d50.append(d50)
+        nodes.append({
+            "node": name, "centroid_lps_mm": [round(float(value), 6) for value in centroid],
+            "voxel_count": int(mask.sum()), "volume_cc": float(mask.sum() * np.prod(spacing) / 1000.0),
+            "peak_d50_gy": d50,
+            "peak_d95_gy": validated.percentile_dose(values, 95.0),
+            "peak_dmean_gy": float(np.mean(values)),
+        })
+    return node_d50, nodes, voxel_cc
+
+
+def _gradient_prescription(case, manifest):
+    """Use the selected LRT component prescription for a sequential component analysis."""
+    treatment_context = TreatmentContext.from_case(case.configuration, manifest)
+    rx_h = case.configuration.prescriptions["Rx_H"]
+    selected_component = treatment_context.selected_component
+    if (
+        treatment_context.treatment_approach == "LRT_SEQUENTIAL_CERT"
+        and case.configuration.dose_context == "lrt_component"
+        and selected_component is not None
+        and selected_component.rx_high_gy is not None
+    ):
+        rx_h_gy = float(selected_component.rx_high_gy)
+        rx_h_source = selected_component.prescription_source or selected_component.source
+    else:
+        rx_h_gy = float(rx_h.gy) if rx_h.gy is not None else None
+        rx_h_source = rx_h.source
+    return treatment_context, rx_h_gy, rx_h_source

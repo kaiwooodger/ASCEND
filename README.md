@@ -1,6 +1,12 @@
 # ASCEND 2.4.4
 
-[Download repository documentation as PDF](docs/PDF_DOWNLOADS.md).
+## Start here
+
+- [Medical physicists](docs/getting-started/MEDICAL_PHYSICIST_GUIDE.md) can follow the workstation walkthrough.
+- [Reviewers](docs/getting-started/REVIEWER_GUIDE.md) can reproduce the synthetic checks.
+- [Developers](docs/development/CONTRIBUTOR_WORKFLOW.md) can check the contribution and verification requirements.
+
+[Documentation site and PDF downloads](https://kaiwooodger.github.io/ASCEND/)
 
 ASCEND stands for Automated Spatial Characterisation and Evaluation of Non-Uniform Dose.
 
@@ -38,8 +44,8 @@ outside its validated scope.
 - Supported operating systems: Windows, macOS and Linux
 - Licence: [MIT](LICENSE)
 - Release record: [ASCEND 2.4.4 changelog](CHANGELOG.md#243)
-- Validation boundary: [current validation status](docs/VALIDATION_STATUS.md)
-- JOSS manuscript draft: [paper.md](paper.md) and [bibliography](paper.bib)
+- Validation boundary: [current validation status](docs/science/VALIDATION_STATUS.md)
+- Manuscript draft: [paper.md](paper.md) and [bibliography](paper.bib)
 
 The [v2.4.4-retrospective release](https://github.com/kaiwooodger/ASCEND/releases/tag/v2.4.4-retrospective)
 provides the Windows x64 installer, source archive and installable wheel. Research outputs should
@@ -60,9 +66,9 @@ ASCEND presents three ordered modules:
 Disabled actions indicate an unmet prerequisite. Calculation status,
 interpretation status, warnings and provenance are separate outputs. The
 scientific and clinical limits of each module are documented in
-[VALIDATION_STATUS.md](docs/VALIDATION_STATUS.md).
+[VALIDATION_STATUS.md](docs/science/VALIDATION_STATUS.md).
 
-ASCEND 2.4.2 can attach cERT RTDOSE and RTPLAN evidence to an already validated
+ASCEND 2.4.4 can attach cERT RTDOSE and RTPLAN evidence to an already validated
 primary LRT case. Exact-grid intake remains preferred. A grid mismatch requires
 explicit bounded interpolation consent; a Frame of Reference mismatch requires a
 separate same-CT coordinate-identity attestation. ASCEND performs no image
@@ -81,7 +87,7 @@ installer is unsigned, so Windows SmartScreen may display a warning.
 
 In **Import DICOM**, select **Download phantom demo** and choose where to save
 the public PHPROLRT01 case. ASCEND verifies the download before making it
-available for import. See the [medical physicist workstation checklist](docs/MEDICAL_PHYSICIST_GUIDE.md#install-ascend-on-a-windows-workstation)
+available for import. See the [medical physicist workstation checklist](docs/getting-started/MEDICAL_PHYSICIST_GUIDE.md#install-ascend-on-a-windows-workstation)
 for transfer, checksum verification, and the expected phantom results.
 
 ### Python wheel
@@ -100,9 +106,9 @@ ascend gui
 
 On Windows, activate with `.venv\Scripts\activate` in Command Prompt.
 For development, run `python -m pip install .` from the repository root in the
-activated environment, then run `ascend gui`. The [medical physicist guide](docs/MEDICAL_PHYSICIST_GUIDE.md)
+activated environment, then run `ascend gui`. The [medical physicist guide](docs/getting-started/MEDICAL_PHYSICIST_GUIDE.md)
 covers the desktop workflow.
-The [PHPROLRT01 phantom demo](docs/EXAMPLE_CASES.md#phprolrt01-phantom-demo) provides a downloadable
+The [PHPROLRT01 phantom demo](docs/getting-started/EXAMPLE_CASES.md#phprolrt01-phantom-demo) provides a downloadable
 non-patient DICOM-RT case for a guided first run.
 
 The desktop workstation requires a graphical environment. Linux CI and other
@@ -132,11 +138,11 @@ mypy ascend/models/status.py ascend/treatment/models.py ascend/validation/proven
 python -m pytest -q
 ```
 
-The [reviewer guide](docs/JOSS_REVIEWER_GUIDE.md) identifies the shortest path
+The [reviewer guide](docs/getting-started/REVIEWER_GUIDE.md) identifies the shortest path
 through installation, synthetic verification, architecture, scientific integrity
 and known limitations. Local results and hosted CI results are reported
 separately.
-The [installed-package smoke test](docs/SMOKE_TEST.md) states its environment
+The [installed-package smoke test](docs/getting-started/SMOKE_TEST.md) states its environment
 requirements and the exact conditions for a passing wheel or source build.
 
 ## Basic operating sequence
@@ -160,15 +166,15 @@ reporting boundary.
 
 | Path | Purpose |
 | --- | --- |
-| [Documentation index](docs/README.md) | Current 2.4.2 user, scientific, architecture and validation documents |
+| [Documentation index](docs/index.md) | Current 2.4.4 user, scientific, architecture and validation documents |
 | [Documentation site source](mkdocs.yml) | Curated GitHub Pages navigation and searchable documentation |
-| [Reviewer guide](docs/JOSS_REVIEWER_GUIDE.md) | Installation, verification and evidence pathway for independent review |
+| [Reviewer guide](docs/getting-started/REVIEWER_GUIDE.md) | Installation, verification and evidence pathway for independent review |
 | [Changelog](CHANGELOG.md#243) | Version identity and release scope |
-| [Validation status](docs/VALIDATION_STATUS.md) | Computational, external and clinical evidence boundaries |
-| [Code documentation](docs/CODE_DOCUMENTATION.md) | Package responsibilities and measured API-documentation status |
-| [Contributor workflow](docs/CONTRIBUTOR_WORKFLOW.md) | Branch policy, tests, review and data boundary |
+| [Validation status](docs/science/VALIDATION_STATUS.md) | Computational, external and clinical evidence boundaries |
+| [Code documentation](docs/reference/CODE_DOCUMENTATION.md) | Package responsibilities and measured API-documentation status |
+| [Contributor workflow](docs/development/CONTRIBUTOR_WORKFLOW.md) | Branch policy, tests, review and data boundary |
 | [Refactoring reports](docs/refactoring/FINAL_REFACTORING_REPORT.md) | Quantitative architecture, equivalence and remaining-debt evidence |
-| [Historical records](docs/HISTORICAL_RECORDS.md) | Release-specific and dated engineering documents retained for provenance |
+| [Historical records](docs/releases/HISTORICAL_RECORDS.md) | Release-specific and dated engineering documents retained for provenance |
 
 The repository directories are `ascend/` for the installable application,
 `tests/` for automated verification, `validation/` for frozen criteria and

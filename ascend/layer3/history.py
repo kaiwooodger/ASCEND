@@ -6,11 +6,18 @@ components are summed physically within each fraction before any nonlinear
 model is evaluated. Sequential components remain separate events.
 """
 
+# For event f, d_f = sum of coincident component doses (Gy) on one [z,y,x] grid.
+# Repeated identical events carry a positive integer multiplicity. Separate events
+# never share a quadratic cross term. Missing schedules and incompatible geometry
+# block reconstruction. No registration or dose warping is inferred.
+# Method and tests: docs/science/SCIENTIFIC_KERNELS.md. Software and verification
+# references in paper.bib: ascend2026, ascendvalidation.
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import cached_property
-import hashlib
+from ascend.core.hashing import byte_hash
 import math
 from pathlib import Path
 from typing import Any
@@ -21,7 +28,7 @@ from ascend.dicom.geometry import DoseGeometryError, validated_dose_geometry_pay
 from ascend.layer1.component_dose import dose_voxel_sha256, load_auxiliary_component_dose, same_numeric_dose_grid
 from ascend.layer3.layer1_handoff import load_native_dose
 from ascend.treatment.models import TreatmentContext
-from ascend.validation.provenance import canonical_hash, file_hash
+from ascend.core.provenance import canonical_hash, file_hash
 
 
 FRACTION_HISTORY_SCHEMA_VERSION = "ASCEND-L3.1-fraction-history-v1"
@@ -81,7 +88,7 @@ class FractionEvent:
                 "shape": list(dose.shape), "dtype": str(dose.dtype),
                 "minimum_gy": float(np.min(dose)), "maximum_gy": float(np.max(dose)),
                 "mean_gy": float(np.mean(dose)),
-                "sha256": hashlib.sha256(np.ascontiguousarray(dose).view(np.uint8)).hexdigest(),
+                "sha256": byte_hash(np.ascontiguousarray(dose).view(np.uint8)),
             },
             "provenance": dict(self.provenance),
         }
@@ -236,69 +243,11 @@ def reconstruct_fraction_history(
         gate = GateResult("GATE_1_FRACTION_HISTORY", "BLOCKED", "BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
         return FractionHistoryBuild("BLOCKED", gate.reason_code, (gate,), None)
     try:
-        prepared: list[dict[str, Any]] = []
-        for component_order, component in enumerate(configured_components):
-            component_id = str(component.get("component_id") or "").strip()
-            if not component_id:
-                raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
-            fraction_paths = list(component.get("fraction_layer1_result_paths") or [])
-            method = str(component.get("fraction_dose_model") or (
-                "explicit_fraction_doses" if fraction_paths else "identical_fractions"
-            ))
-            if method == "explicit_fraction_doses":
-                if not fraction_paths:
-                    raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
-                sources = [_load_source(path) for path in fraction_paths]
-                count = len(sources)
-                if component.get("fraction_count") is not None and _positive_fraction_count(component["fraction_count"]) != count:
-                    raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
-                fractions = [source["dose"] for source in sources]
-                repeated = False
-            elif method == "identical_fractions":
-                source = _load_source(
-                    component.get("component_dose_result_path") or component.get("layer1_result_path")
-                )
-                sources = [source]
-                count = _positive_fraction_count(component.get("fraction_count"))
-                representation = str(component.get("dose_representation") or source["dose_representation"])
-                if source["dose_representation"] and representation != source["dose_representation"]:
-                    raise ValueError("BIOLOGICAL_DOSE_REPRESENTATION_CONFLICT")
-                if representation == "per_fraction":
-                    fraction_dose = source["dose"]
-                elif representation == "cumulative_course_total":
-                    fraction_dose = (
-                        source["dose"] if count == 1
-                        else np.multiply(source["dose"], 1.0 / float(count), dtype=np.float32)
-                    )
-                else:
-                    raise ValueError("BIOLOGICAL_DOSE_REPRESENTATION_UNRESOLVED")
-                fractions = [fraction_dose]
-                repeated = count > 1
-            else:
-                raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
-            prepared.append({
-                "component": component, "component_id": component_id, "component_order": component_order,
-                "fractions": fractions, "sources": sources, "fraction_count": count,
-                "repeated": repeated, "method": method,
-            })
+        # 1. Establish source identity before testing spatial compatibility.
+        prepared = _prepare_fraction_sources(configured_components)
         all_sources = [source for item in prepared for source in item["sources"]]
-        for first_index, first in enumerate(prepared):
-            for second in prepared[first_index + 1:]:
-                for first_source in first["sources"]:
-                    for second_source in second["sources"]:
-                        if first_source["result_path"] == second_source["result_path"]:
-                            raise ValueError("BIOLOGICAL_COMPONENT_DOSE_SOURCE_REUSED")
-                        if not (
-                            first_source["source_kind"] == "auxiliary_component"
-                            or second_source["source_kind"] == "auxiliary_component"
-                        ):
-                            continue
-                        if first_source["dose_uid"] == second_source["dose_uid"]:
-                            raise ValueError("BIOLOGICAL_COMPONENT_DOSE_UID_REUSED")
-                        if first_source["plan_uid"] == second_source["plan_uid"]:
-                            raise ValueError("BIOLOGICAL_COMPONENT_PLAN_UID_REUSED")
-                        if first_source["dose_voxel_sha256"] == second_source["dose_voxel_sha256"]:
-                            raise ValueError("BIOLOGICAL_COMPONENT_DOSE_VOXELS_DUPLICATED")
+        _reject_reused_sources(prepared)
+        # 2. Anchor the grid to the selected primary dose when available.
         reference_source = next(
             (source for source in all_sources if source["dose_uid"] == treatment_context.dose_object_uid),
             all_sources[0],
@@ -381,41 +330,8 @@ def reconstruct_fraction_history(
             },
         ))
 
-        approach = treatment_context.treatment_approach
-        events: list[FractionEvent] = []
-        if approach == "LRT_INTEGRATED" and len(prepared) > 1:
-            counts = {item["fraction_count"] for item in prepared}
-            if len(counts) != 1:
-                raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
-            count = next(iter(counts))
-            if all(item["repeated"] for item in prepared):
-                combined = np.add.reduce([item["fractions"][0] for item in prepared], dtype=np.float32)
-                events.append(_event(events, 1, prepared, combined, integrated=True, multiplicity=count))
-            else:
-                for fraction_index in range(count):
-                    combined = np.add.reduce([
-                        item["fractions"][0 if item["repeated"] else fraction_index]
-                        for item in prepared
-                    ], dtype=np.float32)
-                    events.append(_event(
-                        events, fraction_index + 1, prepared, combined,
-                        integrated=True, local_index=fraction_index + 1,
-                    ))
-            grouping = "same_fraction_physical_sum_before_biological_transformation"
-        else:
-            if approach == "UNKNOWN" and len(prepared) > 1:
-                raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
-            biological_index = 0
-            for item in prepared:
-                for fraction_index, dose in enumerate(item["fractions"], 1):
-                    biological_index += 1
-                    events.append(_event(
-                        events, biological_index, [item], dose, integrated=False,
-                        local_index=fraction_index, multiplicity=item["fraction_count"] if item["repeated"] else 1,
-                    ))
-            grouping = "biologically_separate_fraction_events"
-        if not events:
-            raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
+        # 3. Group only after the geometry gate preserves a shared voxel frame.
+        approach, events, grouping = _group_events(treatment_context, prepared)
         gates.append(GateResult(
             "GATE_1_FRACTION_HISTORY", "PASS", evidence={
                 "event_count": len(events), "component_grouping": grouping,
@@ -500,3 +416,114 @@ def _event(
             "physical_components_summed_before_transformation": integrated,
         },
     )
+
+
+def _prepare_fraction_sources(configured_components):
+    """Resolve explicit and repeated doses without inferring missing schedules."""
+    prepared: list[dict[str, Any]] = []
+    for component_order, component in enumerate(configured_components):
+        component_id = str(component.get("component_id") or "").strip()
+        if not component_id:
+            raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
+        fraction_paths = list(component.get("fraction_layer1_result_paths") or [])
+        method = str(component.get("fraction_dose_model") or (
+            "explicit_fraction_doses" if fraction_paths else "identical_fractions"
+        ))
+        if method == "explicit_fraction_doses":
+            if not fraction_paths:
+                raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
+            sources = [_load_source(path) for path in fraction_paths]
+            count = len(sources)
+            if component.get("fraction_count") is not None and _positive_fraction_count(component["fraction_count"]) != count:
+                raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
+            fractions = [source["dose"] for source in sources]
+            repeated = False
+        elif method == "identical_fractions":
+            source = _load_source(
+                component.get("component_dose_result_path") or component.get("layer1_result_path")
+            )
+            sources = [source]
+            count = _positive_fraction_count(component.get("fraction_count"))
+            representation = str(component.get("dose_representation") or source["dose_representation"])
+            if source["dose_representation"] and representation != source["dose_representation"]:
+                raise ValueError("BIOLOGICAL_DOSE_REPRESENTATION_CONFLICT")
+            if representation == "per_fraction":
+                fraction_dose = source["dose"]
+            elif representation == "cumulative_course_total":
+                fraction_dose = (
+                    source["dose"] if count == 1
+                    else np.multiply(source["dose"], 1.0 / float(count), dtype=np.float32)
+                )
+            else:
+                raise ValueError("BIOLOGICAL_DOSE_REPRESENTATION_UNRESOLVED")
+            fractions = [fraction_dose]
+            repeated = count > 1
+        else:
+            raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
+        prepared.append({
+            "component": component, "component_id": component_id, "component_order": component_order,
+            "fractions": fractions, "sources": sources, "fraction_count": count,
+            "repeated": repeated, "method": method,
+        })
+    return prepared
+
+
+def _reject_reused_sources(prepared) -> None:
+    """Reject shared archives and duplicated auxiliary identities before summing."""
+    for first_index, first in enumerate(prepared):
+        for second in prepared[first_index + 1:]:
+            for first_source in first["sources"]:
+                for second_source in second["sources"]:
+                    if first_source["result_path"] == second_source["result_path"]:
+                        raise ValueError("BIOLOGICAL_COMPONENT_DOSE_SOURCE_REUSED")
+                    if not (
+                        first_source["source_kind"] == "auxiliary_component"
+                        or second_source["source_kind"] == "auxiliary_component"
+                    ):
+                        continue
+                    if first_source["dose_uid"] == second_source["dose_uid"]:
+                        raise ValueError("BIOLOGICAL_COMPONENT_DOSE_UID_REUSED")
+                    if first_source["plan_uid"] == second_source["plan_uid"]:
+                        raise ValueError("BIOLOGICAL_COMPONENT_PLAN_UID_REUSED")
+                    if first_source["dose_voxel_sha256"] == second_source["dose_voxel_sha256"]:
+                        raise ValueError("BIOLOGICAL_COMPONENT_DOSE_VOXELS_DUPLICATED")
+
+
+def _group_events(treatment_context, prepared):
+    """Sum simultaneous components before squaring so Q retains cross terms."""
+    approach = treatment_context.treatment_approach
+    events: list[FractionEvent] = []
+    if approach == "LRT_INTEGRATED" and len(prepared) > 1:
+        counts = {item["fraction_count"] for item in prepared}
+        if len(counts) != 1:
+            raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
+        count = next(iter(counts))
+        if all(item["repeated"] for item in prepared):
+            combined = np.add.reduce([item["fractions"][0] for item in prepared], dtype=np.float32)
+            events.append(_event(events, 1, prepared, combined, integrated=True, multiplicity=count))
+        else:
+            for fraction_index in range(count):
+                combined = np.add.reduce([
+                    item["fractions"][0 if item["repeated"] else fraction_index]
+                    for item in prepared
+                ], dtype=np.float32)
+                events.append(_event(
+                    events, fraction_index + 1, prepared, combined,
+                    integrated=True, local_index=fraction_index + 1,
+                ))
+        grouping = "same_fraction_physical_sum_before_biological_transformation"
+    else:
+        if approach == "UNKNOWN" and len(prepared) > 1:
+            raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
+        biological_index = 0
+        for item in prepared:
+            for fraction_index, dose in enumerate(item["fractions"], 1):
+                biological_index += 1
+                events.append(_event(
+                    events, biological_index, [item], dose, integrated=False,
+                    local_index=fraction_index, multiplicity=item["fraction_count"] if item["repeated"] else 1,
+                ))
+        grouping = "biologically_separate_fraction_events"
+    if not events:
+        raise ValueError("BIOLOGICAL_FRACTION_HISTORY_UNRESOLVED")
+    return approach, events, grouping

@@ -42,14 +42,14 @@ from ascend.models.case import ASCENDCase, LayerRun
 from ascend.models.status import CalculationStatus, InterpretationStatus
 from ascend.scientific.legacy import layer1_validated as validated
 from ascend.treatment.models import TreatmentContext
-from ascend.validation.eclipse_dvh import (
+from ascend.core.eclipse_dvh import (
     compare_eclipse_to_layer1,
     normalise_eclipse_dvh_source,
     write_import_artifacts,
     write_legacy_gtv_csv,
 )
-from ascend.validation.provenance import file_hash, run_id, software_identity
-from ascend.validation.dvh_eligibility import DVH_ELIGIBILITY_SCHEMA_VERSION
+from ascend.core.provenance import file_hash, run_id, software_identity
+from ascend.core.dvh_eligibility import DVH_ELIGIBILITY_SCHEMA_VERSION
 
 
 VERSIONS = {
@@ -66,14 +66,6 @@ VERSIONS = {
     "roi_identity_mapping_version": ROI_MAPPING_VERSION,
     "dvh_eligibility_schema_version": DVH_ELIGIBILITY_SCHEMA_VERSION,
 }
-
-
-
-
-
-
-
-
 
 
 def _role_display_names(configuration: Any, structure: Any) -> dict[str, str | list[str]]:
@@ -127,8 +119,6 @@ def _write_verified_gtv_reference(configuration: Any, path: Path) -> Path:
         writer.writeheader()
         writer.writerows(rows)
     return path
-
-
 
 
 def _status_from_payload(payload: dict[str, Any]) -> tuple[str, str, str | None]:

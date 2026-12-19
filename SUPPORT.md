@@ -34,4 +34,4 @@ Questions about a model should identify the documented model, parameter set,
 applicability state and relevant provenance. A software response cannot establish
 clinical validity or determine whether an output is appropriate for patient care.
 The current evidence boundary is maintained in
-[docs/VALIDATION_STATUS.md](docs/VALIDATION_STATUS.md).
+[docs/science/VALIDATION_STATUS.md](docs/science/VALIDATION_STATUS.md).

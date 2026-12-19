@@ -9,7 +9,7 @@ from typing import Any
 
 from ascend import __version__
 from ascend.models.case import ASCENDCase
-from ascend.validation.dvh_eligibility import require_core_dvh_endpoints
+from ascend.core.dvh_eligibility import require_core_dvh_endpoints
 
 from .comparison import compare_references
 from .reference_import import import_eclipse_reference, sha256_file

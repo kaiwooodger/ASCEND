@@ -5,6 +5,13 @@ registration code.  Its only scientific input field is validated upstream
 tumour survival.
 """
 
+# For matching tumour mask and survival arrays, N = Σ ρ V S_i exp(φ) and ln TCP = −N.
+# Density ρ is in cm⁻³, voxel volume V in cm³ and S_i in [0,1]. Uniform initial
+# density and independent Poisson survival are modelling assumptions. This does not
+# estimate individual clinical outcomes.
+# Method and tests: docs/science/SCIENTIFIC_KERNELS.md. Software and verification
+# references in paper.bib: ascend2026, ascendvalidation.
+
 from __future__ import annotations
 
 import math
@@ -15,7 +22,7 @@ import numpy as np
 
 from ascend import __version__
 from ascend.persistence.arrays import write_deterministic_npz
-from ascend.validation.provenance import canonical_hash, file_hash
+from ascend.core.provenance import canonical_hash, file_hash
 
 
 TCP_MODEL_NAME = "TCP_MLQ_POISSON"
@@ -91,6 +98,7 @@ def compute_poisson_tcp(
     materialise_fields: bool = True,
 ) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
     """Aggregate validated survival into Poisson TCP without recalculating MLQ."""
+    # 1. Check only tumour voxels for survival validity. Exterior values are unused.
     survival = np.asarray(survival_field, dtype=np.float64)
     tumour = np.asarray(tumour_mask, dtype=bool)
     if survival.shape != tumour.shape:
@@ -107,6 +115,7 @@ def compute_poisson_tcp(
     if not math.isfinite(phi_repopulation) or phi_repopulation < 0:
         raise ValueError("Repopulation exponent must be finite and non-negative.")
 
+    # 2. Zero survival gives infinite effect and contributes zero residual cells.
     initial_per_voxel = clonogen_density_per_cm3 * voxel_volume_cm3
     with np.errstate(divide="ignore"):
         psi_selected = -np.log(selected)
@@ -120,6 +129,7 @@ def compute_poisson_tcp(
 
     def endpoint(residual: float) -> dict[str, Any]:
         ln_tcp = -residual
+        # 3. At the reporting cutoff, keep both log values even when TCP rounds to zero.
         underflow = residual >= 745.0
         return {
             "expected_surviving_clonogens": residual,

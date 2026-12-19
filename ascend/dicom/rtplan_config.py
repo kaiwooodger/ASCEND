@@ -237,135 +237,11 @@ def extract_rtplan_delivery_metadata(plan: Any | None) -> dict[str, Any]:
     for index, beam in enumerate(getattr(plan, "BeamSequence", []), 1):
         beam_number = _int(getattr(beam, "BeamNumber", index))
         beams_by_number[beam_number if beam_number is not None else index] = beam
-    references_by_beam: dict[int, list[dict[str, Any]]] = {}
-    fraction_groups: list[dict[str, Any]] = []
-    for index, group in enumerate(getattr(plan, "FractionGroupSequence", []), 1):
-        group_number = _int(getattr(group, "FractionGroupNumber", index)) or index
-        fractions = _int(getattr(group, "NumberOfFractionsPlanned", None))
-        group_references: list[dict[str, Any]] = []
-        for reference in getattr(group, "ReferencedBeamSequence", []):
-            beam_number = _int(getattr(reference, "ReferencedBeamNumber", None))
-            if beam_number is None:
-                continue
-            meterset = _float(getattr(reference, "BeamMeterset", None))
-            beam_dose = _float(getattr(reference, "BeamDose", None))
-            record = {
-                "fraction_group_number": group_number,
-                "beam_number": beam_number,
-                "meterset_mu": meterset,
-                "beam_dose_gy": beam_dose,
-                "mu_per_gy": (
-                    round(meterset / beam_dose, 6)
-                    if meterset is not None and beam_dose is not None and beam_dose != 0.0
-                    else None
-                ),
-            }
-            group_references.append(record)
-            references_by_beam.setdefault(beam_number, []).append(record)
-        group_mu = sum(item["meterset_mu"] for item in group_references if item["meterset_mu"] is not None)
-        complete_mu = bool(group_references) and all(item["meterset_mu"] is not None for item in group_references)
-        fraction_groups.append({
-            "fraction_group_number": group_number,
-            "planned_fractions": fractions,
-            "referenced_beam_count": len(group_references),
-            "total_mu_per_fraction": round(group_mu, 6) if complete_mu else None,
-            "total_planned_mu": round(group_mu * fractions, 6) if complete_mu and fractions is not None else None,
-            "referenced_beams": group_references,
-        })
+    references_by_beam, fraction_groups = _fraction_groups(plan)
 
-    beams: list[dict[str, Any]] = []
-    for beam_number, beam in beams_by_number.items():
-        points = _effective_control_points(beam)
-        directions = [item["gantry_rotation_direction"] for item in points if item["gantry_rotation_direction"]]
-        rotation_direction = next((item for item in directions if item not in {"NONE", ""}), directions[0] if directions else None)
-        rotation = _rotation_degrees(points)
-        rotates = bool(rotation_direction and rotation_direction != "NONE") or bool(rotation and rotation > 0.01)
-        beam_type = _text(getattr(beam, "BeamType", "")).upper()
-        mlc_varies = _mlc_positions_vary(beam)
-        is_vmat = beam_type == "DYNAMIC" and rotates and mlc_varies
-        technique = "VMAT" if is_vmat else "DYNAMIC_ARC" if beam_type == "DYNAMIC" and rotates else beam_type or "UNKNOWN"
-        references = references_by_beam.get(beam_number, [])
-        meterset = _single_value([item["meterset_mu"] for item in references])
-        beam_dose = _single_value([item["beam_dose_gy"] for item in references])
-        mu_per_gy = _single_value([item["mu_per_gy"] for item in references])
-        energies = sorted({item["nominal_energy_mv"] for item in points if item["nominal_energy_mv"] is not None})
-        dose_rates = sorted({item["dose_rate_mu_per_min"] for item in points if item["dose_rate_mu_per_min"] is not None})
-        gantry_angles = [item["gantry_angle_deg"] for item in points if item["gantry_angle_deg"] is not None]
-        collimator_angles = [item["collimator_angle_deg"] for item in points if item["collimator_angle_deg"] is not None]
-        couch_angles = [item["couch_angle_deg"] for item in points if item["couch_angle_deg"] is not None]
-        delivery_type = _text(getattr(beam, "TreatmentDeliveryType", "")).upper() or None
-        beam_on_time = _beam_on_time_from_control_points(beam, meterset)
-        beams.append({
-            "beam_number": beam_number,
-            "beam_name": _text(getattr(beam, "BeamName", "")) or f"Beam {beam_number}",
-            "beam_description": _text(getattr(beam, "BeamDescription", "")) or None,
-            "delivery_technique": technique,
-            "is_vmat_arc": is_vmat,
-            "beam_type": beam_type or None,
-            "treatment_delivery_type": delivery_type,
-            "radiation_type": _text(getattr(beam, "RadiationType", "")).upper() or None,
-            "treatment_machine_name": _text(getattr(beam, "TreatmentMachineName", "")) or None,
-            "fraction_group_numbers": [item["fraction_group_number"] for item in references],
-            "meterset_mu": meterset,
-            "beam_dose_gy": beam_dose,
-            "mu_per_gy": mu_per_gy,
-            "nominal_energy_mv": energies[0] if len(energies) == 1 else energies,
-            "dose_rate_mu_per_min": dose_rates[0] if len(dose_rates) == 1 else dose_rates,
-            "control_point_count": _int(getattr(beam, "NumberOfControlPoints", None)) or len(points),
-            "gantry_start_deg": gantry_angles[0] if gantry_angles else None,
-            "gantry_end_deg": gantry_angles[-1] if gantry_angles else None,
-            "gantry_rotation_direction": rotation_direction,
-            "gantry_rotation_deg": rotation,
-            "collimator_start_deg": collimator_angles[0] if collimator_angles else None,
-            "collimator_end_deg": collimator_angles[-1] if collimator_angles else None,
-            "couch_start_deg": couch_angles[0] if couch_angles else None,
-            "couch_end_deg": couch_angles[-1] if couch_angles else None,
-            "delivery_duration_limit_seconds": _float(getattr(beam, "BeamDeliveryDurationLimit", None)),
-            "beam_on_time_seconds": beam_on_time["beam_on_time_seconds"],
-            "beam_on_time_calculation": beam_on_time,
-            # Compatibility alias for pre-1.6.6 exports.
-            "estimated_beam_on_time_seconds": beam_on_time["beam_on_time_seconds"],
-            "fraction_group_values": references,
-        })
+    beams = _beam_records(beams_by_number, references_by_beam)
 
-    for group in fraction_groups:
-        calculated_times: list[float] = []
-        control_point_calculations: list[dict[str, Any]] = []
-        limits: list[float] = []
-        for reference in group["referenced_beams"]:
-            beam = beams_by_number.get(reference["beam_number"])
-            calculation = (
-                _beam_on_time_from_control_points(beam, reference["meterset_mu"])
-                if beam is not None else {
-                    "status": "not_calculated", "beam_on_time_seconds": None,
-                    "reason": "REFERENCED_BEAM_NOT_FOUND", "segments": [], "control_points": [],
-                }
-            )
-            control_point_calculations.append({
-                "beam_number": reference["beam_number"],
-                **calculation,
-            })
-            if calculation["beam_on_time_seconds"] is not None:
-                calculated_times.append(calculation["beam_on_time_seconds"])
-            limit = _float(getattr(beam, "BeamDeliveryDurationLimit", None)) if beam is not None else None
-            if limit is not None:
-                limits.append(limit)
-        reference_count = len(group["referenced_beams"])
-        group["beam_on_time_control_point_calculations"] = control_point_calculations
-        group["beam_on_time_status"] = (
-            "calculated"
-            if reference_count and all(item.get("status") == "calculated" for item in control_point_calculations)
-            else "not_calculated"
-        )
-        group["beam_on_time_seconds_per_fraction"] = (
-            round(sum(calculated_times), 3)
-            if reference_count and len(calculated_times) == reference_count else None
-        )
-        # Compatibility alias for pre-1.6.6 exports.
-        group["estimated_beam_on_time_seconds_per_fraction"] = group["beam_on_time_seconds_per_fraction"]
-        group["delivery_duration_limit_seconds_per_fraction"] = (
-            round(sum(limits), 3) if reference_count and len(limits) == reference_count else None
-        )
+    _attach_group_times(fraction_groups, beams_by_number)
 
     treatment_beams = [
         item for item in beams
@@ -523,3 +399,144 @@ def apply_unambiguous_rtplan_prefill(configuration: Any, evidence: dict[str, Any
         configuration.prescription_context = "complete_plan"
     elif configuration.dose_context == "composite_course":
         configuration.prescription_context = "composite_course"
+
+
+def _fraction_groups(plan):
+    """Index meterset references by beam and retain fraction-group totals."""
+    references_by_beam: dict[int, list[dict[str, Any]]] = {}
+    fraction_groups: list[dict[str, Any]] = []
+    for index, group in enumerate(getattr(plan, "FractionGroupSequence", []), 1):
+        group_number = _int(getattr(group, "FractionGroupNumber", index)) or index
+        fractions = _int(getattr(group, "NumberOfFractionsPlanned", None))
+        group_references: list[dict[str, Any]] = []
+        for reference in getattr(group, "ReferencedBeamSequence", []):
+            beam_number = _int(getattr(reference, "ReferencedBeamNumber", None))
+            if beam_number is None:
+                continue
+            meterset = _float(getattr(reference, "BeamMeterset", None))
+            beam_dose = _float(getattr(reference, "BeamDose", None))
+            record = {
+                "fraction_group_number": group_number,
+                "beam_number": beam_number,
+                "meterset_mu": meterset,
+                "beam_dose_gy": beam_dose,
+                "mu_per_gy": (
+                    round(meterset / beam_dose, 6)
+                    if meterset is not None and beam_dose is not None and beam_dose != 0.0
+                    else None
+                ),
+            }
+            group_references.append(record)
+            references_by_beam.setdefault(beam_number, []).append(record)
+        group_mu = sum(item["meterset_mu"] for item in group_references if item["meterset_mu"] is not None)
+        complete_mu = bool(group_references) and all(item["meterset_mu"] is not None for item in group_references)
+        fraction_groups.append({
+            "fraction_group_number": group_number,
+            "planned_fractions": fractions,
+            "referenced_beam_count": len(group_references),
+            "total_mu_per_fraction": round(group_mu, 6) if complete_mu else None,
+            "total_planned_mu": round(group_mu * fractions, 6) if complete_mu and fractions is not None else None,
+            "referenced_beams": group_references,
+        })
+    return references_by_beam, fraction_groups
+
+
+def _beam_records(beams_by_number, references_by_beam):
+    """Resolve effective control points and timing separately for each beam."""
+    beams: list[dict[str, Any]] = []
+    for beam_number, beam in beams_by_number.items():
+        points = _effective_control_points(beam)
+        directions = [item["gantry_rotation_direction"] for item in points if item["gantry_rotation_direction"]]
+        rotation_direction = next((item for item in directions if item not in {"NONE", ""}), directions[0] if directions else None)
+        rotation = _rotation_degrees(points)
+        rotates = bool(rotation_direction and rotation_direction != "NONE") or bool(rotation and rotation > 0.01)
+        beam_type = _text(getattr(beam, "BeamType", "")).upper()
+        mlc_varies = _mlc_positions_vary(beam)
+        is_vmat = beam_type == "DYNAMIC" and rotates and mlc_varies
+        technique = "VMAT" if is_vmat else "DYNAMIC_ARC" if beam_type == "DYNAMIC" and rotates else beam_type or "UNKNOWN"
+        references = references_by_beam.get(beam_number, [])
+        meterset = _single_value([item["meterset_mu"] for item in references])
+        beam_dose = _single_value([item["beam_dose_gy"] for item in references])
+        mu_per_gy = _single_value([item["mu_per_gy"] for item in references])
+        energies = sorted({item["nominal_energy_mv"] for item in points if item["nominal_energy_mv"] is not None})
+        dose_rates = sorted({item["dose_rate_mu_per_min"] for item in points if item["dose_rate_mu_per_min"] is not None})
+        gantry_angles = [item["gantry_angle_deg"] for item in points if item["gantry_angle_deg"] is not None]
+        collimator_angles = [item["collimator_angle_deg"] for item in points if item["collimator_angle_deg"] is not None]
+        couch_angles = [item["couch_angle_deg"] for item in points if item["couch_angle_deg"] is not None]
+        delivery_type = _text(getattr(beam, "TreatmentDeliveryType", "")).upper() or None
+        beam_on_time = _beam_on_time_from_control_points(beam, meterset)
+        beams.append({
+            "beam_number": beam_number,
+            "beam_name": _text(getattr(beam, "BeamName", "")) or f"Beam {beam_number}",
+            "beam_description": _text(getattr(beam, "BeamDescription", "")) or None,
+            "delivery_technique": technique,
+            "is_vmat_arc": is_vmat,
+            "beam_type": beam_type or None,
+            "treatment_delivery_type": delivery_type,
+            "radiation_type": _text(getattr(beam, "RadiationType", "")).upper() or None,
+            "treatment_machine_name": _text(getattr(beam, "TreatmentMachineName", "")) or None,
+            "fraction_group_numbers": [item["fraction_group_number"] for item in references],
+            "meterset_mu": meterset,
+            "beam_dose_gy": beam_dose,
+            "mu_per_gy": mu_per_gy,
+            "nominal_energy_mv": energies[0] if len(energies) == 1 else energies,
+            "dose_rate_mu_per_min": dose_rates[0] if len(dose_rates) == 1 else dose_rates,
+            "control_point_count": _int(getattr(beam, "NumberOfControlPoints", None)) or len(points),
+            "gantry_start_deg": gantry_angles[0] if gantry_angles else None,
+            "gantry_end_deg": gantry_angles[-1] if gantry_angles else None,
+            "gantry_rotation_direction": rotation_direction,
+            "gantry_rotation_deg": rotation,
+            "collimator_start_deg": collimator_angles[0] if collimator_angles else None,
+            "collimator_end_deg": collimator_angles[-1] if collimator_angles else None,
+            "couch_start_deg": couch_angles[0] if couch_angles else None,
+            "couch_end_deg": couch_angles[-1] if couch_angles else None,
+            "delivery_duration_limit_seconds": _float(getattr(beam, "BeamDeliveryDurationLimit", None)),
+            "beam_on_time_seconds": beam_on_time["beam_on_time_seconds"],
+            "beam_on_time_calculation": beam_on_time,
+            # Compatibility alias for pre-1.6.6 exports.
+            "estimated_beam_on_time_seconds": beam_on_time["beam_on_time_seconds"],
+            "fraction_group_values": references,
+        })
+    return beams
+
+
+def _attach_group_times(fraction_groups, beams_by_number) -> None:
+    """Report timing only where all referenced beams supply the required data."""
+    for group in fraction_groups:
+        calculated_times: list[float] = []
+        control_point_calculations: list[dict[str, Any]] = []
+        limits: list[float] = []
+        for reference in group["referenced_beams"]:
+            beam = beams_by_number.get(reference["beam_number"])
+            calculation = (
+                _beam_on_time_from_control_points(beam, reference["meterset_mu"])
+                if beam is not None else {
+                    "status": "not_calculated", "beam_on_time_seconds": None,
+                    "reason": "REFERENCED_BEAM_NOT_FOUND", "segments": [], "control_points": [],
+                }
+            )
+            control_point_calculations.append({
+                "beam_number": reference["beam_number"],
+                **calculation,
+            })
+            if calculation["beam_on_time_seconds"] is not None:
+                calculated_times.append(calculation["beam_on_time_seconds"])
+            limit = _float(getattr(beam, "BeamDeliveryDurationLimit", None)) if beam is not None else None
+            if limit is not None:
+                limits.append(limit)
+        reference_count = len(group["referenced_beams"])
+        group["beam_on_time_control_point_calculations"] = control_point_calculations
+        group["beam_on_time_status"] = (
+            "calculated"
+            if reference_count and all(item.get("status") == "calculated" for item in control_point_calculations)
+            else "not_calculated"
+        )
+        group["beam_on_time_seconds_per_fraction"] = (
+            round(sum(calculated_times), 3)
+            if reference_count and len(calculated_times) == reference_count else None
+        )
+        # Compatibility alias for pre-1.6.6 exports.
+        group["estimated_beam_on_time_seconds_per_fraction"] = group["beam_on_time_seconds_per_fraction"]
+        group["delivery_duration_limit_seconds_per_fraction"] = (
+            round(sum(limits), 3) if reference_count and len(limits) == reference_count else None
+        )

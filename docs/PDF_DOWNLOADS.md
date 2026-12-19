@@ -4,24 +4,29 @@ Each link downloads one complete document. PDFs are generated from repository Ma
 
 ## Current guides
 
-- [Core Python API (PDF)](pdf/docs/API_REFERENCE.pdf) - `docs/API_REFERENCE.md`
-- [Auxiliary cERT physical-dose resampling (ASCEND 2.4.2) (PDF)](pdf/docs/AUXILIARY_DOSE_RESAMPLING.pdf) - `docs/AUXILIARY_DOSE_RESAMPLING.md`
-- [ASCEND code documentation and interface map (PDF)](pdf/docs/CODE_DOCUMENTATION.pdf) - `docs/CODE_DOCUMENTATION.md`
-- [Contributor workflow policy (PDF)](pdf/docs/CONTRIBUTOR_WORKFLOW.pdf) - `docs/CONTRIBUTOR_WORKFLOW.md`
-- [ASCEND DICOM ingestion v2 (PDF)](pdf/docs/DICOM_INGESTION_V2.pdf) - `docs/DICOM_INGESTION_V2.md`
-- [Eclipse DVH reference import (PDF)](pdf/docs/ECLIPSE_DVH_IMPORT.pdf) - `docs/ECLIPSE_DVH_IMPORT.md`
-- [Formal Eclipse DVH comparison harness (PDF)](pdf/docs/ECLIPSE_DVH_VALIDATION.pdf) - `docs/ECLIPSE_DVH_VALIDATION.md`
-- [ASCEND example cases (PDF)](pdf/docs/EXAMPLE_CASES.pdf) - `docs/EXAMPLE_CASES.md`
+- [Contributor workflow policy (PDF)](pdf/docs/development/CONTRIBUTOR_WORKFLOW.pdf) - `docs/development/CONTRIBUTOR_WORKFLOW.md`
+- [Public repository settings (PDF)](pdf/docs/development/GITHUB_REPOSITORY_SETTINGS.pdf) - `docs/development/GITHUB_REPOSITORY_SETTINGS.md`
+- [ASCEND example cases (PDF)](pdf/docs/getting-started/EXAMPLE_CASES.pdf) - `docs/getting-started/EXAMPLE_CASES.md`
+- [Using ASCEND as a medical physicist (PDF)](pdf/docs/getting-started/MEDICAL_PHYSICIST_GUIDE.pdf) - `docs/getting-started/MEDICAL_PHYSICIST_GUIDE.md`
+- [ASCEND 2.4.4 reviewer guide (PDF)](pdf/docs/getting-started/REVIEWER_GUIDE.pdf) - `docs/getting-started/REVIEWER_GUIDE.md`
+- [Installed-package smoke test (PDF)](pdf/docs/getting-started/SMOKE_TEST.pdf) - `docs/getting-started/SMOKE_TEST.md`
 - [ASCEND (PDF)](pdf/docs/index.pdf) - `docs/index.md`
-- [ASCEND 2.4.2 reviewer guide (PDF)](pdf/docs/JOSS_REVIEWER_GUIDE.pdf) - `docs/JOSS_REVIEWER_GUIDE.md`
-- [Layer 2.1 supporting outputs v4 (PDF)](pdf/docs/LAYER21_SUPPORTING_OUTPUTS.pdf) - `docs/LAYER21_SUPPORTING_OUTPUTS.md`
-- [Layer 2.2 spatial PVDR (PDF)](pdf/docs/LAYER22_SPATIAL_PVDR.pdf) - `docs/LAYER22_SPATIAL_PVDR.md`
-- [ASCEND Layer 3.1: radiobiological response modelling (PDF)](pdf/docs/LAYER31_LQ_BED_EQD2.pdf) - `docs/LAYER31_LQ_BED_EQD2.md`
-- [Layer 3.2 non-local biological reinterpretation (PDF)](pdf/docs/LAYER32_NONLOCAL_EFFECT.pdf) - `docs/LAYER32_NONLOCAL_EFFECT.md`
-- [Using ASCEND as a medical physicist (PDF)](pdf/docs/MEDICAL_PHYSICIST_GUIDE.pdf) - `docs/MEDICAL_PHYSICIST_GUIDE.md`
-- [Scientific kernel reference (PDF)](pdf/docs/SCIENTIFIC_KERNELS.pdf) - `docs/SCIENTIFIC_KERNELS.md`
-- [Installed-package smoke test (PDF)](pdf/docs/SMOKE_TEST.pdf) - `docs/SMOKE_TEST.md`
-- [Validation status and remaining evidence (PDF)](pdf/docs/VALIDATION_STATUS.pdf) - `docs/VALIDATION_STATUS.md`
+- [Core Python API (PDF)](pdf/docs/reference/API_REFERENCE.pdf) - `docs/reference/API_REFERENCE.md`
+- [ASCEND code documentation and interface map (PDF)](pdf/docs/reference/CODE_DOCUMENTATION.pdf) - `docs/reference/CODE_DOCUMENTATION.md`
+- [Layer 2.1 supporting outputs v4 (PDF)](pdf/docs/science/LAYER21_SUPPORTING_OUTPUTS.pdf) - `docs/science/LAYER21_SUPPORTING_OUTPUTS.md`
+- [Layer 2.2 spatial PVDR (PDF)](pdf/docs/science/LAYER22_SPATIAL_PVDR.pdf) - `docs/science/LAYER22_SPATIAL_PVDR.md`
+- [ASCEND Layer 3.1: radiobiological response modelling (PDF)](pdf/docs/science/LAYER31_LQ_BED_EQD2.pdf) - `docs/science/LAYER31_LQ_BED_EQD2.md`
+- [Layer 3.2 non-local biological reinterpretation (PDF)](pdf/docs/science/LAYER32_NONLOCAL_EFFECT.pdf) - `docs/science/LAYER32_NONLOCAL_EFFECT.md`
+- [Scientific kernel reference (PDF)](pdf/docs/science/SCIENTIFIC_KERNELS.pdf) - `docs/science/SCIENTIFIC_KERNELS.md`
+- [Validation status and remaining evidence (PDF)](pdf/docs/science/VALIDATION_STATUS.pdf) - `docs/science/VALIDATION_STATUS.md`
+- [Auxiliary cERT source QA (PDF)](pdf/docs/workflows/AUXILIARY_CERT_SOURCE_QA.pdf) - `docs/workflows/AUXILIARY_CERT_SOURCE_QA.md`
+- [Auxiliary cERT physical-dose resampling (ASCEND 2.4.4) (PDF)](pdf/docs/workflows/AUXILIARY_DOSE_RESAMPLING.pdf) - `docs/workflows/AUXILIARY_DOSE_RESAMPLING.md`
+- [Biological RTSTRUCT workflow (PDF)](pdf/docs/workflows/BIOLOGICAL_RTSTRUCT_WORKFLOW.pdf) - `docs/workflows/BIOLOGICAL_RTSTRUCT_WORKFLOW.md`
+- [ASCEND DICOM ingestion v2 (PDF)](pdf/docs/workflows/DICOM_INGESTION_V2.pdf) - `docs/workflows/DICOM_INGESTION_V2.md`
+- [Eclipse DVH reference import (PDF)](pdf/docs/workflows/ECLIPSE_DVH_IMPORT.pdf) - `docs/workflows/ECLIPSE_DVH_IMPORT.md`
+- [Formal Eclipse DVH comparison harness (PDF)](pdf/docs/workflows/ECLIPSE_DVH_VALIDATION.pdf) - `docs/workflows/ECLIPSE_DVH_VALIDATION.md`
+- [Eclipse Structure-Volume Diagnostics (PDF)](pdf/docs/workflows/ECLIPSE_VOLUME_DIAGNOSTICS.pdf) - `docs/workflows/ECLIPSE_VOLUME_DIAGNOSTICS.md`
+- [Layer 3.1 Spatial Biology Viewer (PDF)](pdf/docs/workflows/LAYER31_SPATIAL_BIOLOGY_VIEWER.pdf) - `docs/workflows/LAYER31_SPATIAL_BIOLOGY_VIEWER.md`
 
 ## Repository files
 

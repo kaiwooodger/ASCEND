@@ -8,7 +8,7 @@ ASCEND case.  The primary Layer 1 result remains the sole anatomical source.
 from __future__ import annotations
 
 import json
-import hashlib
+from ascend.core.hashing import byte_hash, float32_hash, sha256
 import math
 import re
 import shutil
@@ -35,7 +35,7 @@ from ascend.layer1.artifacts import deterministic_npz
 from ascend.layer1.cache import atomic_publish_directory, cleanup_abandoned, make_read_only, temporary_path
 from ascend.models.case import ASCENDCase
 from ascend.models.status import CalculationStatus
-from ascend.validation.provenance import canonical_hash, file_hash, run_id, software_identity
+from ascend.core.provenance import canonical_hash, file_hash, run_id, software_identity
 
 
 COMPONENT_DOSE_SCHEMA_VERSION = "ASCEND-auxiliary-component-dose-v1"
@@ -53,12 +53,7 @@ class ComponentDoseValidationError(ValueError):
 
 def dose_voxel_sha256(dose_gy: np.ndarray) -> str:
     """Hash the physical float32 voxel field, independently of DICOM encoding."""
-    array = np.ascontiguousarray(dose_gy, dtype=np.float32)
-    value = memoryview(array).cast("B")
-    digest = hashlib.sha256()
-    for start in range(0, len(value), 8 * 1024 * 1024):
-        digest.update(value[start:start + 8 * 1024 * 1024])
-    return digest.hexdigest()
+    return float32_hash(dose_gy)
 
 
 def _primary_dose_voxel_sha256(case: ASCENDCase) -> str:
@@ -80,7 +75,7 @@ def _primary_dose_voxel_sha256(case: ASCENDCase) -> str:
             if tuple(shape) != expected_shape or fortran_order or np.dtype(dtype) != np.dtype(np.float32):
                 raise ValueError("Invalid primary dose member")
             remaining = int(np.prod(shape)) * np.dtype(dtype).itemsize
-            digest = hashlib.sha256()
+            digest = sha256()
             while remaining:
                 chunk = stream.read(min(8 * 1024 * 1024, remaining))
                 if not chunk:
@@ -125,7 +120,7 @@ def _selected_module3_mask_union(case: ASCENDCase, shape: tuple[int, ...]) -> tu
             mask = np.asarray(archive[key], dtype=bool)
             if mask.shape != shape:
                 raise ComponentDoseValidationError(f"AUXILIARY_COMPONENT_ROI_SCOPE_MASK_SHAPE_INVALID: {key}")
-            digest = hashlib.sha256(np.ascontiguousarray(mask, dtype=np.uint8).tobytes()).hexdigest()
+            digest = byte_hash(np.ascontiguousarray(mask, dtype=np.uint8))
             expected = (export.get("structures") or {}).get(key, {}).get("mask_sha256")
             if not expected or digest != expected:
                 raise ComponentDoseValidationError(f"AUXILIARY_COMPONENT_ROI_SCOPE_MASK_HASH_INVALID: {key}")
@@ -384,26 +379,9 @@ def validate_auxiliary_component_dose(
 
     expected_patient, dose_patient, plan_patient, primary_patient_mismatch, attestation, patient_identity_status = _validate_patient_identity(case, dose, plan, dose_path, plan_path, allow_primary_patient_id_mismatch, patient_identity_attestation)
     dose_uid, plan_uid, primary_manifest = _validate_source_identity(case, dose, plan, dose_path, plan_path, plan_storage_class_uid)
-    if str(getattr(dose, "DoseType", "")).upper() != "PHYSICAL":
-        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_DOSE_TYPE: DoseType must be PHYSICAL.")
-    summation_type = str(getattr(dose, "DoseSummationType", "")).upper()
-    representation = SUPPORTED_SUMMATION_TYPES.get(summation_type)
-    if representation is None:
-        raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_REPRESENTATION_UNSUPPORTED: DoseSummationType must be PLAN or FRACTION."
-        )
+    summation_type, representation = _dose_representation(dose)
 
-    try:
-        geometry = normalise_rtdose_geometry(dose, validate_pixels=True)
-    except DoseGeometryError as exc:
-        raise ComponentDoseValidationError(str(exc)) from exc
-    serial_geometry = serialise_geometry(geometry)
-    frame_uid = _required_text(dose, "FrameOfReferenceUID", dose_path)
-    plan_frame_uid = str(getattr(plan, "FrameOfReferenceUID", "") or "").strip()
-    if plan_frame_uid and plan_frame_uid != frame_uid:
-        raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_FRAME_MISMATCH: RTPLAN and RTDOSE FrameOfReferenceUID values differ."
-        )
+    geometry, serial_geometry, frame_uid, plan_frame_uid = _validated_source_grid(dose, plan, dose_path)
     source_manifest = {
         "validated_geometry": serial_geometry,
         "dose_grid": {"voxel_spacing_mm": list(map(float, geometry["spacing_zyx_mm"]))},
@@ -509,55 +487,7 @@ def validate_auxiliary_component_dose(
             float(item["dose_gy"]) for item in plan_evidence.get("prescription_candidates", [])
         })
         prescription = prescriptions[0] if len(prescriptions) == 1 else None
-        warnings = []
-        if primary_patient_mismatch:
-            warnings.append(
-                "Primary and auxiliary PatientID values differ; the user explicitly attested that both DICOM "
-                "chains belong to the same patient. Verify this identity outside ASCEND before interpreting results."
-            )
-        if frame_uid_mismatch:
-            if use_resampling:
-                warnings.append(
-                    "Primary LRT and auxiliary cERT FrameOfReferenceUID values differ. The user explicitly "
-                    "attested that both doses use the same CT patient-coordinate system. An identity transform "
-                    "was assumed for this managed cERT intake; no image registration was performed. "
-                    "Independent CT, contour, dose and DVH QA is required before interpretation."
-                )
-            else:
-                warnings.append(
-                    "Primary LRT and auxiliary cERT FrameOfReferenceUID values differ. Only their numerical dose-grid "
-                    "coordinates match; shared patient coordinates are assumed for this auxiliary cERT intake. "
-                    "No registration or resampling was performed."
-                )
-        if use_resampling and resampling_qa is not None:
-            coordinate_context = (
-                "user-attested shared CT patient coordinates"
-                if frame_uid_mismatch else "the same Frame of Reference"
-            )
-            if roi_coverage_scope is not None:
-                warnings.append(
-                    "Auxiliary cERT dose was resampled only for currently selected Module 3 ROIs. "
-                    "Every selected ROI voxel was inside the cERT source grid; exterior primary-grid voxels "
-                    "are unavailable and contain a zero numerical placeholder, not a physical dose. "
-                    "Full-volume biological maps, map export and Layer 3.2 are blocked. "
-                    "Changing the selected ROIs or primary masks invalidates this component. "
-                    "Independent TPS dose and DVH QA is required; clinical validation is not established."
-                )
-            else:
-                warnings.append(
-                    f"Auxiliary cERT dose was explicitly trilinearly resampled onto the primary LRT grid using "
-                    f"{coordinate_context}. "
-                    f"{resampling_qa['extrapolated_target_fraction']:.3%} of target voxels used bounded nearest-edge "
-                    "support (maximum source-face dose "
-                    f"{resampling_qa['maximum_dose_on_touched_source_faces_gy']:.3f} Gy). "
-                    "This research interpolation requires independent patient-specific TPS dose and DVH QA; "
-                    "clinical validation is not established."
-                )
-        if private_varian_plan:
-            warnings.append(
-                "Auxiliary RTPLAN uses Varian private RT Plan Storage with validated MLCX1/MLCX2 dual-layer "
-                "photon semantics; results remain provisional."
-            )
+        warnings = _component_warnings(primary_patient_mismatch, frame_uid_mismatch, use_resampling, resampling_qa, roi_coverage_scope, private_varian_plan)
         has_warnings = bool(warnings)
         result_path = destination / "component_dose_result.json"
         payload = {
@@ -853,3 +783,86 @@ def _decode_auxiliary_dose(case: ASCENDCase, dose: Any, geometry: dict[str, Any]
             "AUXILIARY_COMPONENT_PRIMARY_DOSE_REUSED: cERT and LRT physical dose voxel hashes are identical."
         )
     return dose_gy, source_voxel_hash, primary_voxel_hash
+
+
+def _dose_representation(dose):
+    """Require physical dose with a supported plan or fraction representation."""
+    if str(getattr(dose, "DoseType", "")).upper() != "PHYSICAL":
+        raise ComponentDoseValidationError("AUXILIARY_COMPONENT_DOSE_TYPE: DoseType must be PHYSICAL.")
+    summation_type = str(getattr(dose, "DoseSummationType", "")).upper()
+    representation = SUPPORTED_SUMMATION_TYPES.get(summation_type)
+    if representation is None:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_REPRESENTATION_UNSUPPORTED: DoseSummationType must be PLAN or FRACTION."
+        )
+    return summation_type, representation
+
+
+def _validated_source_grid(dose, plan, dose_path):
+    """Check pixel geometry and reject inconsistent plan and dose frames."""
+    try:
+        geometry = normalise_rtdose_geometry(dose, validate_pixels=True)
+    except DoseGeometryError as exc:
+        raise ComponentDoseValidationError(str(exc)) from exc
+    serial_geometry = serialise_geometry(geometry)
+    frame_uid = _required_text(dose, "FrameOfReferenceUID", dose_path)
+    plan_frame_uid = str(getattr(plan, "FrameOfReferenceUID", "") or "").strip()
+    if plan_frame_uid and plan_frame_uid != frame_uid:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_FRAME_MISMATCH: RTPLAN and RTDOSE FrameOfReferenceUID values differ."
+        )
+    return geometry, serial_geometry, frame_uid, plan_frame_uid
+
+
+def _component_warnings(primary_patient_mismatch, frame_uid_mismatch, use_resampling, resampling_qa, roi_coverage_scope, private_varian_plan):
+    """Preserve explicit identity, interpolation and limited-coverage cautions."""
+    warnings = []
+    if primary_patient_mismatch:
+        warnings.append(
+            "Primary and auxiliary PatientID values differ; the user explicitly attested that both DICOM "
+            "chains belong to the same patient. Verify this identity outside ASCEND before interpreting results."
+        )
+    if frame_uid_mismatch:
+        if use_resampling:
+            warnings.append(
+                "Primary LRT and auxiliary cERT FrameOfReferenceUID values differ. The user explicitly "
+                "attested that both doses use the same CT patient-coordinate system. An identity transform "
+                "was assumed for this managed cERT intake; no image registration was performed. "
+                "Independent CT, contour, dose and DVH QA is required before interpretation."
+            )
+        else:
+            warnings.append(
+                "Primary LRT and auxiliary cERT FrameOfReferenceUID values differ. Only their numerical dose-grid "
+                "coordinates match; shared patient coordinates are assumed for this auxiliary cERT intake. "
+                "No registration or resampling was performed."
+            )
+    if use_resampling and resampling_qa is not None:
+        coordinate_context = (
+            "user-attested shared CT patient coordinates"
+            if frame_uid_mismatch else "the same Frame of Reference"
+        )
+        if roi_coverage_scope is not None:
+            warnings.append(
+                "Auxiliary cERT dose was resampled only for currently selected Module 3 ROIs. "
+                "Every selected ROI voxel was inside the cERT source grid; exterior primary-grid voxels "
+                "are unavailable and contain a zero numerical placeholder, not a physical dose. "
+                "Full-volume biological maps, map export and Layer 3.2 are blocked. "
+                "Changing the selected ROIs or primary masks invalidates this component. "
+                "Independent TPS dose and DVH QA is required; clinical validation is not established."
+            )
+        else:
+            warnings.append(
+                f"Auxiliary cERT dose was explicitly trilinearly resampled onto the primary LRT grid using "
+                f"{coordinate_context}. "
+                f"{resampling_qa['extrapolated_target_fraction']:.3%} of target voxels used bounded nearest-edge "
+                "support (maximum source-face dose "
+                f"{resampling_qa['maximum_dose_on_touched_source_faces_gy']:.3f} Gy). "
+                "This research interpolation requires independent patient-specific TPS dose and DVH QA; "
+                "clinical validation is not established."
+            )
+    if private_varian_plan:
+        warnings.append(
+            "Auxiliary RTPLAN uses Varian private RT Plan Storage with validated MLCX1/MLCX2 dual-layer "
+            "photon semantics; results remain provisional."
+        )
+    return warnings

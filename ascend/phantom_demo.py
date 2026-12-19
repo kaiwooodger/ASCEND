@@ -5,18 +5,15 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from collections.abc import Callable
+from contextlib import contextmanager
+from http.client import HTTPSConnection
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-from urllib.request import urlopen
 from zipfile import ZipFile
 
-
 DATA_COMMIT = "b1f03775cd611ae509e0bc5fa64237e5c3b0d03b"
-BASE_URL = (
-    "https://raw.githubusercontent.com/kaiwooodger/ASCEND/"
-    f"{DATA_COMMIT}/phantom-demo"
-)
 ARCHIVE_SHA256 = "d02f052d4ac856db0e41ca739f4e5bfc64e1d0320bda8f6cbc9116d4a2df4eb6"
 
 
@@ -49,12 +46,30 @@ def download_phantom(destination: Path, progress: Callable[[str], None] | None =
     return destination
 
 
+@contextmanager
+def _open_part(name: str, timeout: int):
+    """Allow only pinned GitHub paths and reject redirects and non-HTTPS sources."""
+    if not re.fullmatch(r"parts-manifest\.json|part[0-9]+", name):
+        raise ValueError("Invalid phantom part name")
+    connection = HTTPSConnection("raw.githubusercontent.com", timeout=timeout)
+    try:
+        connection.request("GET", f"/kaiwooodger/ASCEND/{DATA_COMMIT}/phantom-demo/{name}")
+        with connection.getresponse() as response:
+            if response.status != 200:
+                raise OSError(f"Phantom download failed with HTTP {response.status}")
+            yield response
+    finally:
+        connection.close()
+
+
 def _download_archive(directory: Path, progress: Callable[[str], None] | None) -> Path:
     """Fetch and verify the manifest, its parts, and the assembled archive."""
-    with urlopen(f"{BASE_URL}/parts-manifest.json", timeout=60) as response:
+    with _open_part("parts-manifest.json", timeout=60) as response:
         manifest = json.load(response)
     if manifest["sha256"] != ARCHIVE_SHA256:
         raise ValueError("Phantom demo manifest does not match the expected archive")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+\.zip", manifest["archive"]):
+        raise ValueError("Invalid phantom archive name")
     archive = directory / manifest["archive"]
     total_hash = hashlib.sha256()
     with archive.open("wb") as output:
@@ -63,7 +78,7 @@ def _download_archive(directory: Path, progress: Callable[[str], None] | None) -
             size = 0
             if progress is not None:
                 progress(f"Downloading {part['name']}...")
-            with urlopen(f"{BASE_URL}/{part['name']}", timeout=120) as response:
+            with _open_part(part["name"], timeout=120) as response:
                 while chunk := response.read(1024 * 1024):
                     output.write(chunk)
                     part_hash.update(chunk)
