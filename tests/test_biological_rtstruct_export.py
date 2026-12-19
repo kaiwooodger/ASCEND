@@ -208,7 +208,7 @@ def test_failed_readback_validation_does_not_publish_partial_package(monkeypatch
         def reject_readback(*_args: object, **_kwargs: object) -> None:
             raise ValueError("synthetic readback rejection")
 
-        monkeypatch.setattr("ascend.dicom.biological_rtstruct.validate_selected_contours", reject_readback)
+        monkeypatch.setattr("ascend.app.biological_rtstruct.validate_selected_contours", reject_readback)
         with pytest.raises(ValueError, match="synthetic readback rejection"):
             export_biological_rtstruct(case, destination, "layer31_mlq_effect", [10.0])
         assert not destination.exists()

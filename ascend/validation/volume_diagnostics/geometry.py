@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from decimal import Decimal, InvalidOperation
-import hashlib
+from ascend.core.hashing import byte_hash
 import math
 import re
 from typing import Any, Iterable
@@ -49,7 +49,7 @@ class DiagnosticConclusion:
 def array_hash(mask: np.ndarray) -> str:
     """Handle array hash for the enclosing ASCEND workflow."""
     value = np.ascontiguousarray(np.asarray(mask, dtype=np.uint8))
-    return hashlib.sha256(value.tobytes()).hexdigest()
+    return byte_hash(value.tobytes())
 
 
 def _relative_difference(numerator: float, denominator: float) -> float | None:

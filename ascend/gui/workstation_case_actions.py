@@ -11,8 +11,8 @@ from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from ascend.app.controller import ApplicationController
-from ascend.layer1.component_dose import find_referenced_rtplan_in_dose_directory
-from ascend.layer1.component_dose import ComponentDoseValidationError, auxiliary_grid_differences
+from ascend.app.auxiliary_dose import find_referenced_rtplan_in_dose_directory
+from ascend.app.auxiliary_dose import ComponentDoseValidationError, auxiliary_grid_differences
 from ascend.models.case import ASCENDCase
 
 

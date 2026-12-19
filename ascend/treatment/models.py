@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, fields
-import hashlib
+from ascend.core.hashing import byte_hash
 import json
 import math
 from types import MappingProxyType
@@ -167,7 +167,7 @@ class TreatmentContext:
     def context_hash(self) -> str:
         """Return a deterministic content hash for downstream provenance."""
         encoded = json.dumps(self.to_dict(include_hash=False), sort_keys=True, separators=(",", ":"), default=str).encode()
-        return hashlib.sha256(encoded).hexdigest()
+        return byte_hash(encoded)
 
     def to_dict(self, include_hash: bool = True) -> dict[str, Any]:
         """Return a JSON-serializable representation of this record."""

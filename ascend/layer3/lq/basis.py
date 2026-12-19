@@ -1,8 +1,15 @@
 """Construction and caching of the validated voxelwise Layer 3.1 P/Q biological basis."""
 
+# P = Σ m_f d_f (Gy), Q = Σ m_f d_f² (Gy²) for event multiplicity m_f. All nonnegative
+# [z,y,x] fields share a validated grid. Q = D²/n applies only to n identical
+# fractions of total dose D. Preserve float32 reduction order and the distinction
+# between integrated and sequential delivery.
+# Method and tests: docs/science/SCIENTIFIC_KERNELS.md. Software and verification
+# references in paper.bib: ascend2026, ascendvalidation.
+
 from __future__ import annotations
 
-import hashlib
+from ascend.core.hashing import float32_hash
 import json
 import math
 from pathlib import Path
@@ -19,7 +26,7 @@ from ascend.layer1.component_dose import (
     load_auxiliary_component_dose,
     same_numeric_dose_grid,
 )
-from ascend.validation.provenance import canonical_hash, file_hash
+from ascend.core.provenance import canonical_hash, file_hash
 
 from .models import (
     FUNDAMENTAL_PQ_MODEL,
@@ -139,23 +146,13 @@ def _load_component_metadata(
 
 
 def _basis_hash(p_map: np.ndarray, q_map: np.ndarray, metadata_hash: str) -> str:
-    digest = hashlib.sha256(metadata_hash.encode("ascii"))
-    for array in (p_map, q_map):
-        contiguous = np.ascontiguousarray(array, dtype=np.float32).view(np.uint8).reshape(-1)
-        view = memoryview(contiguous)
-        for start in range(0, contiguous.size, 8 * 1024 * 1024):
-            digest.update(view[start:start + 8 * 1024 * 1024])
-    return digest.hexdigest()
+    """Bind the P and Q byte streams to the same metadata in that order."""
+    return float32_hash(p_map, q_map, prefix=metadata_hash.encode("ascii"))
 
 
 def array_sha256(array: np.ndarray) -> str:
-    """Hash a float32 array in bounded chunks without creating a bytes copy."""
-    digest = hashlib.sha256()
-    contiguous = np.ascontiguousarray(array, dtype=np.float32).view(np.uint8).reshape(-1)
-    view = memoryview(contiguous)
-    for start in range(0, contiguous.size, 8 * 1024 * 1024):
-        digest.update(view[start:start + 8 * 1024 * 1024])
-    return digest.hexdigest()
+    """Hash a float32 array without a metadata prefix."""
+    return float32_hash(array)
 
 
 def _cache_directory(case_root: Path, key: str) -> Path:
@@ -314,126 +311,8 @@ def build_basis(
         *(fraction_history.warnings if fraction_history is not None else ()),
     )))
     try:
-        prepared: list[dict[str, Any]] = []
-        reference_geometry: dict[str, Any] | None = None
-        geometry_identity = ""
-        source_hashes: dict[str, str] = {}
-        evidence: list[ComponentEvidence] = []
-        history: list[ROIInstance] = []
-        key_components: list[dict[str, Any]] = []
-
-        for component in components:
-            component_id = str(component.get("component_id") or "").strip()
-            if not component_id:
-                raise LQBasisError("missing_treatment_component_identity")
-            fraction_paths = list(component.get("fraction_layer1_result_paths") or [])
-            method = str(component.get("fraction_dose_model") or (
-                "explicit_fraction_doses" if fraction_paths else "identical_fractions"
-            ))
-            path_values = fraction_paths or [
-                component.get("component_dose_result_path") or component.get("layer1_result_path")
-            ]
-            if method not in {"identical_fractions", "explicit_fraction_doses"}:
-                raise LQBasisError("unsupported_fraction_dose_model")
-            if method == "identical_fractions" and len(path_values) != 1:
-                raise LQBasisError("ambiguous_component_dose_history")
-            source_records: list[dict[str, Any]] = []
-            for source_index, path_value in enumerate(path_values, 1):
-                if fraction_history is None:
-                    path, manifest, dose, geometry, source_kind = _load_component(path_value)
-                    source_shape = tuple(dose.shape)
-                else:
-                    path, manifest, source_shape, geometry, source_kind = _load_component_metadata(path_value)
-                this_identity = canonical_hash(geometry)
-                if reference_geometry is None:
-                    reference_geometry = geometry
-                    geometry_identity = this_identity
-                elif this_identity != geometry_identity:
-                    if not (
-                        source_kind == "auxiliary_component"
-                        and manifest.get("frame_uid_assumption_applied") is True
-                        and same_numeric_dose_grid(reference_geometry, geometry)
-                    ):
-                        raise LQBasisError("incompatible_component_dose_geometry")
-                result_sha = file_hash(path)
-                dose_record = manifest.get("validated_native_dose", {})
-                component_export = manifest.get("component_dose_export", {})
-                dose_sha = str(
-                    component_export.get("sha256")
-                    or dose_record.get("sha256")
-                    or manifest.get("input_file_hashes", {}).get("rtdose")
-                    or ""
-                )
-                source_records.append({
-                    "path": path,
-                    "manifest": manifest,
-                    "shape": source_shape,
-                    "source_kind": source_kind,
-                    "result_sha": result_sha,
-                    "dose_sha": dose_sha,
-                    "dose_uid": str(manifest.get("rtdose_uid") or ""),
-                })
-                timepoint = str(component.get("timepoint") or (
-                    f"fraction_{source_index:03d}" if method == "explicit_fraction_doses" else "component_reference"
-                ))
-                if source_kind == "layer1":
-                    history.extend(_roi_history(manifest, component_id, timepoint, geometry_identity, result_sha))
-                if fraction_history is None:
-                    del dose
-
-            if method == "explicit_fraction_doses":
-                fraction_count = len(source_records)
-                if component.get("fraction_count") is not None:
-                    configured_count = _positive_integer(
-                        component.get("fraction_count"), "missing_component_fractionation", "invalid_component_fractionation"
-                    )
-                    if configured_count != fraction_count:
-                        raise LQBasisError("conflicting_fractionation_metadata")
-                accumulation_method = "explicit_validated_fraction_doses"
-            else:
-                fraction_count = _component_fraction(component, source_records[0]["manifest"])
-                accumulation_method = "identical_fraction_component_total_shortcut"
-
-            primary = source_records[0]
-            combined_dose_sha = canonical_hash([item["dose_sha"] for item in source_records])
-            combined_result_sha = canonical_hash([item["result_sha"] for item in source_records])
-            prescription = component.get(
-                "prescription_gy", primary["manifest"].get("fractionation", {}).get("prescription_dose_gy")
-            )
-            item = ComponentEvidence(
-                component_id=component_id,
-                dose_uid=primary["dose_uid"],
-                plan_uid=primary["manifest"].get("rtplan_uid"),
-                fraction_count=fraction_count,
-                prescription_gy=float(prescription) if prescription is not None else None,
-                prescription_source=str(component.get("source") or primary["manifest"].get("fractionation", {}).get("fractionation_source") or "unknown"),
-                dose_sha256=combined_dose_sha,
-                layer1_result_sha256=combined_result_sha,
-                layer1_result_path=str(primary["path"]),
-                geometry_hash=geometry_identity,
-                treatment_component_type=str(component.get("component_type") or primary["manifest"].get("treatment_component") or "unknown"),
-                accumulation_method=accumulation_method,
-                fraction_dose_uids=tuple(record["dose_uid"] for record in source_records),
-                fraction_dose_sha256=tuple(record["dose_sha"] for record in source_records),
-                timepoint=str(component.get("timepoint") or "unspecified"),
-            )
-            evidence.append(item)
-            for index, record in enumerate(source_records, 1):
-                source_hashes[f"{component_id}:dose:{index}"] = record["dose_sha"]
-                source_hashes[f"{component_id}:layer1:{index}"] = record["result_sha"]
-            prepared.append({"component": component, "method": method, "sources": source_records, "fraction_count": fraction_count})
-            key_components.append({
-                "component_id": item.component_id,
-                "dose_uids": list(item.fraction_dose_uids),
-                "dose_hashes": list(item.fraction_dose_sha256),
-                "layer1_result_hashes": [record["result_sha"] for record in source_records],
-                "fraction_count": item.fraction_count,
-                "accumulation_method": accumulation_method,
-                "geometry_hash": item.geometry_hash,
-            })
-
-        if reference_geometry is None:
-            raise LQBasisError("missing_validated_component_geometry")
+        # 1. Record each source before considering a cached result.
+        prepared, reference_geometry, geometry_identity, source_hashes, evidence, history, key_components = _prepare_basis_components(components, fraction_history)
         key_payload = {
             "cache_schema_version": LQ_CACHE_SCHEMA_VERSION,
             "algorithm_version": LQ_ALGORITHM_VERSION,
@@ -449,46 +328,14 @@ def build_basis(
                 "component_shortcut_compatibility_engine"
             ),
         }
+        # 2. A changed event history invalidates even a geometrically identical cache.
         key = canonical_hash(key_payload)
         cached = _load_cache(case_root, key, key_payload)
         if cached is not None:
             return BasisBuildResult("completed_with_warnings", "provisional", None, warnings, cached)
 
-        shape = tuple(reference_geometry["shape"])
-        p_map = np.zeros(shape, dtype=np.float32)
-        q_map = np.zeros(shape, dtype=np.float32)
-        # Fundamental model: P(x)=sum_f d_f(x), Q(x)=sum_f d_f(x)^2.
-        # For n identical fractions supplied as total dose D, the exact shortcut
-        # is P_k=D and Q_k=D^2/n; explicit fraction doses use the direct sum.
-        if fraction_history is not None:
-            for event in fraction_history.events:
-                dose = np.asarray(event.combined_fraction_dose_field, dtype=np.float32)
-                dose_flat = dose.reshape(-1)
-                p_flat = p_map.reshape(-1)
-                q_flat = q_map.reshape(-1)
-                for start in range(0, dose_flat.size, 1_000_000):
-                    stop = min(start + 1_000_000, dose_flat.size)
-                    values = dose_flat[start:stop]
-                    p_flat[start:stop] += values * event.multiplicity
-                    q_flat[start:stop] += np.square(values, dtype=np.float32) * event.multiplicity
-        else:
-            for prepared_component in prepared:
-                if prepared_component["method"] == "explicit_fraction_doses":
-                    for source in prepared_component["sources"]:
-                        _path, _manifest, dose, _geometry, _source_kind = _load_component(source["path"])
-                        np.add(p_map, dose, out=p_map, casting="unsafe")
-                        np.add(q_map, np.square(dose, dtype=np.float32), out=q_map)
-                        del dose
-                else:
-                    source = prepared_component["sources"][0]
-                    _path, _manifest, dose, _geometry, _source_kind = _load_component(source["path"])
-                    np.add(p_map, dose, out=p_map, casting="unsafe")
-                    np.add(
-                        q_map,
-                        np.square(dose, dtype=np.float32) / float(prepared_component["fraction_count"]),
-                        out=q_map,
-                    )
-                    del dose
+        # 3. Accumulate only on a cache miss, then bind both arrays to the evidence.
+        shape, p_map, q_map = _accumulate_pq(reference_geometry, fraction_history, prepared)
 
         metadata_hash = canonical_hash({
             "key_payload": key_payload,
@@ -539,3 +386,168 @@ def build_basis(
         return BasisBuildResult("completed_with_warnings", "provisional", None, warnings, basis)
     except LQBasisError as exc:
         return BasisBuildResult("blocked", "not_interpretable", str(exc), warnings, None)
+
+
+def _prepare_basis_components(components, fraction_history):
+    """Verify component metadata and common geometry before cache lookup."""
+    prepared: list[dict[str, Any]] = []
+    reference_geometry: dict[str, Any] | None = None
+    geometry_identity = ""
+    source_hashes: dict[str, str] = {}
+    evidence: list[ComponentEvidence] = []
+    history: list[ROIInstance] = []
+    key_components: list[dict[str, Any]] = []
+
+    for component in components:
+        component_id = str(component.get("component_id") or "").strip()
+        if not component_id:
+            raise LQBasisError("missing_treatment_component_identity")
+        fraction_paths = list(component.get("fraction_layer1_result_paths") or [])
+        method = str(component.get("fraction_dose_model") or (
+            "explicit_fraction_doses" if fraction_paths else "identical_fractions"
+        ))
+        path_values = fraction_paths or [
+            component.get("component_dose_result_path") or component.get("layer1_result_path")
+        ]
+        if method not in {"identical_fractions", "explicit_fraction_doses"}:
+            raise LQBasisError("unsupported_fraction_dose_model")
+        if method == "identical_fractions" and len(path_values) != 1:
+            raise LQBasisError("ambiguous_component_dose_history")
+        source_records: list[dict[str, Any]] = []
+        for source_index, path_value in enumerate(path_values, 1):
+            if fraction_history is None:
+                path, manifest, dose, geometry, source_kind = _load_component(path_value)
+                source_shape = tuple(dose.shape)
+            else:
+                path, manifest, source_shape, geometry, source_kind = _load_component_metadata(path_value)
+            this_identity = canonical_hash(geometry)
+            if reference_geometry is None:
+                reference_geometry = geometry
+                geometry_identity = this_identity
+            elif this_identity != geometry_identity:
+                if not (
+                    source_kind == "auxiliary_component"
+                    and manifest.get("frame_uid_assumption_applied") is True
+                    and same_numeric_dose_grid(reference_geometry, geometry)
+                ):
+                    raise LQBasisError("incompatible_component_dose_geometry")
+            result_sha = file_hash(path)
+            dose_record = manifest.get("validated_native_dose", {})
+            component_export = manifest.get("component_dose_export", {})
+            dose_sha = str(
+                component_export.get("sha256")
+                or dose_record.get("sha256")
+                or manifest.get("input_file_hashes", {}).get("rtdose")
+                or ""
+            )
+            source_records.append({
+                "path": path,
+                "manifest": manifest,
+                "shape": source_shape,
+                "source_kind": source_kind,
+                "result_sha": result_sha,
+                "dose_sha": dose_sha,
+                "dose_uid": str(manifest.get("rtdose_uid") or ""),
+            })
+            timepoint = str(component.get("timepoint") or (
+                f"fraction_{source_index:03d}" if method == "explicit_fraction_doses" else "component_reference"
+            ))
+            if source_kind == "layer1":
+                history.extend(_roi_history(manifest, component_id, timepoint, geometry_identity, result_sha))
+            if fraction_history is None:
+                del dose
+
+        if method == "explicit_fraction_doses":
+            fraction_count = len(source_records)
+            if component.get("fraction_count") is not None:
+                configured_count = _positive_integer(
+                    component.get("fraction_count"), "missing_component_fractionation", "invalid_component_fractionation"
+                )
+                if configured_count != fraction_count:
+                    raise LQBasisError("conflicting_fractionation_metadata")
+            accumulation_method = "explicit_validated_fraction_doses"
+        else:
+            fraction_count = _component_fraction(component, source_records[0]["manifest"])
+            accumulation_method = "identical_fraction_component_total_shortcut"
+
+        primary = source_records[0]
+        combined_dose_sha = canonical_hash([item["dose_sha"] for item in source_records])
+        combined_result_sha = canonical_hash([item["result_sha"] for item in source_records])
+        prescription = component.get(
+            "prescription_gy", primary["manifest"].get("fractionation", {}).get("prescription_dose_gy")
+        )
+        item = ComponentEvidence(
+            component_id=component_id,
+            dose_uid=primary["dose_uid"],
+            plan_uid=primary["manifest"].get("rtplan_uid"),
+            fraction_count=fraction_count,
+            prescription_gy=float(prescription) if prescription is not None else None,
+            prescription_source=str(component.get("source") or primary["manifest"].get("fractionation", {}).get("fractionation_source") or "unknown"),
+            dose_sha256=combined_dose_sha,
+            layer1_result_sha256=combined_result_sha,
+            layer1_result_path=str(primary["path"]),
+            geometry_hash=geometry_identity,
+            treatment_component_type=str(component.get("component_type") or primary["manifest"].get("treatment_component") or "unknown"),
+            accumulation_method=accumulation_method,
+            fraction_dose_uids=tuple(record["dose_uid"] for record in source_records),
+            fraction_dose_sha256=tuple(record["dose_sha"] for record in source_records),
+            timepoint=str(component.get("timepoint") or "unspecified"),
+        )
+        evidence.append(item)
+        for index, record in enumerate(source_records, 1):
+            source_hashes[f"{component_id}:dose:{index}"] = record["dose_sha"]
+            source_hashes[f"{component_id}:layer1:{index}"] = record["result_sha"]
+        prepared.append({"component": component, "method": method, "sources": source_records, "fraction_count": fraction_count})
+        key_components.append({
+            "component_id": item.component_id,
+            "dose_uids": list(item.fraction_dose_uids),
+            "dose_hashes": list(item.fraction_dose_sha256),
+            "layer1_result_hashes": [record["result_sha"] for record in source_records],
+            "fraction_count": item.fraction_count,
+            "accumulation_method": accumulation_method,
+            "geometry_hash": item.geometry_hash,
+        })
+
+    if reference_geometry is None:
+        raise LQBasisError("missing_validated_component_geometry")
+    return prepared, reference_geometry, geometry_identity, source_hashes, evidence, history, key_components
+
+
+def _accumulate_pq(reference_geometry, fraction_history, prepared):
+    """Accumulate dose and squared dose in the original float32 event order."""
+    shape = tuple(reference_geometry["shape"])
+    p_map = np.zeros(shape, dtype=np.float32)
+    q_map = np.zeros(shape, dtype=np.float32)
+    # Fundamental model: P(x)=sum_f d_f(x), Q(x)=sum_f d_f(x)^2.
+    # For n identical fractions supplied as total dose D, the exact shortcut
+    # is P_k=D and Q_k=D^2/n; explicit fraction doses use the direct sum.
+    if fraction_history is not None:
+        for event in fraction_history.events:
+            dose = np.asarray(event.combined_fraction_dose_field, dtype=np.float32)
+            dose_flat = dose.reshape(-1)
+            p_flat = p_map.reshape(-1)
+            q_flat = q_map.reshape(-1)
+            for start in range(0, dose_flat.size, 1_000_000):
+                stop = min(start + 1_000_000, dose_flat.size)
+                values = dose_flat[start:stop]
+                p_flat[start:stop] += values * event.multiplicity
+                q_flat[start:stop] += np.square(values, dtype=np.float32) * event.multiplicity
+    else:
+        for prepared_component in prepared:
+            if prepared_component["method"] == "explicit_fraction_doses":
+                for source in prepared_component["sources"]:
+                    _path, _manifest, dose, _geometry, _source_kind = _load_component(source["path"])
+                    np.add(p_map, dose, out=p_map, casting="unsafe")
+                    np.add(q_map, np.square(dose, dtype=np.float32), out=q_map)
+                    del dose
+            else:
+                source = prepared_component["sources"][0]
+                _path, _manifest, dose, _geometry, _source_kind = _load_component(source["path"])
+                np.add(p_map, dose, out=p_map, casting="unsafe")
+                np.add(
+                    q_map,
+                    np.square(dose, dtype=np.float32) / float(prepared_component["fraction_count"]),
+                    out=q_map,
+                )
+                del dose
+    return shape, p_map, q_map

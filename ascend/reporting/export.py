@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ascend.models.case import ASCENDCase
 from ascend.reporting.eligibility import COMPLETED_STATES, require_current_result
-from ascend.validation.provenance import software_identity
+from ascend.core.provenance import software_identity
 from ascend.workflow.preferences import normalise_vertex_records, selected_supporting_outputs
 
 

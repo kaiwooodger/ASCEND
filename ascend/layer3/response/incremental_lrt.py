@@ -9,7 +9,7 @@ import numpy as np
 from scipy.special import logsumexp
 
 from ascend.layer3.history import FractionEvent, FractionHistory
-from ascend.validation.provenance import canonical_hash
+from ascend.core.provenance import canonical_hash
 
 from .course import _event_delivery_times
 from .mlq import mlq_effect
@@ -163,6 +163,36 @@ def compare_incremental_lrt(
             "interpretation": "Physical T_L coverage on the primary validated mask; not an independently validated Module 2 composite DVH.",
         }
         coverage_reason = None
+    result = _comparison_measures(log_cert_sf, log_combined_sf, cert_events, lrt_events, cert_statistics, combined_statistics)
+    result.update({
+        "peripheral_target_coverage": coverage,
+        "peripheral_target_coverage_reason": coverage_reason,
+        "provenance": {
+            "fraction_history_hash": history.history_hash,
+            "tumour_result_id": tumour_state["result"].get("result_id"),
+            "tumour_parameter_hash": parameters["parameter_hash"],
+            "gtv_mask_hash": tumour_state["result"].get("mask_hash"),
+            "cert_dose_uids": sorted(cert_dose_uids), "lrt_dose_uids": sorted(lrt_dose_uids),
+            "cert_fraction_dose_hashes": sorted(cert_fraction_hashes),
+            "lrt_fraction_dose_hashes": sorted(lrt_fraction_hashes),
+            "cert_plan_uids": sorted(cert_plan_uids), "lrt_plan_uids": sorted(lrt_plan_uids),
+            "delivery_time_provenance": delivery_evidence,
+            "geometry_reference": history.geometry_reference,
+            "input_hash": canonical_hash({
+                "history": history.history_hash, "parameter": parameters["parameter_hash"],
+                "mask": tumour_state["result"].get("mask_hash"), "enabled": True,
+            }),
+        },
+        "limitations": [
+            "research_model", "counterfactual_not_observed_course", "not_tcp",
+            "not_clinical_benefit", "not_patient_specific_radiosensitivity",
+        ],
+    })
+    return result
+
+
+def _comparison_measures(log_cert_sf, log_combined_sf, cert_events, lrt_events, cert_statistics, combined_statistics):
+    """Report both arms from log survival, retaining precision for small differences."""
     cert_sf = float(math.exp(max(log_cert_sf, math.log(np.finfo(np.float64).tiny))))
     combined_sf = float(math.exp(max(log_combined_sf, math.log(np.finfo(np.float64).tiny))))
     result = {
@@ -197,27 +227,5 @@ def compare_incremental_lrt(
                 _dose_summary(combined_statistics)["dose_mean_gy"] - _dose_summary(cert_statistics)["dose_mean_gy"]
             ),
         },
-        "peripheral_target_coverage": coverage,
-        "peripheral_target_coverage_reason": coverage_reason,
-        "provenance": {
-            "fraction_history_hash": history.history_hash,
-            "tumour_result_id": tumour_state["result"].get("result_id"),
-            "tumour_parameter_hash": parameters["parameter_hash"],
-            "gtv_mask_hash": tumour_state["result"].get("mask_hash"),
-            "cert_dose_uids": sorted(cert_dose_uids), "lrt_dose_uids": sorted(lrt_dose_uids),
-            "cert_fraction_dose_hashes": sorted(cert_fraction_hashes),
-            "lrt_fraction_dose_hashes": sorted(lrt_fraction_hashes),
-            "cert_plan_uids": sorted(cert_plan_uids), "lrt_plan_uids": sorted(lrt_plan_uids),
-            "delivery_time_provenance": delivery_evidence,
-            "geometry_reference": history.geometry_reference,
-            "input_hash": canonical_hash({
-                "history": history.history_hash, "parameter": parameters["parameter_hash"],
-                "mask": tumour_state["result"].get("mask_hash"), "enabled": True,
-            }),
-        },
-        "limitations": [
-            "research_model", "counterfactual_not_observed_course", "not_tcp",
-            "not_clinical_benefit", "not_patient_specific_radiosensitivity",
-        ],
     }
     return result

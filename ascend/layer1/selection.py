@@ -9,7 +9,7 @@ from typing import Any
 from ascend.dicom.roi import identity_key, inventory as roi_inventory
 from ascend.models.config import CaseConfiguration
 from ascend.scientific.legacy import layer1_validated as validated
-from ascend.validation.dvh_eligibility import verified_identity_keys
+from ascend.core.dvh_eligibility import verified_identity_keys
 
 
 def selected_roi_reasons(configuration: CaseConfiguration, rtstruct_uid: str) -> dict[int, list[str]]:

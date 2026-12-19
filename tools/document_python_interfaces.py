@@ -43,7 +43,6 @@ MODULE_DESCRIPTIONS = {
     "parameters": "Validation and parsing of Layer 3.1 tissue parameters and sensitivity sweeps.",
     "reporting": "Deterministic rendering of stored ASCEND results into human-readable artifacts.",
     "validation": "Independent computational verification helpers for the enclosing analysis layer.",
-    "placeholders": "Explicit non-implemented interfaces reserved for future biological modelling layers.",
     "case": "Persistent ASCEND case and layer-run records with relocation-safe serialization.",
     "config": "Validated user and DICOM-derived configuration contracts for an ASCEND case.",
     "status": "Canonical calculation, interpretation, applicability, and severity states.",

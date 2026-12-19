@@ -1,5 +1,12 @@
 """Dose-topographic saddle analysis on the locked Layer 2.2 graph."""
 
+# Saddle dose = max over allowed paths of min dose along each path (Gy). Search only
+# eligible voxels of the [z,y,x] native grid inside the GTV corridor (mm). Exclude
+# unrelated vertices. Disconnected paths provide no dose observation and must not
+# contribute zero to the aggregate.
+# Method and tests: docs/science/SCIENTIFIC_KERNELS.md. Software and verification
+# references in paper.bib: ascend2026, ascendvalidation.
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -107,6 +114,7 @@ def _widest_path(
             candidate_linear = int(np.ravel_multi_index(candidate_index, shape))
             if candidate_linear not in allowed:
                 continue
+            # Extending a path can only preserve or lower its bottleneck dose.
             candidate_capacity = min(capacity, float(flat_dose[candidate_linear]))
             previous_capacity = capacities.get(candidate_linear, -float("inf"))
             if candidate_capacity > previous_capacity:

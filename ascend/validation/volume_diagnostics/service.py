@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-import hashlib
 import json
 from pathlib import Path
 import statistics
@@ -17,7 +16,7 @@ from ascend import __version__
 from ascend.dicom.geometry import normalise_rtdose_geometry
 from ascend.models.case import ASCENDCase
 from ascend.scientific.legacy import layer1_validated as validated
-from ascend.validation.eclipse_harness.reference_import import sha256_file
+from ascend.core.hashing import file_hash as sha256_file
 
 from .geometry import (
     DiagnosticConclusion,
@@ -340,156 +339,15 @@ class EclipseVolumeDiagnosticService:
         output_directory: str | Path | None = None,
     ) -> dict[str, Any]:
         """Execute run and return its explicit calculation state and evidence."""
-        comparison_file = Path(comparison_path) if comparison_path else case.root / "validation" / "eclipse_dvh" / "results" / "eclipse_dvh_comparisons.json"
-        comparison = json.loads(comparison_file.read_text(encoding="utf-8"))
-        target_records = {name: _formal_volume_record(comparison, name) for name in TARGETS}
-        referenced_layer1_paths = {
-            Path(record.get("provenance", {}).get("layer1_result_path", ""))
-            for record in target_records.values()
-        }
-        referenced_layer1_paths.discard(Path("."))
-        layer1_result_path = next(iter(referenced_layer1_paths)) if len(referenced_layer1_paths) == 1 else Path(case.layer1.result_path or "")
-        if not layer1_result_path.is_file():
-            raise ValueError("The Layer 1 result referenced by the formal comparison is unavailable.")
-        layer1 = json.loads(layer1_result_path.read_text(encoding="utf-8"))
+        comparison_file, comparison, target_records, layer1_result_path, layer1 = _load_comparison_inputs(case, comparison_path)
         manifest = layer1["manifest"]
         mask_archive = Path(manifest["mask_export"]["path"])
         native_dose = Path(manifest["validated_native_dose"]["path"])
         masks = np.load(mask_archive, allow_pickle=False)
         structure_path = Path(case.selected_objects["rtstruct"])
-        structure = pydicom.dcmread(structure_path, stop_before_pixels=True)
-        dose_header = pydicom.dcmread(case.selected_objects["rtdose"], stop_before_pixels=True)
-        dose_geometry = normalise_rtdose_geometry(dose_header, validate_pixels=False)
-        ct_paths = [Path(item) for item in case.selected_objects.get("image_series", [])]
-        ct = _ct_geometry(ct_paths)
-        inventory = {item["original_name"].casefold(): item for item in manifest["roi_inventory"]}
-        roi_definitions = {int(item.ROINumber): item for item in getattr(structure, "StructureSetROISequence", [])}
-        volume_definitions = manifest["rasterisation"]["volume_definitions"]
-        role_by_name = {str(value).casefold(): role for role, value in case.configuration.structure_roles.items() if isinstance(value, str)}
-        structures: list[dict[str, Any]] = []
-        reconstructed_masks: dict[str, np.ndarray] = {}
-        for name in TARGETS:
-            formal = target_records[name]
-            roi_number = int(formal["roi_number"])
-            roi_definition = roi_definitions[roi_number]
-            inventory_record = inventory[name.casefold()]
-            canonical = formal["canonical_structure"]
-            planes, contour_identity = _roi_contours(structure, roi_number, ct)
-            reconstruction = _reconstruct(planes, ct, dose_geometry, include_dose=True)
-            second_ct = _reconstruct(planes, ct, dose_geometry, include_dose=False)["ct_mask"]
-            stored_dose_mask = np.asarray(masks[canonical], dtype=bool)
-            rerun_dose_mask = reconstruction["dose_mask"]
-            assert rerun_dose_mask is not None
-            reconstructed_masks[name] = rerun_dose_mask
-            stored_volumes = volume_definitions[canonical]
-            for key, calculated in (
-                ("anatomical_volume_contour_cc", reconstruction["contour_volume_cc"]),
-                ("anatomical_volume_ct_cc", reconstruction["ct_volume_cc"]),
-                ("dose_sampled_volume_cc", reconstruction["dose_volume_cc"]),
-            ):
-                if not np.isclose(float(stored_volumes[key]), float(calculated), atol=1.0e-9, rtol=0):
-                    raise ValueError(f"Diagnostic reconstruction changed {name} {key}: {calculated} versus stored {stored_volumes[key]}")
-            slice_rows = [{"structure": name, **row} for row in reconstruction["slices"]]
-            topology_summary = {
-                "physical_plane_count": len(planes),
-                "polygon_count": contour_identity["total_polygon_count"],
-                "total_contour_points": contour_identity["total_contour_point_count"],
-                "planes_with_multiple_polygons": sum(row["polygon_count"] > 1 for row in reconstruction["slices"]),
-                "nested_polygons_detected": any(row["nested_polygons"] for row in reconstruction["slices"]),
-                "near_duplicate_contours_detected": any(row["duplicated_or_near_duplicated_contours"] for row in reconstruction["slices"]),
-                "self_intersection_detected": any(row["self_intersection_detected"] for row in reconstruction["slices"]),
-                "degenerate_contours_detected": any(row["degenerate_polygon"] for row in reconstruction["slices"]),
-                "near_identical_nonidentical_planes_detected": any(row["nearly_identical_nonidentical_plane_positions"] for row in reconstruction["slices"]),
-                "contour_plane_groups": [[group[0], group[-1], len(group)] for group in reconstruction["groups"]],
-                "nominal_source_spacing_mm": reconstruction["source_spacing_mm"],
-            }
-            connectivity, component_count = ndimage.label(rerun_dose_mask, structure=np.ones((3, 3, 3), dtype=np.uint8))
-            del connectivity
-            dose_context = [
-                {
-                    "endpoint": record["endpoint"],
-                    "ascend_value": record["ascend_value"],
-                    "eclipse_value": record["eclipse_value"],
-                    "units": record["units"],
-                    "comparison_status": record["comparison_status"],
-                    "pass_fail": record["pass_fail"],
-                }
-                for record in _formal_records(comparison, name)
-                if record.get("endpoint") != "Volume"
-            ]
-            item = {
-                "rtstruct_sop_instance_uid": str(structure.SOPInstanceUID),
-                "roi_number": roi_number,
-                "roi_name": str(roi_definition.ROIName),
-                "roi_generation_algorithm": str(getattr(roi_definition, "ROIGenerationAlgorithm", "")) or None,
-                **contour_identity,
-                "physical_contour_slice_positions_mm": sorted(planes),
-                "canonical_ascend_role": role_by_name.get(name.casefold()),
-                "canonical_structure": canonical,
-                "rasterisation_selection_reason": inventory_record["selection_reason"],
-                "eclipse_harness_structure_identity": formal["structure_identity"],
-                "formal_volume_finding": {
-                    key: formal.get(key) for key in (
-                        "comparison_status", "pass_fail", "eclipse_value", "ascend_value", "delta", "absolute_delta", "acceptance_limit", "acceptance_limit_units", "matching_status",
-                    )
-                },
-                "eclipse_reference_precision": _reference_precision(comparison, name),
-                "volume_representations": three_volume_comparison(
-                    name, formal["eclipse_value"], stored_volumes["anatomical_volume_contour_cc"],
-                    stored_volumes["anatomical_volume_ct_cc"], stored_volumes["dose_sampled_volume_cc"],
-                ),
-                "voxel_geometry": {
-                    "ct_occupied_voxel_count": reconstruction["ct_voxel_count"],
-                    "rtdose_occupied_voxel_count": reconstruction["dose_voxel_count"],
-                    "ct_voxel_dimensions_mm": [ct["slice_spacing"], ct["row_spacing"], ct["column_spacing"]],
-                    "rtdose_voxel_dimensions_mm": [float(value) for value in dose_geometry["spacing_zyx_mm"]],
-                    "ct_voxel_volume_cc": reconstruction["ct_voxel_volume_cc"],
-                    "rtdose_voxel_volume_cc": reconstruction["dose_voxel_volume_cc"],
-                },
-                "contour_stack_diagnostics": {
-                    "summary": topology_summary,
-                    "volume_decomposition": {
-                        "between_plane_trapezoids_cc": reconstruction["between_plane_trapezoids_cc"],
-                        "end_plane_contribution_cc": reconstruction["end_plane_contribution_cc"],
-                        "locked_total_contour_stack_cc": reconstruction["contour_volume_cc"],
-                        "analysis_only_without_end_plane_terms_cc": reconstruction["between_plane_trapezoids_cc"],
-                    },
-                    "slices": slice_rows,
-                },
-                "aggregate_component_analysis": aggregate_component_comparison(rerun_dose_mask, [], reconstruction["dose_voxel_volume_cc"]),
-                "structural_context": {
-                    "standalone_explicit_roi": True,
-                    "individual_component_rois_available": False,
-                    "connected_components_26": int(component_count),
-                },
-                "dose_endpoint_context": dose_context,
-                "mask_reproducibility": {
-                    "ct_analysis_first_hash": array_hash(reconstruction["ct_mask"]),
-                    "ct_analysis_second_hash": array_hash(second_ct),
-                    "ct_analysis_rerun_bitwise_equal": bool(np.array_equal(reconstruction["ct_mask"], second_ct)),
-                    "stored_ct_mask_available": False,
-                    "stored_ct_mask_limitation": "Layer 1 stores the CT-grid volume and dose-grid mask, but not the CT-grid mask array.",
-                    "dose_mask_original_hash": array_hash(stored_dose_mask),
-                    "dose_mask_rerun_hash": array_hash(rerun_dose_mask),
-                    "dose_stored_vs_rerun_bitwise_equal": bool(np.array_equal(stored_dose_mask, rerun_dose_mask)),
-                },
-            }
-            structures.append(item)
-            del second_ct, reconstruction
+        dose_geometry, reconstructed_masks, structures = _reconstruct_targets(case, structure_path, manifest, target_records, comparison, masks)
 
-        dose_voxel_cc = validated.voxel_volume_cc(dose_geometry)
-        gtv = np.asarray(masks[manifest["effective_structure_roles"]["GTV"]], dtype=bool)
-        overlap = [
-            overlap_metrics("all_vertices", reconstructed_masks["all_vertices"], "GTV", gtv, dose_voxel_cc),
-            overlap_metrics("all_valleys", reconstructed_masks["all_valleys"], "GTV", gtv, dose_voxel_cc),
-            overlap_metrics("all_vertices", reconstructed_masks["all_vertices"], "all_valleys", reconstructed_masks["all_valleys"], dose_voxel_cc),
-        ]
-        overlap_lookup = {(item["structure_a"], item["structure_b"]): item for item in overlap}
-        for item in structures:
-            name = item["roi_name"]
-            item["structural_context"]["overlap_with_gtv"] = overlap_lookup[(name, "GTV")]
-            item["structural_context"]["overlap_between_peak_and_valley"] = overlap_lookup[("all_vertices", "all_valleys")]
-            item["diagnostic_interpretation"] = _diagnostic_conclusion(item).to_dict()
+        overlap = _attach_overlap_evidence(dose_geometry, masks, manifest, reconstructed_masks, structures)
 
         run = {
             "schema_version": SCHEMA_VERSION,
@@ -532,3 +390,162 @@ class EclipseVolumeDiagnosticService:
         destination = Path(output_directory) if output_directory else case.root / "validation" / "eclipse_dvh" / "volume_diagnostics"
         run["artifacts"] = write_outputs(run, destination)
         return run
+
+
+def _load_comparison_inputs(case, comparison_path):
+    """Resolve the upstream result cited by the formal volume comparisons."""
+    comparison_file = Path(comparison_path) if comparison_path else case.root / "validation" / "eclipse_dvh" / "results" / "eclipse_dvh_comparisons.json"
+    comparison = json.loads(comparison_file.read_text(encoding="utf-8"))
+    target_records = {name: _formal_volume_record(comparison, name) for name in TARGETS}
+    referenced_layer1_paths = {
+        Path(record.get("provenance", {}).get("layer1_result_path", ""))
+        for record in target_records.values()
+    }
+    referenced_layer1_paths.discard(Path("."))
+    layer1_result_path = next(iter(referenced_layer1_paths)) if len(referenced_layer1_paths) == 1 else Path(case.layer1.result_path or "")
+    if not layer1_result_path.is_file():
+        raise ValueError("The Layer 1 result referenced by the formal comparison is unavailable.")
+    layer1 = json.loads(layer1_result_path.read_text(encoding="utf-8"))
+    return comparison_file, comparison, target_records, layer1_result_path, layer1
+
+
+def _attach_overlap_evidence(dose_geometry, masks, manifest, reconstructed_masks, structures):
+    """Attach GTV and peak-valley overlap before diagnostic interpretation."""
+    dose_voxel_cc = validated.voxel_volume_cc(dose_geometry)
+    gtv = np.asarray(masks[manifest["effective_structure_roles"]["GTV"]], dtype=bool)
+    overlap = [
+        overlap_metrics("all_vertices", reconstructed_masks["all_vertices"], "GTV", gtv, dose_voxel_cc),
+        overlap_metrics("all_valleys", reconstructed_masks["all_valleys"], "GTV", gtv, dose_voxel_cc),
+        overlap_metrics("all_vertices", reconstructed_masks["all_vertices"], "all_valleys", reconstructed_masks["all_valleys"], dose_voxel_cc),
+    ]
+    overlap_lookup = {(item["structure_a"], item["structure_b"]): item for item in overlap}
+    for item in structures:
+        name = item["roi_name"]
+        item["structural_context"]["overlap_with_gtv"] = overlap_lookup[(name, "GTV")]
+        item["structural_context"]["overlap_between_peak_and_valley"] = overlap_lookup[("all_vertices", "all_valleys")]
+        item["diagnostic_interpretation"] = _diagnostic_conclusion(item).to_dict()
+    return overlap
+
+
+def _reconstruct_targets(case, structure_path, manifest, target_records, comparison, masks):
+    """Repeat contour reconstruction independently of stored dose masks for both targets."""
+    structure = pydicom.dcmread(structure_path, stop_before_pixels=True)
+    dose_header = pydicom.dcmread(case.selected_objects["rtdose"], stop_before_pixels=True)
+    dose_geometry = normalise_rtdose_geometry(dose_header, validate_pixels=False)
+    ct_paths = [Path(item) for item in case.selected_objects.get("image_series", [])]
+    ct = _ct_geometry(ct_paths)
+    inventory = {item["original_name"].casefold(): item for item in manifest["roi_inventory"]}
+    roi_definitions = {int(item.ROINumber): item for item in getattr(structure, "StructureSetROISequence", [])}
+    volume_definitions = manifest["rasterisation"]["volume_definitions"]
+    role_by_name = {str(value).casefold(): role for role, value in case.configuration.structure_roles.items() if isinstance(value, str)}
+    structures: list[dict[str, Any]] = []
+    reconstructed_masks: dict[str, np.ndarray] = {}
+    for name in TARGETS:
+        formal = target_records[name]
+        roi_number = int(formal["roi_number"])
+        roi_definition = roi_definitions[roi_number]
+        inventory_record = inventory[name.casefold()]
+        canonical = formal["canonical_structure"]
+        planes, contour_identity = _roi_contours(structure, roi_number, ct)
+        reconstruction = _reconstruct(planes, ct, dose_geometry, include_dose=True)
+        second_ct = _reconstruct(planes, ct, dose_geometry, include_dose=False)["ct_mask"]
+        stored_dose_mask = np.asarray(masks[canonical], dtype=bool)
+        rerun_dose_mask = reconstruction["dose_mask"]
+        assert rerun_dose_mask is not None
+        reconstructed_masks[name] = rerun_dose_mask
+        stored_volumes = volume_definitions[canonical]
+        for key, calculated in (
+            ("anatomical_volume_contour_cc", reconstruction["contour_volume_cc"]),
+            ("anatomical_volume_ct_cc", reconstruction["ct_volume_cc"]),
+            ("dose_sampled_volume_cc", reconstruction["dose_volume_cc"]),
+        ):
+            if not np.isclose(float(stored_volumes[key]), float(calculated), atol=1.0e-9, rtol=0):
+                raise ValueError(f"Diagnostic reconstruction changed {name} {key}: {calculated} versus stored {stored_volumes[key]}")
+        slice_rows = [{"structure": name, **row} for row in reconstruction["slices"]]
+        topology_summary = {
+            "physical_plane_count": len(planes),
+            "polygon_count": contour_identity["total_polygon_count"],
+            "total_contour_points": contour_identity["total_contour_point_count"],
+            "planes_with_multiple_polygons": sum(row["polygon_count"] > 1 for row in reconstruction["slices"]),
+            "nested_polygons_detected": any(row["nested_polygons"] for row in reconstruction["slices"]),
+            "near_duplicate_contours_detected": any(row["duplicated_or_near_duplicated_contours"] for row in reconstruction["slices"]),
+            "self_intersection_detected": any(row["self_intersection_detected"] for row in reconstruction["slices"]),
+            "degenerate_contours_detected": any(row["degenerate_polygon"] for row in reconstruction["slices"]),
+            "near_identical_nonidentical_planes_detected": any(row["nearly_identical_nonidentical_plane_positions"] for row in reconstruction["slices"]),
+            "contour_plane_groups": [[group[0], group[-1], len(group)] for group in reconstruction["groups"]],
+            "nominal_source_spacing_mm": reconstruction["source_spacing_mm"],
+        }
+        connectivity, component_count = ndimage.label(rerun_dose_mask, structure=np.ones((3, 3, 3), dtype=np.uint8))
+        del connectivity
+        dose_context = [
+            {
+                "endpoint": record["endpoint"],
+                "ascend_value": record["ascend_value"],
+                "eclipse_value": record["eclipse_value"],
+                "units": record["units"],
+                "comparison_status": record["comparison_status"],
+                "pass_fail": record["pass_fail"],
+            }
+            for record in _formal_records(comparison, name)
+            if record.get("endpoint") != "Volume"
+        ]
+        item = {
+            "rtstruct_sop_instance_uid": str(structure.SOPInstanceUID),
+            "roi_number": roi_number,
+            "roi_name": str(roi_definition.ROIName),
+            "roi_generation_algorithm": str(getattr(roi_definition, "ROIGenerationAlgorithm", "")) or None,
+            **contour_identity,
+            "physical_contour_slice_positions_mm": sorted(planes),
+            "canonical_ascend_role": role_by_name.get(name.casefold()),
+            "canonical_structure": canonical,
+            "rasterisation_selection_reason": inventory_record["selection_reason"],
+            "eclipse_harness_structure_identity": formal["structure_identity"],
+            "formal_volume_finding": {
+                key: formal.get(key) for key in (
+                    "comparison_status", "pass_fail", "eclipse_value", "ascend_value", "delta", "absolute_delta", "acceptance_limit", "acceptance_limit_units", "matching_status",
+                )
+            },
+            "eclipse_reference_precision": _reference_precision(comparison, name),
+            "volume_representations": three_volume_comparison(
+                name, formal["eclipse_value"], stored_volumes["anatomical_volume_contour_cc"],
+                stored_volumes["anatomical_volume_ct_cc"], stored_volumes["dose_sampled_volume_cc"],
+            ),
+            "voxel_geometry": {
+                "ct_occupied_voxel_count": reconstruction["ct_voxel_count"],
+                "rtdose_occupied_voxel_count": reconstruction["dose_voxel_count"],
+                "ct_voxel_dimensions_mm": [ct["slice_spacing"], ct["row_spacing"], ct["column_spacing"]],
+                "rtdose_voxel_dimensions_mm": [float(value) for value in dose_geometry["spacing_zyx_mm"]],
+                "ct_voxel_volume_cc": reconstruction["ct_voxel_volume_cc"],
+                "rtdose_voxel_volume_cc": reconstruction["dose_voxel_volume_cc"],
+            },
+            "contour_stack_diagnostics": {
+                "summary": topology_summary,
+                "volume_decomposition": {
+                    "between_plane_trapezoids_cc": reconstruction["between_plane_trapezoids_cc"],
+                    "end_plane_contribution_cc": reconstruction["end_plane_contribution_cc"],
+                    "locked_total_contour_stack_cc": reconstruction["contour_volume_cc"],
+                    "analysis_only_without_end_plane_terms_cc": reconstruction["between_plane_trapezoids_cc"],
+                },
+                "slices": slice_rows,
+            },
+            "aggregate_component_analysis": aggregate_component_comparison(rerun_dose_mask, [], reconstruction["dose_voxel_volume_cc"]),
+            "structural_context": {
+                "standalone_explicit_roi": True,
+                "individual_component_rois_available": False,
+                "connected_components_26": int(component_count),
+            },
+            "dose_endpoint_context": dose_context,
+            "mask_reproducibility": {
+                "ct_analysis_first_hash": array_hash(reconstruction["ct_mask"]),
+                "ct_analysis_second_hash": array_hash(second_ct),
+                "ct_analysis_rerun_bitwise_equal": bool(np.array_equal(reconstruction["ct_mask"], second_ct)),
+                "stored_ct_mask_available": False,
+                "stored_ct_mask_limitation": "Layer 1 stores the CT-grid volume and dose-grid mask, but not the CT-grid mask array.",
+                "dose_mask_original_hash": array_hash(stored_dose_mask),
+                "dose_mask_rerun_hash": array_hash(rerun_dose_mask),
+                "dose_stored_vs_rerun_bitwise_equal": bool(np.array_equal(stored_dose_mask, rerun_dose_mask)),
+            },
+        }
+        structures.append(item)
+        del second_ct, reconstruction
+    return dose_geometry, reconstructed_masks, structures

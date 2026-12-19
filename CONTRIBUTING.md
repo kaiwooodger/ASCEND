@@ -6,11 +6,11 @@ repository's [MIT Licence](LICENSE).
 
 ## Before changing code
 
-1. Read the [contributor workflow](docs/CONTRIBUTOR_WORKFLOW.md).
+1. Read the [contributor workflow](docs/development/CONTRIBUTOR_WORKFLOW.md).
 2. Read the [validation protocol](validation/validation_protocol.md) for scientific or acceptance-criteria changes.
 3. Confirm that the work uses only synthetic, non-clinical fixtures.
 4. Create a branch that follows the enforced naming and base-branch policy.
-5. Read the current [validation status](docs/VALIDATION_STATUS.md) before changing a scientific or clinical claim.
+5. Read the current [validation status](docs/science/VALIDATION_STATUS.md) before changing a scientific or clinical claim.
 
 ## Development setup
 

@@ -56,7 +56,7 @@ The Qt, command-line, and optional browser interfaces share an application contr
 
 Configuration hashes, software identity, parameter provenance, and atomic artifact publication support reproducibility. Calculation and interpretation states are separate, preventing successful execution from implying model applicability. Auxiliary-dose interpolation requires explicit confirmation; differing frames of reference require a separate same-CT coordinate-identity attestation. No image registration is performed, and component doses and fraction histories remain separate biological inputs.
 
-![ASCEND developer architecture. Solid arrows show grouped input and call relationships; the dashed arrow denotes persistence and export. Scientific services are separated from presentation and case management.\label{fig:architecture}](docs/figures/ascend-developer-architecture-joss.png)
+![ASCEND developer architecture. Solid arrows show grouped input and call relationships; the dashed arrow denotes persistence and export. Scientific services are separated from presentation and case management.\label{fig:architecture}](docs/figures/ascend-developer-architecture.png)
 
 # Research impact statement
 
@@ -72,7 +72,7 @@ Configured checks include static analysis, targeted type checking, architecture 
 
 # Installation and use
 
-Install `ASCEND` with Python 3.11 or 3.12 in an isolated environment, then launch the desktop workstation with `run_ascend.py` [@ascend2026]. The [medical physicist guide](docs/MEDICAL_PHYSICIST_GUIDE.md) gives the platform-specific commands. The [installed-package smoke test](docs/SMOKE_TEST.md) checks a built wheel in an isolated environment, including GUI construction and analytical BED/EQD2 values. The [PHPROLRT01 phantom demo](docs/PHANTOM_DEMO.md) provides DICOM-RT and Eclipse-DVH data for a guided first import. It has no GTV ROI or independently established `Rx_L` and `Rx_H`, so it is not a complete downstream analysis case.
+Install `ASCEND` with Python 3.11 or 3.12 in an isolated environment, then launch the desktop workstation with `run_ascend.py` [@ascend2026]. The [medical physicist guide](docs/getting-started/MEDICAL_PHYSICIST_GUIDE.md) gives the platform-specific commands. The [installed-package smoke test](docs/getting-started/SMOKE_TEST.md) checks a built wheel in an isolated environment, including GUI construction and analytical BED/EQD2 values. The [PHPROLRT01 phantom demo](docs/getting-started/EXAMPLE_CASES.md#phprolrt01-phantom-demo) provides DICOM-RT and Eclipse-DVH data for a guided first import. It has no GTV ROI or independently established `Rx_L` and `Rx_H`, so it is not a complete downstream analysis case.
 
 For a characterised research case, select the plan–dose–structure chain, bind TPS DVH evidence containing D2% and D95%, and confirm prescriptions, fractionation, and structure roles. Complete Validation before Dosimetry, then configure Radiobiology where applicable. Review calculation status, interpretation status, and warnings before export, retaining the software commit, configuration hash, source identities, and model parameters with the results.
 

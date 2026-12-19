@@ -1,5 +1,12 @@
 """Biological counterparts and contextual mappings of stored Layer 2.1 metrics."""
 
+# For positive r = α/β (Gy), BED = P + Q/r and EQD2 = BED/(1 + 2/r). Apply the model
+# voxelwise on aligned [z,y,x] arrays before averaging over a role mask. A
+# prescription threshold uses component fraction counts. Missing role parameters
+# cannot be replaced by a population mean.
+# Method and tests: docs/science/SCIENTIFIC_KERNELS.md. Software and verification
+# references in paper.bib: ascend2026, ascendvalidation.
+
 from __future__ import annotations
 
 from typing import Any
@@ -146,6 +153,7 @@ def _biological_prescription_threshold(
             "prescription_p_contribution_gy": p_contribution,
             "prescription_q_contribution_gy2": q_contribution,
         })
+    # Convert the prescription before applying the requested coverage percentage.
     bed_prescription = prescription_p + prescription_q / alpha_beta_gy
     eqd2_prescription = bed_prescription / (1.0 + 2.0 / alpha_beta_gy)
     bed_threshold = relative_factor * bed_prescription
@@ -426,6 +434,7 @@ def build_biological_six_metrics(
         if peak_assignment.alpha_beta_gy != valley_assignment.alpha_beta_gy:
             warnings.add("ratio_uses_different_role_specific_alpha_beta_values")
         bed_denominator, eqd2_denominator = float(valley_bed.mean()), float(valley_eqd2.mean())
+        # An empty or zero valley cannot support a finite peak-to-valley ratio.
         if bed_denominator <= 0 or eqd2_denominator <= 0:
             ratio = _not_assessed(
                 "structure_based_dose_ratio", "nonpositive_biological_valley_mean", definition,

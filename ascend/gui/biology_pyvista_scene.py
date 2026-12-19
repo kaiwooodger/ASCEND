@@ -7,17 +7,17 @@ from typing import Any
 import numpy as np
 import pyvista as pv
 import vtk
-from PySide6.QtCore import QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QPainter
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QImage
 
-from ascend.visualization.biology.controller import BiologicalRenderController
+from ascend.gui.scene_camera import PyVistaScene
 from ascend.visualization.biology.anatomy_colours import anatomy_colour_map
+from ascend.visualization.biology.controller import BiologicalRenderController
 from ascend.visualization.biology.mesh_sampler import polydata_from_triangles
 from ascend.visualization.biology.models import BiologicalRegion, BiologicalRenderMode
 
 
-class PyVistaBiologicalScene3D(QWidget):
+class PyVistaBiologicalScene3D(PyVistaScene):
     """Cross-platform Qt view of a true VTK biological scene.
 
     VTK renders off-screen and the resulting image is painted by Qt. This
@@ -27,8 +27,6 @@ class PyVistaBiologicalScene3D(QWidget):
 
     pointPicked = Signal(float, float, float)
     linkedZoomRequested = Signal(float)
-    linkedPanRequested = Signal(float, float)
-    linkedRotationRequested = Signal(float)
 
     # Start the Radiobiological response modelling CAD pane closer than VTK's conservative fit while
     # retaining the complete anatomy in frame. This is local to the CAD scene;
@@ -38,14 +36,9 @@ class PyVistaBiologicalScene3D(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.setMinimumSize(180, 120)
-        self.setMouseTracking(True)
-        self._plotter: pv.Plotter | None = None
         self._controller = BiologicalRenderController()
-        self._image: QImage | None = None
         self._bundle: Any | None = None
         self._focused_name: str | None = None
-        self._drag_position: QPoint | None = None
-        self._drag_button: Qt.MouseButton | None = None
         self._loaded_volume: Any | None = None
         self.selected_world_position: np.ndarray | None = None
         self._interaction_timer = QTimer(self)
@@ -197,39 +190,6 @@ class PyVistaBiologicalScene3D(QWidget):
             self._interaction_timer.start()
         self._quality_timer.start()
 
-    def set_view(self, orientation: str) -> None:
-        if self._plotter is None: return
-        if orientation == "axial": self._plotter.view_xy()
-        elif orientation == "sagittal": self._plotter.view_yz()
-        elif orientation == "coronal": self._plotter.view_xz()
-        else: self._plotter.view_isometric()
-        self._capture()
-
-    def zoom_by(self, factor: float) -> None:
-        if self._plotter is None or factor <= 0: return
-        self._plotter.camera.Zoom(1.0 / float(factor)); self._capture()
-
-    def rotate_by(self, degrees: float) -> None:
-        if self._plotter is None: return
-        self._plotter.camera.Azimuth(float(degrees)); self._capture()
-
-    def pan_by(self, x_pixels: float, y_pixels: float) -> None:
-        if self._plotter is None:
-            return
-        position = np.asarray(self._plotter.camera.position, dtype=float)
-        focal = np.asarray(self._plotter.camera.focal_point, dtype=float)
-        up = np.asarray(self._plotter.camera.up, dtype=float)
-        up /= max(float(np.linalg.norm(up)), 1.0e-12)
-        view = focal - position
-        distance = max(float(np.linalg.norm(view)), 1.0e-6)
-        view /= distance
-        right = np.cross(view, up)
-        right /= max(float(np.linalg.norm(right)), 1.0e-12)
-        shift = (-float(x_pixels) * right + float(y_pixels) * up) * distance * 0.0015
-        self._plotter.camera.position = tuple(position + shift)
-        self._plotter.camera.focal_point = tuple(focal + shift)
-        self._capture()
-
     def reset_view(self) -> None:
         if self._plotter is None: return
         self._plotter.reset_camera(); self._capture()
@@ -240,39 +200,10 @@ class PyVistaBiologicalScene3D(QWidget):
             self._plotter.remove_actor("selected_voxel_marker", render=False)
             self._add_selection_marker(); self._capture()
 
-    def paintEvent(self, _event: Any) -> None:
-        painter = QPainter(self); painter.fillRect(self.rect(), QColor("#071a38"))
-        if self._image is None:
-            painter.setPen(QColor("#d6e2ef")); painter.drawText(self.rect(), Qt.AlignCenter, "No validated biological volume")
-        else:
-            painter.drawImage(self.rect(), self._image)
-
     def resizeEvent(self, event: Any) -> None:
         super().resizeEvent(event)
         if self._image is not None:
             self._quality_timer.start()
-
-    def mousePressEvent(self, event: Any) -> None:
-        if event.button() in {Qt.LeftButton, Qt.MiddleButton}:
-            self._drag_position = event.position().toPoint(); self._drag_button = event.button(); event.accept()
-
-    def mouseMoveEvent(self, event: Any) -> None:
-        if self._drag_position is None or self._plotter is None: return
-        current = event.position().toPoint(); delta = current - self._drag_position; self._drag_position = current
-        if self._drag_button == Qt.LeftButton:
-            self._plotter.camera.Azimuth(float(-delta.x()) * 0.5); self._plotter.camera.Elevation(float(delta.y()) * 0.5)
-            self._plotter.camera.OrthogonalizeViewUp()
-            self.linkedRotationRequested.emit(float(-delta.x()) * 0.5)
-        else:
-            position = np.asarray(self._plotter.camera.position, dtype=float)
-            focal = np.asarray(self._plotter.camera.focal_point, dtype=float)
-            up = np.asarray(self._plotter.camera.up, dtype=float); up /= max(float(np.linalg.norm(up)), 1.0e-12)
-            view = focal - position; distance = max(float(np.linalg.norm(view)), 1.0e-6); view /= distance
-            right = np.cross(view, up); right /= max(float(np.linalg.norm(right)), 1.0e-12)
-            shift = (-float(delta.x()) * right + float(delta.y()) * up) * distance * 0.0015
-            self._plotter.camera.position = tuple(position + shift); self._plotter.camera.focal_point = tuple(focal + shift)
-            self.linkedPanRequested.emit(float(delta.x()), float(delta.y()))
-        self._schedule_interactive_capture(); event.accept()
 
     def mouseReleaseEvent(self, event: Any) -> None:
         if event.button() in {Qt.LeftButton, Qt.MiddleButton}:
@@ -297,6 +228,4 @@ class PyVistaBiologicalScene3D(QWidget):
 
     def closeEvent(self, event: Any) -> None:
         self._interaction_timer.stop(); self._quality_timer.stop()
-        if self._plotter is not None:
-            self._plotter.close(); self._plotter = None
         super().closeEvent(event)

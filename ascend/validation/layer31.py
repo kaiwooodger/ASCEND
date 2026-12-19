@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 
 from ascend.layer3.lq.metrics import bed_values, full_bed_map, full_eqd2_map, roi_metrics, roi_summary_metrics
-from ascend.layer3.lq.parameters import validate_alpha_beta
+from ascend.core.lq_parameters import validate_alpha_beta
 from ascend.layer3.lq.validation import validate_direct_equivalence
 from ascend.layer3.response.mlq import lea_catcheside_factor
 from ascend.layer3.tcp.service import compute_poisson_tcp

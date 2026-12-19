@@ -10,7 +10,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen, QTransform
 from PySide6.QtWidgets import QWidget
 from scipy import ndimage
 
-from ascend.gui.layer31_viewer_models import Layer31ViewerData
+from ascend.visualization.biology.viewer_models import Layer31ViewerData
 from ascend.visualization.biology.anatomy_colours import anatomy_colour_map
 
 

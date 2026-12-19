@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from ascend.validation.eclipse_harness.reference_import import sha256_file
+from ascend.core.hashing import file_hash as sha256_file
 
 
 def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:

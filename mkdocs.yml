@@ -30,41 +30,103 @@ theme:
 nav:
   - Home: index.md
   - PDF downloads: PDF_DOWNLOADS.md
-  - Historical records:
+  - Getting started:
+      - "Medical physicist guide": getting-started/MEDICAL_PHYSICIST_GUIDE.md
+      - "Independent reviewer guide": getting-started/REVIEWER_GUIDE.md
+      - "Example Cases": getting-started/EXAMPLE_CASES.md
+      - "Smoke Test": getting-started/SMOKE_TEST.md
+  - Workflows:
+      - "DICOM Ingestion V2": workflows/DICOM_INGESTION_V2.md
+      - "Eclipse DVH Import": workflows/ECLIPSE_DVH_IMPORT.md
+      - "Eclipse DVH Validation": workflows/ECLIPSE_DVH_VALIDATION.md
+      - "Eclipse Volume Diagnostics": workflows/ECLIPSE_VOLUME_DIAGNOSTICS.md
+      - "Auxiliary Cert Source Qa": workflows/AUXILIARY_CERT_SOURCE_QA.md
+      - "Auxiliary Dose Resampling": workflows/AUXILIARY_DOSE_RESAMPLING.md
+      - "Biological RTSTRUCT Workflow": workflows/BIOLOGICAL_RTSTRUCT_WORKFLOW.md
+      - "Layer 3.1 Spatial Biology Viewer": workflows/LAYER31_SPATIAL_BIOLOGY_VIEWER.md
+  - Science:
+      - "Scientific kernel reference": science/SCIENTIFIC_KERNELS.md
+      - "Layer 2.1 Supporting Outputs": science/LAYER21_SUPPORTING_OUTPUTS.md
+      - "Layer 2.2 Spatial PVDR": science/LAYER22_SPATIAL_PVDR.md
+      - "Layer 3.1 LQ BED EQD2": science/LAYER31_LQ_BED_EQD2.md
+      - "Layer 3.2 Nonlocal Effect": science/LAYER32_NONLOCAL_EFFECT.md
+      - "Validation Status": science/VALIDATION_STATUS.md
+  - Reference:
+      - "API reference": reference/API_REFERENCE.md
+      - "Code Documentation": reference/CODE_DOCUMENTATION.md
+  - Development:
+      - "Contributor Workflow": development/CONTRIBUTOR_WORKFLOW.md
+      - "Github Repository Settings": development/GITHUB_REPOSITORY_SETTINGS.md
+      - "Ai Assistance Record": refactoring/AI_ASSISTANCE_RECORD.md
+      - "Architectural Dependency Analysis": refactoring/ARCHITECTURAL_DEPENDENCY_ANALYSIS.md
+      - "Architecture Decisions": refactoring/ARCHITECTURE_DECISIONS.md
+      - "Baseline Audit": refactoring/BASELINE_AUDIT.md
+      - "Documentation Audit": refactoring/DOCUMENTATION_AUDIT.md
+      - "Final Refactoring Report": refactoring/FINAL_REFACTORING_REPORT.md
+      - "Performance Comparison": refactoring/PERFORMANCE_COMPARISON.md
+      - "Refactoring Plan": refactoring/REFACTORING_PLAN.md
+      - "Regression Verification": refactoring/REGRESSION_VERIFICATION.md
+      - "Scientific Integrity Report": refactoring/SCIENTIFIC_INTEGRITY_REPORT.md
+      - "Test Coverage Report": refactoring/TEST_COVERAGE_REPORT.md
+  - Releases:
+      - "Historical records": releases/HISTORICAL_RECORDS.md
+      - "Current release": releases/RELEASE_2.4.4.md
+      - "Release Freeze 1.3.5": releases/RELEASE_FREEZE_1.3.5.md
+      - "Release 2.4.2": releases/RELEASE_2.4.2.md
+      - "Release 2.3.2": releases/RELEASE_2.3.2.md
+      - "Release 2.3.1": releases/RELEASE_2.3.1.md
+      - "Release 2.3.0": releases/RELEASE_2.3.0.md
+      - "Release 2.2.0": releases/RELEASE_2.2.0.md
+      - "Release 2.0.0": releases/RELEASE_2.0.0.md
+      - "Release 1.9.0": releases/RELEASE_1.9.0.md
+      - "Release 1.8.9": releases/RELEASE_1.8.9.md
+      - "Release 1.8.6": releases/RELEASE_1.8.6.md
+      - "Release 1.8.5": releases/RELEASE_1.8.5.md
+      - "Release 1.8.4": releases/RELEASE_1.8.4.md
+      - "Release 1.8.3": releases/RELEASE_1.8.3.md
+      - "Release 1.8.2": releases/RELEASE_1.8.2.md
+      - "Release 1.8.1": releases/RELEASE_1.8.1.md
+      - "Release 1.8.0": releases/RELEASE_1.8.0.md
+      - "Release 1.6.8": releases/RELEASE_1.6.8.md
+      - "Release 1.6.6": releases/RELEASE_1.6.6.md
+      - "Release 1.6.5": releases/RELEASE_1.6.5.md
+      - "Release 1.6.3": releases/RELEASE_1.6.3.md
+      - "Release 1.6.1": releases/RELEASE_1.6.1.md
+      - "Release 1.6.0": releases/RELEASE_1.6.0.md
+      - "Release 1.5.0": releases/RELEASE_1.5.0.md
+      - "Release 1.4.1": releases/RELEASE_1.4.1.md
+      - "Release 1.4.0": releases/RELEASE_1.4.0.md
+      - "Release 1.3.5": releases/RELEASE_1.3.5.md
+      - "Release 1.3.2": releases/RELEASE_1.3.2.md
+      - "Release 1.3.1": releases/RELEASE_1.3.1.md
+      - "Release 1.2.0": releases/RELEASE_1.2.0.md
+      - "Release 0.8.0": releases/RELEASE_0.8.0.md
+      - "Release 0.7.0": releases/RELEASE_0.7.0.md
+      - "Release 0.6.0": releases/RELEASE_0.6.0.md
+      - "Release 0.5.0": releases/RELEASE_0.5.0.md
+  - Audits:
+      - "Regression Report": audits/REGRESSION_REPORT.md
+      - "Performance Baseline": audits/PERFORMANCE_BASELINE.md
+      - "Oar Vertex Zero Distance Audit": audits/OAR_VERTEX_ZERO_DISTANCE_AUDIT.md
+      - "Module3 Memory Performance Audit 2.3.0": audits/MODULE3_MEMORY_PERFORMANCE_AUDIT_2.3.0.md
+      - "Layer 3.1 Scientific Kernel Audit 2026-08-27": audits/LAYER31_SCIENTIFIC_KERNEL_AUDIT_2026-08-27.md
+      - "Layer 3.1 Scientific Kernel Audit 2026-08-25": audits/LAYER31_SCIENTIFIC_KERNEL_AUDIT_2026-08-25.md
+      - "Layer 3.1 Fraction Event Engineering Report": audits/LAYER31_FRACTION_EVENT_ENGINEERING_REPORT.md
+      - "Gui Whitespace Audit 1.5.0": audits/GUI_WHITESPACE_AUDIT_1.5.0.md
+      - "DICOM Rt To Layer 3.1 Workflow Audit 2026-09-08": audits/DICOM_RT_TO_LAYER31_WORKFLOW_AUDIT_2026-09-08.md
+      - "Ascend Architectural Refactor Report": audits/ASCEND_ARCHITECTURAL_REFACTOR_REPORT.md
+      - "Ascend 1.8.1 Dropdown Prefill Report": audits/ASCEND_1.8.1_DROPDOWN_PREFILL_REPORT.md
+      - "Architecture Baseline": audits/ARCHITECTURE_BASELINE.md
+  - PDF archives:
       - Overview: records/index.md
       - Engineering: records/engineering.md
       - Releases: records/releases.md
-  - Example cases: EXAMPLE_CASES.md
-  - Getting started:
-      - For medical physicists: MEDICAL_PHYSICIST_GUIDE.md
-      - Installation and use: JOSS_REVIEWER_GUIDE.md
-      - Smoke test: SMOKE_TEST.md
-  - Workflows:
-      - DICOM ingestion: DICOM_INGESTION_V2.md
-      - Eclipse DVH import: ECLIPSE_DVH_IMPORT.md
-      - Eclipse DVH validation: ECLIPSE_DVH_VALIDATION.md
-      - Auxiliary dose resampling: AUXILIARY_DOSE_RESAMPLING.md
-  - Scientific methods:
-      - Physical outputs: LAYER21_SUPPORTING_OUTPUTS.md
-      - Spatial PVDR: LAYER22_SPATIAL_PVDR.md
-      - Scientific kernels: SCIENTIFIC_KERNELS.md
-      - BED and EQD2: LAYER31_LQ_BED_EQD2.md
-      - Non-local effect: LAYER32_NONLOCAL_EFFECT.md
-  - Verification:
-      - Validation status: VALIDATION_STATUS.md
-      - Code documentation: CODE_DOCUMENTATION.md
-      - Core Python API: API_REFERENCE.md
-  - Project:
-      - Contributing: CONTRIBUTOR_WORKFLOW.md
-      - Release record: RELEASE_2.4.2.md
 plugins:
   - search
 extra_javascript:
   - javascripts/pdf-download.js
 extra_css:
   - stylesheets/pdf-download.css
-exclude_docs: |
-  /README.md
 markdown_extensions:
   - admonition
   - attr_list
@@ -72,4 +134,4 @@ markdown_extensions:
       permalink: true
 validation:
   nav:
-    omitted_files: ignore
+    omitted_files: warn

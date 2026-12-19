@@ -7,12 +7,11 @@ from typing import Any
 
 import numpy as np
 import pyvista as pv
-from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QColor, QImage, QPainter
-from PySide6.QtWidgets import QWidget
+from PySide6.QtGui import QImage
 
-from ascend.layer3.nonlocal_effect.spatial import ScalarSurface, crop_corners_lps
+from ascend.gui.scene_camera import PyVistaScene
 from ascend.visualization.biology.anatomy_colours import anatomy_colour_map
+from ascend.visualization.surfaces import ScalarSurface, crop_corners_lps
 
 
 def layer32_image_data(values: np.ndarray, geometry: dict[str, Any], scalar_name: str) -> pv.ImageData:
@@ -84,7 +83,7 @@ def _opacity_values(reverse: bool, preset: str, samples: int = 256) -> list[floa
     return list(map(float, opacity))
 
 
-class Layer32PyVistaScene3D(QWidget):
+class Layer32PyVistaScene3D(PyVistaScene):
     """Interactive Qt image of a true VTK Non-local biological modelling scalar volume."""
 
     CROP_EDGES = (
@@ -92,14 +91,11 @@ class Layer32PyVistaScene3D(QWidget):
         (5, 7), (6, 7), (0, 4), (1, 5), (2, 6), (3, 7),
     )
 
+    empty_message = "No validated Non-local biological modelling volume"
+
     def __init__(self) -> None:
         super().__init__()
         self.setMinimumSize(620, 500)
-        self.setMouseTracking(True)
-        self._plotter: pv.Plotter | None = None
-        self._image: QImage | None = None
-        self._drag_position: QPoint | None = None
-        self._drag_button: Qt.MouseButton | None = None
         self._actors_by_group: dict[str, list[Any]] = {}
         self._visibility = {name: True for name in ("scalar", "gtv", "vertices", "oars", "crop")}
 
@@ -226,31 +222,6 @@ class Layer32PyVistaScene3D(QWidget):
         self._image = None
         self.update()
 
-    def set_view(self, name: str) -> None:
-        if self._plotter is None:
-            return
-        if name == "axial":
-            self._plotter.view_xy()
-        elif name == "sagittal":
-            self._plotter.view_yz()
-        elif name == "coronal":
-            self._plotter.view_xz()
-        else:
-            self._plotter.view_isometric()
-        self._capture()
-
-    def zoom_by(self, factor: float) -> None:
-        if self._plotter is None or factor <= 0:
-            return
-        self._plotter.camera.Zoom(1.0 / float(factor))
-        self._capture()
-
-    def rotate_by(self, degrees: float) -> None:
-        if self._plotter is None:
-            return
-        self._plotter.camera.Azimuth(float(degrees))
-        self._capture()
-
     def set_visibility(self, group: str, visible: bool) -> None:
         self._visibility[group] = bool(visible)
         for actor in self._actors_by_group.get(group, []):
@@ -273,59 +244,6 @@ class Layer32PyVistaScene3D(QWidget):
         if not self._image.save(str(path), "PNG"):
             raise OSError(f"Unable to write Non-local biological modelling screenshot: {path}")
 
-    def paintEvent(self, _event: Any) -> None:
-        painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor("#071a38"))
-        if self._image is None:
-            painter.setPen(QColor("#d6e2ef"))
-            painter.drawText(self.rect(), Qt.AlignCenter, "No validated Non-local biological modelling volume")
-        else:
-            painter.drawImage(self.rect(), self._image)
-
-    def mousePressEvent(self, event: Any) -> None:
-        if event.button() in {Qt.LeftButton, Qt.MiddleButton}:
-            self._drag_position = event.position().toPoint()
-            self._drag_button = event.button()
-            event.accept()
-
-    def mouseMoveEvent(self, event: Any) -> None:
-        if self._drag_position is None or self._plotter is None:
-            return
-        current = event.position().toPoint()
-        delta = current - self._drag_position
-        self._drag_position = current
-        if self._drag_button == Qt.LeftButton:
-            self._plotter.camera.Azimuth(float(-delta.x()) * 0.5)
-            self._plotter.camera.Elevation(float(delta.y()) * 0.5)
-            self._plotter.camera.OrthogonalizeViewUp()
-        else:
-            position = np.asarray(self._plotter.camera.position, dtype=float)
-            focal = np.asarray(self._plotter.camera.focal_point, dtype=float)
-            up = np.asarray(self._plotter.camera.up, dtype=float)
-            up /= max(float(np.linalg.norm(up)), 1.0e-12)
-            view = focal - position
-            distance = max(float(np.linalg.norm(view)), 1.0e-6)
-            view /= distance
-            right = np.cross(view, up)
-            right /= max(float(np.linalg.norm(right)), 1.0e-12)
-            shift = (-float(delta.x()) * right + float(delta.y()) * up) * distance * 0.0015
-            self._plotter.camera.position = tuple(position + shift)
-            self._plotter.camera.focal_point = tuple(focal + shift)
-        self._capture()
-        event.accept()
-
-    def mouseReleaseEvent(self, event: Any) -> None:
-        if event.button() in {Qt.LeftButton, Qt.MiddleButton}:
-            self._drag_position = None
-            self._drag_button = None
-            event.accept()
-
     def wheelEvent(self, event: Any) -> None:
         self.zoom_by(0.85 if event.angleDelta().y() > 0 else 1.18)
         event.accept()
-
-    def closeEvent(self, event: Any) -> None:
-        if self._plotter is not None:
-            self._plotter.close()
-            self._plotter = None
-        super().closeEvent(event)

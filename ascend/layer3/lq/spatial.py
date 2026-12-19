@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import hashlib
+from ascend.core.hashing import byte_hash
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from ascend.layer3.history import FractionHistory, GateResult
-from ascend.validation.provenance import canonical_hash, file_hash
+from ascend.core.provenance import canonical_hash, file_hash
 
 from ascend.persistence.arrays import write_deterministic_npz
 from .basis import array_sha256
@@ -22,7 +22,7 @@ TUMOUR_REPORTING_ROLES = {"GTV", "VTV_H", "VTV_L"}
 
 
 def _field_key(prefix: str, alpha_beta: float) -> str:
-    digest = hashlib.sha256(f"{float(alpha_beta):.17g}".encode()).hexdigest()[:12]
+    digest = byte_hash(f"{float(alpha_beta):.17g}".encode())[:12]
     return f"{prefix}_ab_{digest}"
 
 

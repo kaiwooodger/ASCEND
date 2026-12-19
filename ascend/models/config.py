@@ -6,6 +6,9 @@ from dataclasses import asdict, dataclass, field
 import math
 from typing import Any
 
+from ascend.treatment.models import TreatmentComponent
+from ascend.core.lq_parameters import validate_parameter_assignment
+from ascend.core.nonlocal_parameters import resolved_parameters
 from ascend.dicom.roi import validate_identity
 from ascend.report_options import DEFAULT_PDF_REPORT_OPTIONS, PDF_REPORT_OPTIONS
 
@@ -135,7 +138,21 @@ class CaseConfiguration:
     eclipse_endpoint_prefill: dict[str, Any] = field(default_factory=dict)
 
     def validate(self) -> None:
-        """Validate validate and raise a controlled error when requirements are not met."""
+        """Validate in workflow order to preserve the first reported error."""
+        self._validate_treatment()
+        self._validate_components()
+        self._validate_prescriptions_and_bindings()
+        self._validate_native_endpoints()
+        self._validate_verified_rois()
+        self._validate_geometry_and_outputs()
+        self._validate_lq_parameters()
+        self._validate_schedule()
+        self._validate_paired_course_and_tcp()
+        self._validate_sensitivity()
+        self._validate_nonlocal_effect()
+
+    def _validate_treatment(self) -> None:
+        """Check treatment before a run can start."""
         if self.treatment_delivery_mode not in TREATMENT_DELIVERY_MODES:
             raise ValueError(f"Unsupported treatment delivery mode: {self.treatment_delivery_mode}")
         if self.treatment_approach not in TREATMENT_APPROACHES:
@@ -144,13 +161,18 @@ class CaseConfiguration:
             raise ValueError(f"Unsupported dose context: {self.dose_context}")
         if self.prescription_context not in PRESCRIPTION_CONTEXTS:
             raise ValueError(f"Unsupported prescription context: {self.prescription_context}")
-        from ascend.treatment.models import TreatmentComponent
+
+    def _validate_components(self) -> None:
+        """Check components before a run can start."""
         components = [TreatmentComponent.from_dict(item) for item in self.treatment_components]
         component_ids = [item.component_id for item in components]
         if len(component_ids) != len(set(component_ids)):
             raise ValueError("Treatment component IDs must be unique.")
         if self.selected_treatment_component_id is not None and self.selected_treatment_component_id not in component_ids:
             raise ValueError("Selected treatment component ID is not present in treatment_components.")
+
+    def _validate_prescriptions_and_bindings(self) -> None:
+        """Check prescriptions and bindings before a run can start."""
         for prescription in self.prescriptions.values():
             prescription.validate()
         for role, binding in self.structure_bindings.items():
@@ -159,6 +181,9 @@ class CaseConfiguration:
                 validate_identity(item, f"Structure binding {role}[{index}]")
         for index, item in enumerate(self.validation_structures, 1):
             validate_identity(item, f"Validation structure {index}")
+
+    def _validate_native_endpoints(self) -> None:
+        """Check native endpoints before a run can start."""
         endpoint_ids: set[str] = set()
         for index, endpoint in enumerate(self.protocol_native_endpoints, 1):
             if not isinstance(endpoint, dict):
@@ -180,6 +205,9 @@ class CaseConfiguration:
                 raise ValueError(f"Protocol-native endpoint {endpoint_id} value must be finite and greater than zero.")
             if kind == "d_percent" and value > 100:
                 raise ValueError(f"Protocol-native endpoint {endpoint_id} D-percent value must not exceed 100.")
+
+    def _validate_verified_rois(self) -> None:
+        """Check verified rois before a run can start."""
         rasterisation_keys: set[tuple[str, int]] = set()
         for index, item in enumerate(self.layer1_rasterisation_rois, 1):
             validate_identity(item, f"Layer 1 rasterisation ROI {index}")
@@ -208,6 +236,7 @@ class CaseConfiguration:
                 )
 
             def require_verified(items: list[dict[str, Any]], label: str) -> None:
+                """Require every requested ROI to have verified DVH evidence."""
                 outside = sorted({
                     (str(item["rtstruct_sop_instance_uid"]), int(item["roi_number"]))
                     for item in items
@@ -228,6 +257,9 @@ class CaseConfiguration:
                 [item["roi_identity"] for item in self.layer31_roi_parameters if isinstance(item.get("roi_identity"), dict)],
                 "Layer 3.1 alpha/beta assignments",
             )
+
+    def _validate_geometry_and_outputs(self) -> None:
+        """Check geometry and outputs before a run can start."""
         geometry_keys: set[tuple[str, int]] = set()
         for index, item in enumerate(self.layer21_oar_geometry_rois, 1):
             if not isinstance(item, dict):
@@ -254,7 +286,9 @@ class CaseConfiguration:
         invalid_pdf = sorted(set(self.pdf_report_options) - set(PDF_REPORT_OPTIONS))
         if invalid_pdf:
             raise ValueError(f"Unsupported PDF report selections: {', '.join(invalid_pdf)}")
-        from ascend.layer3.lq.parameters import validate_parameter_assignment
+
+    def _validate_lq_parameters(self) -> None:
+        """Check lq parameters before a run can start."""
         for assignment in self.layer31_roi_parameters:
             validate_parameter_assignment(assignment)
         if self.layer31_lq_high_dose_warning_gy_per_fraction is not None:
@@ -265,6 +299,9 @@ class CaseConfiguration:
             raise ValueError("Layer 3.1 tumour scenario must be C1, C2, or C3.")
         if self.layer31_normal_scenario is not None and self.layer31_normal_scenario not in LAYER31_NORMAL_SCENARIOS:
             raise ValueError("Layer 3.1 normal-cell scenario must be N1, N2, or N3.")
+
+    def _validate_schedule(self) -> None:
+        """Check schedule before a run can start."""
         schedule = self.layer31_tr_reference_schedule
         if not isinstance(schedule, dict):
             raise ValueError("Layer 3.1 comparator schedule must be a structured record.")
@@ -298,6 +335,9 @@ class CaseConfiguration:
                     raise ValueError("Layer 3.1 comparator delivery times must be finite and non-negative.") from exc
                 if any(not math.isfinite(item) or item < 0 for item in values):
                     raise ValueError("Layer 3.1 comparator delivery times must be finite and non-negative.")
+
+    def _validate_paired_course_and_tcp(self) -> None:
+        """Check paired course and tcp before a run can start."""
         if self.layer31_paired_course_reference_result_path is not None:
             if not isinstance(self.layer31_paired_course_reference_result_path, str) or not self.layer31_paired_course_reference_result_path.strip():
                 raise ValueError("Layer 3.1 paired-course reference result path must be a non-empty path.")
@@ -333,6 +373,9 @@ class CaseConfiguration:
                     raise ValueError("Layer 3.1D sensitivity requires clonogen-density values.")
                 if any(not math.isfinite(float(item)) or float(item) <= 0 for item in values):
                     raise ValueError("Layer 3.1D sensitivity clonogen densities must be finite and positive.")
+
+    def _validate_sensitivity(self) -> None:
+        """Check sensitivity before a run can start."""
         if self.layer31_sensitivity_sweep_mode not in {"standard", "step_1", "step_2", "custom"}:
             raise ValueError("Unsupported Layer 3.1 sensitivity-sweep mode.")
         sensitivity = self.layer31_tumour_alpha_beta_sensitivity
@@ -359,6 +402,9 @@ class CaseConfiguration:
                 raise ValueError("Tumour alpha/beta sensitivity sample count must be between 2 and 101.")
         if not isinstance(self.layer31_visualisation_settings, dict):
             raise ValueError("Layer 3.1 visualisation settings must be a structured record.")
+
+    def _validate_nonlocal_effect(self) -> None:
+        """Check nonlocal effect before a run can start."""
         if not isinstance(self.layer32_enabled, bool):
             raise ValueError("Layer 3.2 enabled state must be true or false.")
         if self.layer32_alpha_beta_mode not in {"match_layer31", "manual"}:
@@ -393,7 +439,6 @@ class CaseConfiguration:
                 raise ValueError("Layer 3.2 alpha/beta sensitivity sample count must be between 2 and 101.")
         # Layer 3.2 uses a strict allow-list.  In particular, vessel geometry,
         # vascular modes, and uptake coefficients cannot enter configuration.
-        from ascend.layer3.nonlocal_effect.models import resolved_parameters
         resolved_parameters(self.layer32_parameters)
 
     def to_dict(self) -> dict[str, Any]:

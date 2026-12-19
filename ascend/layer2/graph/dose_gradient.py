@@ -1,5 +1,12 @@
 """ICRU 91-context Paddick gradient-index evidence on the native RTDOSE grid."""
 
+# GI = V(D ≥ Rx/2) / V(D ≥ Rx), with finite native dose [z,y,x] in Gy and volumes in
+# cm³. A positive prescription and nonempty full-dose volume are required. Frame
+# thickness weights the voxel counts. Overlapping low-dose volumes preclude
+# independent per-vertex interpretation.
+# Method and tests: docs/science/SCIENTIFIC_KERNELS.md. Software and verification
+# references in paper.bib: ascend2026, ascendvalidation.
+
 from __future__ import annotations
 
 import math
@@ -20,6 +27,7 @@ DEFAULT_PROFILE_LEVELS_PERCENT = tuple(float(value) for value in range(25, 126, 
 
 def _volume_at_or_above(dose_gy: np.ndarray, threshold_gy: float, geometry: GridGeometry) -> tuple[int, float]:
     """Return exact native-grid voxel count and physical volume at a dose threshold."""
+    # Count ties inclusively and weight each frame before combining volumes.
     counts = np.count_nonzero(dose_gy >= threshold_gy, axis=(1, 2))
     frame_voxel_cc = geometry.frame_thicknesses_mm * geometry.row_spacing_mm * geometry.column_spacing_mm / 1000.0
     return int(np.sum(counts)), float(np.sum(counts * frame_voxel_cc))

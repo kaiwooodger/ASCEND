@@ -75,8 +75,8 @@ def eclipse_endpoint_suggestions(
     expected_plan: str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     """Map supported supplied Eclipse endpoints to Layer 2.1 configuration records."""
-    from ascend.validation.eclipse_harness.reference_import import import_eclipse_reference
-    from ascend.validation.dvh_eligibility import require_core_dvh_endpoints
+    from ascend.core.reference_import import import_eclipse_reference
+    from ascend.core.dvh_eligibility import require_core_dvh_endpoints
 
     imported = import_eclipse_reference(
         source,

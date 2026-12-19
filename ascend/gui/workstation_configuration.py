@@ -11,7 +11,7 @@ import pydicom
 from PySide6.QtWidgets import QComboBox, QLineEdit, QMessageBox
 
 from ascend.gui.workstation_widgets import set_table as _set_table
-from ascend.layer3.nonlocal_effect.models import resolved_parameters
+from ascend.core.nonlocal_parameters import resolved_parameters
 from ascend.models.case import ASCENDCase
 from ascend.models.config import CaseConfiguration, Prescription
 from ascend.treatment.models import TreatmentComponent

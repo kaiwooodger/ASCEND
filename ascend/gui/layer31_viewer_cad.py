@@ -10,10 +10,10 @@ import numpy as np
 from PySide6.QtCore import QObject, QRunnable, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
-from ascend.gui.layer31_cad_projector import build_cad_scene_bundle
-from ascend.gui.layer31_viewer_models import CADProjectionOptions, CADSceneBundle
-from ascend.layer3.spatial_biology import voxel_spacing_zyx_mm, voxel_to_world_lps, world_to_voxel_lps
-from ascend.layer3.visualization import BiologicalMeshResult
+from ascend.visualization.biology.cad_projector import build_cad_scene_bundle
+from ascend.visualization.biology.viewer_models import CADProjectionOptions, CADSceneBundle
+from ascend.visualization.spatial_biology import voxel_spacing_zyx_mm, voxel_to_world_lps, world_to_voxel_lps
+from ascend.visualization.biology.mesh import BiologicalMeshResult
 from ascend.visualization.biology.validation import validate_volume
 
 

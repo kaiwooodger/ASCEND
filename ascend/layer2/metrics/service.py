@@ -20,7 +20,7 @@ from ascend.oar.geometry import OARClassification, OARGeometryService
 from ascend.scientific.legacy import layer21_validated as validated
 from ascend.treatment.applicability import apply_context_decisions, resolve_all_metric_applicability
 from ascend.treatment.models import TreatmentContext
-from ascend.validation.provenance import base_provenance, run_id
+from ascend.core.provenance import base_provenance, run_id
 
 
 SUPPORTING_SCHEMA_VERSION = "ASCEND-Layer2.1-supporting-v4"

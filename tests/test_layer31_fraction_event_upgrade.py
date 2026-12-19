@@ -415,3 +415,14 @@ def test_layer31_composite_cad_contains_anatomy_oar_and_biological_overlay() -> 
         )
         assert isosurfaces.mode == "ISOSURFACE" and len(isosurfaces.special_meshes) == 1
         assert isosurfaces.show_contours is True
+
+
+def test_duplicate_source_blocks_history_before_event_grouping(tmp_path: Path) -> None:
+    """Two components cannot reuse a dose archive even with different IDs."""
+    case = synthetic_case(tmp_path)
+    _components(case, case, approach="LRT_SEQUENTIAL_CERT")
+    context = TreatmentContext.from_case(case.configuration, case.layer1.result["manifest"])
+    result = reconstruct_fraction_history(Layer31Service._components(case), context)
+    assert result.status == "BLOCKED"
+    assert result.reason == "BIOLOGICAL_COMPONENT_DOSE_SOURCE_REUSED"
+    assert result.history is None

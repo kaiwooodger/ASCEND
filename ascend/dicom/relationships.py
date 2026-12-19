@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import hashlib
+from ascend.core.hashing import byte_hash
 import json
 from collections import defaultdict
 from typing import Any
@@ -14,7 +14,7 @@ CHAIN_SCHEMA_VERSION = "ASCEND-DICOM-chain-v1"
 def _opaque_id(payload: dict[str, Any]) -> str:
     """Create a stable, non-PHI identifier from the chain's UID relationships."""
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return "chain_" + hashlib.sha256(encoded).hexdigest()[:20]
+    return "chain_" + byte_hash(encoded)[:20]
 
 
 def _same_identity(records: list[dict[str, Any]]) -> tuple[bool, list[str]]:

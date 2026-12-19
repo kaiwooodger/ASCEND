@@ -4,7 +4,7 @@
 The branch has not passed GitHub CI because the account is locked for billing.
 Comprehensive interface documentation also remains incomplete. This report is a
 record of achieved and outstanding work, not a declaration that the definition
-of done or JOSS requirements have been satisfied.
+of done or publication requirements have been satisfied.
 
 The baseline is `da4525821128969188574975e3800a30b4574d92`. The measured published
 implementation is `61e63a7e319c4b147ebaa99a2f0dd8343ab0cbe2`, with tree
@@ -118,7 +118,7 @@ timings and the follow-up are both retained in the
 6. The refactor identified conflicting MIT and proprietary licence declarations.
    The author subsequently selected MIT and the current README, package metadata,
    citation metadata and 2.4.2 release guidance now agree with `LICENSE`.
-7. A JOSS paper, complete disclosure review, research-use evidence and public
+7. A manuscript, complete disclosure review, research-use evidence and public
    development-history assessment are not supplied by architectural tests.
 
 Human review should focus on invalidation/exception ordering, mutable
