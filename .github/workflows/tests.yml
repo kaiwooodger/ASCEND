@@ -45,9 +45,11 @@ jobs:
       - name: Run Ruff
         run: ruff check ascend tests tools
       - name: Run targeted static typing checks
-        run: mypy ascend/models/status.py ascend/treatment/models.py ascend/core/provenance.py ascend/core/hashing.py ascend/core/dvh_contracts.py
+        run: mypy ascend/core/artifacts.py ascend/models/status.py ascend/treatment/models.py ascend/core/provenance.py ascend/core/hashing.py ascend/core/dvh_contracts.py
       - name: Check architecture documentation and protected sources
         run: python tools/check_architecture.py
+      - name: Check maintained package complexity
+        run: python tools/check_complexity.py
       - name: Check new typed service boundaries
         run: >-
           mypy ascend/app/contracts.py ascend/app/case_management.py

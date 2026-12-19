@@ -286,6 +286,40 @@ class GraphCanvas(QWidget):
             component += 1
         return output
 
+    def _projection(self, painter, records, margin):
+        """Use the same patient axes for graph and vertex views with their own margins."""
+        painter.save()
+        center = QPointF(self.rect().center())
+        painter.translate(center + self.pan)
+        painter.rotate(self.rotation_degrees)
+        painter.scale(self.zoom, self.zoom)
+        painter.translate(-center.x(), -center.y())
+        coords = [list(map(float, item["centroid_lps_mm"])) for item in records]
+        spreads = [max(row[axis] for row in coords) - min(row[axis] for row in coords) for axis in range(3)]
+        axes = {
+            "axial": [0, 1], "sagittal": [1, 2], "coronal": [0, 2],
+        }.get(self.projection, sorted(range(3), key=lambda axis: spreads[axis], reverse=True)[:2])
+        axis_labels = ("LPS X", "LPS Y", "LPS Z")
+        xs = [row[axes[0]] for row in coords]
+        ys = [row[axes[1]] for row in coords]
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+        width = max(self.width() - 2 * margin, 1)
+        height = max(self.height() - 2 * margin, 1)
+
+        def projected_lps(coordinate: list[float] | tuple[float, ...]) -> QPointF:
+            """Project a patient coordinate using the visible centroid bounds."""
+            row = list(map(float, coordinate))
+            x = margin + (row[axes[0]] - min_x) / (max_x - min_x or 1.0) * width
+            y = margin + (max_y - row[axes[1]]) / (max_y - min_y or 1.0) * height
+            return QPointF(x, y)
+
+        def point(index: int) -> QPointF:
+            """Map a stored centroid into the same viewport as saddle paths."""
+            return projected_lps(coords[index])
+
+        return point, projected_lps, axis_labels, axes
+
     def paintEvent(self, _event: Any) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
@@ -299,30 +333,7 @@ class GraphCanvas(QWidget):
             painter.setPen(muted)
             painter.drawText(self.rect(), Qt.AlignCenter, "Run Spatial PVDR analysis to inspect centroids and edges")
             return
-        painter.save()
-        center = QPointF(self.rect().center())
-        painter.translate(center + self.pan)
-        painter.rotate(self.rotation_degrees)
-        painter.scale(self.zoom, self.zoom)
-        painter.translate(-center.x(), -center.y())
-        coords = [list(map(float, item["centroid_lps_mm"])) for item in nodes]
-        spreads = [max(row[axis] for row in coords) - min(row[axis] for row in coords) for axis in range(3)]
-        axes = {
-            "axial": [0, 1], "sagittal": [1, 2], "coronal": [0, 2],
-        }.get(self.projection, sorted(range(3), key=lambda axis: spreads[axis], reverse=True)[:2])
-        axis_labels = ("LPS X", "LPS Y", "LPS Z")
-        xs = [row[axes[0]] for row in coords]
-        ys = [row[axes[1]] for row in coords]
-        min_x, max_x = min(xs), max(xs)
-        min_y, max_y = min(ys), max(ys)
-        width = max(self.width() - 100, 1)
-        height = max(self.height() - 100, 1)
-
-        def point(index: int) -> QPointF:
-            x = 50 + (xs[index] - min_x) / (max_x - min_x or 1.0) * width
-            y = 50 + (max_y - ys[index]) / (max_y - min_y or 1.0) * height
-            return QPointF(x, y)
-
+        point, projected_lps, axis_labels, axes = self._projection(painter, nodes, 50)
         names = [str(item["node"]) for item in nodes]
         by_name = {name: index for index, name in enumerate(names)}
         components = self._components(names, edges)
@@ -332,12 +343,6 @@ class GraphCanvas(QWidget):
         metric_low, metric_high = (min(finite_edge_values), max(finite_edge_values)) if finite_edge_values else (0.0, 1.0)
         transform = painter.worldTransform()
         edge_hover_targets: list[tuple[dict[str, Any], int, QPointF, QPointF]] = []
-
-        def projected_lps(coordinate: list[float] | tuple[float, ...]) -> QPointF:
-            row = list(map(float, coordinate))
-            x = 50 + (row[axes[0]] - min_x) / (max_x - min_x or 1.0) * width
-            y = 50 + (max_y - row[axes[1]]) / (max_y - min_y or 1.0) * height
-            return QPointF(x, y)
 
         edge_labels: list[tuple[QPointF, str, QColor]] = []
         for edge_index, edge in enumerate(edges):
@@ -510,18 +515,21 @@ class VerticesQACanvas(GraphCanvas):
             round(low.blue() + fraction * (high.blue() - low.blue())),
         )
 
-    def mouseMoveEvent(self, event: Any) -> None:
-        if self._drag_position is not None:
-            super().mouseMoveEvent(event)
-            return
-        position = event.position()
-        hit = next(
+    def _vertex_at(self, position):
+        """Test the topmost vertex first for both selection and hover."""
+        return next(
             (
                 record for record, point, radius in reversed(self._hover_targets)
                 if math.hypot(position.x() - point.x(), position.y() - point.y()) <= radius + 5.0
             ),
             None,
         )
+
+    def mouseMoveEvent(self, event: Any) -> None:
+        if self._drag_position is not None:
+            super().mouseMoveEvent(event)
+            return
+        hit = self._vertex_at(event.position())
         if hit is None:
             QToolTip.hideText()
         else:
@@ -530,14 +538,7 @@ class VerticesQACanvas(GraphCanvas):
 
     def mousePressEvent(self, event: Any) -> None:
         if event.button() == Qt.LeftButton:
-            position = event.position()
-            hit = next(
-                (
-                    record for record, point, radius in reversed(self._hover_targets)
-                    if math.hypot(position.x() - point.x(), position.y() - point.y()) <= radius + 5.0
-                ),
-                None,
-            )
+            hit = self._vertex_at(event.position())
             if hit is not None:
                 vertex_id = str(hit.get("vertex_id", ""))
                 self.select_vertex(vertex_id)
@@ -566,30 +567,7 @@ class VerticesQACanvas(GraphCanvas):
             self._hover_targets = []
             return
 
-        painter.save()
-        center = QPointF(self.rect().center())
-        painter.translate(center + self.pan)
-        painter.rotate(self.rotation_degrees)
-        painter.scale(self.zoom, self.zoom)
-        painter.translate(-center.x(), -center.y())
-        coords = [list(map(float, item["centroid_lps_mm"])) for item in self.records]
-        spreads = [max(row[axis] for row in coords) - min(row[axis] for row in coords) for axis in range(3)]
-        axes = {
-            "axial": [0, 1], "sagittal": [1, 2], "coronal": [0, 2],
-        }.get(self.projection, sorted(range(3), key=lambda axis: spreads[axis], reverse=True)[:2])
-        axis_labels = ("LPS X", "LPS Y", "LPS Z")
-        xs = [row[axes[0]] for row in coords]
-        ys = [row[axes[1]] for row in coords]
-        min_x, max_x = min(xs), max(xs)
-        min_y, max_y = min(ys), max(ys)
-        width = max(self.width() - 110, 1)
-        height = max(self.height() - 110, 1)
-
-        def point(index: int) -> QPointF:
-            x_value = 55 + (xs[index] - min_x) / (max_x - min_x or 1.0) * width
-            y_value = 55 + (max_y - ys[index]) / (max_y - min_y or 1.0) * height
-            return QPointF(x_value, y_value)
-
+        point, _, axis_labels, axes = self._projection(painter, self.records, 55)
         names = [str(item.get("vertex_id")) for item in self.records]
         by_name = {name: index for index, name in enumerate(names)}
         distance_labels: list[tuple[QPointF, str]] = []
@@ -680,17 +658,13 @@ class VerticesQACanvas(GraphCanvas):
 
 
 def heading(title: str, subtitle: str = "") -> tuple[QLabel, QLabel]:
-    first = QLabel(title)
-    first.setObjectName("title")
-    second = QLabel(subtitle)
-    second.setObjectName("subtitle")
-    second.setWordWrap(True)
+    first = QLabel(title, objectName="title")
+    second = QLabel(subtitle, objectName="subtitle", wordWrap=True)
     return first, second
 
 
 def text_view() -> QTextEdit:
-    widget = QTextEdit()
-    widget.setReadOnly(True)
+    widget = QTextEdit(readOnly=True)
     widget.setFont(QFont("Menlo", 11))
     return widget
 

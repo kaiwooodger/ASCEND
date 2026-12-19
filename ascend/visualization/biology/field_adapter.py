@@ -7,6 +7,8 @@ services remain the sole owners of BED, EQD2, MLQ, and TCP calculations.
 
 from __future__ import annotations
 
+from ascend.models.status import COMPLETED_STATES
+from ascend.core.artifacts import ArtifactReference
 from ascend.core.hashing import byte_hash
 from pathlib import Path
 from typing import Any
@@ -17,7 +19,6 @@ from ascend.visualization.biology.viewer_models import Layer31ViewerData
 from ascend.visualization.spatial_biology import SpatialBiologyField, voxel_spacing_zyx_mm
 from ascend.models.case import ASCENDCase
 from ascend.scientific.legacy import layer21_validated as handoff
-from ascend.core.provenance import file_hash
 from ascend.visualization.biology.handoff import biological_volume_from_stored_field
 from ascend.visualization.biology.models import BiologicalVolume
 
@@ -25,7 +26,7 @@ from ascend.visualization.biology.models import BiologicalVolume
 def adapt_layer31_fields(case: ASCENDCase) -> Layer31ViewerData:
     """Load hash-verified authoritative fields and validated native masks."""
     result = case.layer3_1.result or {}
-    if case.layer3_1.calculation_status not in {"completed", "completed_with_warnings"}:
+    if case.layer3_1.calculation_status not in COMPLETED_STATES:
         raise ValueError("A current completed Radiobiological response modelling run is required.")
     layer31a, fields, metadata = _load_lq_fields(result)
     _add_survival_fields(result, fields, metadata)
@@ -112,7 +113,7 @@ def _load_lq_fields(result):
     layer31a = result.get("layer3_1a_conventional_lq") or {}
     artifact = layer31a.get("artifacts") or {}
     path = Path(str(artifact.get("spatial_fields_path") or ""))
-    if not path.is_file() or file_hash(path) != artifact.get("spatial_fields_sha256"):
+    if not ArtifactReference(path, artifact.get("spatial_fields_sha256")).verified():
         raise ValueError("Radiobiological response modelling spatial field archive is missing or its hash differs.")
     fields: dict[str, np.ndarray] = {}
     metadata: dict[str, dict[str, Any]] = {}
@@ -172,7 +173,7 @@ def _add_survival_fields(result, fields, metadata) -> None:
     layer31b = result.get("layer3_1b_high_dose_sfrt_response") or {}
     survival_artifact = layer31b.get("artifacts") or {}
     survival_path = Path(str(survival_artifact.get("survival_fields_path") or ""))
-    if survival_path.is_file() and file_hash(survival_path) == survival_artifact.get("survival_fields_sha256"):
+    if ArtifactReference(survival_path, survival_artifact.get("survival_fields_sha256")).verified():
         with np.load(survival_path, allow_pickle=False) as archive:
             fields["voxel_survival_MLQ"] = np.asarray(archive["voxel_survival_MLQ"], dtype=np.float32)
             metadata["voxel_survival_MLQ"] = {
@@ -252,7 +253,7 @@ def _add_tcp_fields(result, fields, metadata) -> None:
     layer31d = result.get("layer3_1d_tumour_control_probability") or {}
     tcp_artifact = layer31d.get("artifacts") or {}
     tcp_path = Path(str(tcp_artifact.get("tcp_fields_path") or ""))
-    if tcp_path.is_file() and file_hash(tcp_path) == tcp_artifact.get("tcp_fields_sha256"):
+    if ArtifactReference(tcp_path, tcp_artifact.get("tcp_fields_sha256")).verified():
         with np.load(tcp_path, allow_pickle=False) as archive:
             tcp_field_contracts = {
                 "residual_clonogen_field_radiation_only": (
@@ -362,7 +363,7 @@ def _graph_overlay(case):
     graph_nodes: dict[str, tuple[float, float, float]] = {}
     graph_edges: list[tuple[tuple[float, float, float], tuple[float, float, float]]] = []
     layer22 = case.layer2_2.result or {}
-    if case.layer2_2.calculation_status in {"completed", "completed_with_warnings"}:
+    if case.layer2_2.calculation_status in COMPLETED_STATES:
         for node in layer22.get("nodes", []):
             point = np.asarray(node.get("centroid_lps_mm"), dtype=float)
             if point.shape == (3,) and np.isfinite(point).all():

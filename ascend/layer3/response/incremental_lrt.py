@@ -95,53 +95,12 @@ def compare_incremental_lrt(
     parameters = tumour_state["parameters"]
     coverage: dict[str, Any] | None = None
     coverage_reason = "VERIFIED_T_L_MASK_AND_CERT_PRESCRIPTION_REQUIRED"
-    peripheral_key = case.effective_structure_roles.get("T_L")
-    cert_rx = next((item.get("prescription_gy") for item in case.configuration.treatment_components
-                    if str(item.get("component_id") or "").upper() == "CERT"), None)
-    verified_peripheral = isinstance(peripheral_key, str) and any(
-        item.get("canonical_mapping") == peripheral_key
-        and item.get("rasterisation_status") == "rasterised"
-        and item.get("dvh_verification_status") == "verified"
-        for item in layer1.get("manifest", {}).get("roi_inventory", [])
-    )
-    peripheral_mask = None
-    rx = None
-    if verified_peripheral and peripheral_key in masks and cert_rx is not None:
-        peripheral_mask = np.asarray(masks[peripheral_key], dtype=bool)
-        try:
-            rx = float(cert_rx)
-        except (TypeError, ValueError):
-            rx = None
-        if peripheral_mask.shape != gtv.shape or not peripheral_mask.any() or rx is None or not math.isfinite(rx) or rx <= 0:
-            peripheral_mask = None
+    peripheral_key, peripheral_mask, rx = _peripheral_reference(case, layer1, masks, gtv)
     try:
         times, delivery_evidence = _event_delivery_times(history, parameters)
         cert_times = [(event, time) for event, time in zip(history.events, times)
                       if tuple(component.upper() for component in event.physical_components) == ("CERT",)]
-        cert_statistics = {"count": 0, "sum": 0.0, "minimum": math.inf, "maximum": -math.inf}
-        combined_statistics = {"count": 0, "sum": 0.0, "minimum": math.inf, "maximum": -math.inf}
-        log_sf_sum = -math.inf
-        cert_covered = combined_covered = 0
-        for plane in range(gtv.shape[0]):
-            gtv_slice = gtv[plane]
-            if gtv_slice.any():
-                effect = np.zeros(int(gtv_slice.sum()), dtype=np.float64)
-                for event, delivery_time in cert_times:
-                    effect += mlq_effect(event.combined_fraction_dose_field[plane][gtv_slice], parameters,
-                                         delivery_time=delivery_time) * event.multiplicity
-                log_sf_sum = float(np.logaddexp(log_sf_sum, logsumexp(-effect)))
-                cert_dose = _masked_slice_dose(cert_events, plane, gtv_slice)
-                combined_dose = cert_dose + _masked_slice_dose(lrt_events, plane, gtv_slice)
-                _accumulate_dose(cert_statistics, cert_dose)
-                _accumulate_dose(combined_statistics, combined_dose)
-            if peripheral_mask is not None:
-                peripheral_slice = peripheral_mask[plane]
-                if peripheral_slice.any():
-                    cert_peripheral = _masked_slice_dose(cert_events, plane, peripheral_slice)
-                    combined_peripheral = cert_peripheral + _masked_slice_dose(lrt_events, plane, peripheral_slice)
-                    cert_covered += int(np.count_nonzero(cert_peripheral >= 0.95 * rx))
-                    combined_covered += int(np.count_nonzero(combined_peripheral >= 0.95 * rx))
-        log_cert_sf = log_sf_sum - math.log(cert_statistics["count"])
+        cert_statistics, combined_statistics, cert_covered, combined_covered, log_cert_sf = _accumulate_planes(gtv, cert_times, parameters, cert_events, lrt_events, peripheral_mask, rx)
         log_combined_sf = float(tumour_state["result"]["log_mean_tumour_survival"])
         if not math.isfinite(log_cert_sf) or not math.isfinite(log_combined_sf):
             raise ValueError("NONFINITE_TUMOUR_SURVIVAL")
@@ -229,3 +188,61 @@ def _comparison_measures(log_cert_sf, log_combined_sf, cert_events, lrt_events, 
         },
     }
     return result
+
+
+def _peripheral_reference(case, layer1, masks, gtv):
+    """Only a verified, aligned T_L mask and positive cERT prescription support coverage."""
+    peripheral_key = case.effective_structure_roles.get("T_L")
+    cert_rx = next((item.get("prescription_gy") for item in case.configuration.treatment_components
+                    if str(item.get("component_id") or "").upper() == "CERT"), None)
+    verified_peripheral = _verified_peripheral(layer1, peripheral_key)
+    peripheral_mask = None
+    rx = None
+    if verified_peripheral and peripheral_key in masks and cert_rx is not None:
+        peripheral_mask = np.asarray(masks[peripheral_key], dtype=bool)
+        try:
+            rx = float(cert_rx)
+        except (TypeError, ValueError):
+            rx = None
+        if peripheral_mask.shape != gtv.shape or not peripheral_mask.any() or rx is None or not math.isfinite(rx) or rx <= 0:
+            peripheral_mask = None
+    return peripheral_key, peripheral_mask, rx
+
+
+def _accumulate_planes(gtv, cert_times, parameters, cert_events, lrt_events, peripheral_mask, rx):
+    """Preserve event order within each plane and reduce survival in log space."""
+    cert_statistics = {"count": 0, "sum": 0.0, "minimum": math.inf, "maximum": -math.inf}
+    combined_statistics = {"count": 0, "sum": 0.0, "minimum": math.inf, "maximum": -math.inf}
+    log_sf_sum = -math.inf
+    cert_covered = combined_covered = 0
+    for plane in range(gtv.shape[0]):
+        gtv_slice = gtv[plane]
+        if gtv_slice.any():
+            effect = np.zeros(int(gtv_slice.sum()), dtype=np.float64)
+            for event, delivery_time in cert_times:
+                effect += mlq_effect(event.combined_fraction_dose_field[plane][gtv_slice], parameters,
+                                     delivery_time=delivery_time) * event.multiplicity
+            log_sf_sum = float(np.logaddexp(log_sf_sum, logsumexp(-effect)))
+            cert_dose = _masked_slice_dose(cert_events, plane, gtv_slice)
+            combined_dose = cert_dose + _masked_slice_dose(lrt_events, plane, gtv_slice)
+            _accumulate_dose(cert_statistics, cert_dose)
+            _accumulate_dose(combined_statistics, combined_dose)
+        if peripheral_mask is not None:
+            peripheral_slice = peripheral_mask[plane]
+            if peripheral_slice.any():
+                cert_peripheral = _masked_slice_dose(cert_events, plane, peripheral_slice)
+                combined_peripheral = cert_peripheral + _masked_slice_dose(lrt_events, plane, peripheral_slice)
+                cert_covered += int(np.count_nonzero(cert_peripheral >= 0.95 * rx))
+                combined_covered += int(np.count_nonzero(combined_peripheral >= 0.95 * rx))
+    log_cert_sf = log_sf_sum - math.log(cert_statistics["count"])
+    return cert_statistics, combined_statistics, cert_covered, combined_covered, log_cert_sf
+
+
+def _verified_peripheral(layer1, peripheral_key) -> bool:
+    """A role name alone cannot establish rasterisation or DVH verification."""
+    return isinstance(peripheral_key, str) and any(
+        item.get("canonical_mapping") == peripheral_key
+        and item.get("rasterisation_status") == "rasterised"
+        and item.get("dvh_verification_status") == "verified"
+        for item in layer1.get("manifest", {}).get("roi_inventory", [])
+    )

@@ -10,6 +10,7 @@ from typing import Any, Callable
 
 import numpy as np
 
+from ascend.models.status import COMPLETED_STATES
 from ascend.dicom.geometry import normalise_rtdose_geometry
 from ascend.scientific.legacy import layer21_validated
 
@@ -235,8 +236,8 @@ def validate_complete_dicom_pipeline(grid: GridSpec) -> dict[str, Any]:
             and (expected_error is None or layer22.error == expected_error)
         )
         passed = (
-            layer1.calculation_status in {"completed", "completed_with_warnings"}
-            and layer21.calculation_status in {"completed", "completed_with_warnings"}
+            layer1.calculation_status in COMPLETED_STATES
+            and layer21.calculation_status in COMPLETED_STATES
             and layer22_pass
         )
         return {

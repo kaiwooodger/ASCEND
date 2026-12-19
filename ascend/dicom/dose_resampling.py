@@ -50,18 +50,7 @@ def resample_physical_dose_to_primary(
     fail. Explicit ROI-scoped mode instead requires every selected analysis
     voxel inside the source grid and marks the uncovered exterior unavailable.
     """
-    source = np.asarray(source_dose_gy, dtype=np.float32)
-    source_shape = tuple(map(int, source_geometry.get("shape") or ()))
-    target_shape = tuple(map(int, target_geometry.get("shape") or ()))
-    if source.ndim != 3 or source.shape != source_shape or len(target_shape) != 3 or min(target_shape) < 2:
-        raise DoseResamplingError("AUXILIARY_COMPONENT_RESAMPLING_SHAPE_INVALID")
-    roi_scoped = required_roi_mask is not None
-    if roi_scoped:
-        required_roi_mask = np.asarray(required_roi_mask, dtype=bool)
-        if required_roi_mask.shape != target_shape or not required_roi_mask.any() or availability_path is None:
-            raise DoseResamplingError("AUXILIARY_COMPONENT_ROI_COVERAGE_MASK_INVALID")
-    if not np.isfinite(source).all() or np.any(source < 0):
-        raise DoseResamplingError("AUXILIARY_COMPONENT_RESAMPLING_SOURCE_DOSE_INVALID")
+    source, source_shape, target_shape, roi_scoped, required_roi_mask = _validate_dose_grids(source_dose_gy, source_geometry, target_geometry, required_roi_mask, availability_path)
     source_frame = str(source_geometry.get("frame_of_reference_uid") or "")
     target_frame = str(target_geometry.get("frame_of_reference_uid") or "")
     if not source_frame or not target_frame or (
@@ -234,3 +223,20 @@ def resample_physical_dose_to_primary(
         "clinical_validation": "not_established_research_only",
     }
     return target, qa
+
+
+def _validate_dose_grids(source_dose_gy, source_geometry, target_geometry, required_roi_mask, availability_path):
+    """Validate shape and ROI coverage before checking the dose values or frame identity."""
+    source = np.asarray(source_dose_gy, dtype=np.float32)
+    source_shape = tuple(map(int, source_geometry.get("shape") or ()))
+    target_shape = tuple(map(int, target_geometry.get("shape") or ()))
+    if source.ndim != 3 or source.shape != source_shape or len(target_shape) != 3 or min(target_shape) < 2:
+        raise DoseResamplingError("AUXILIARY_COMPONENT_RESAMPLING_SHAPE_INVALID")
+    roi_scoped = required_roi_mask is not None
+    if roi_scoped:
+        required_roi_mask = np.asarray(required_roi_mask, dtype=bool)
+        if required_roi_mask.shape != target_shape or not required_roi_mask.any() or availability_path is None:
+            raise DoseResamplingError("AUXILIARY_COMPONENT_ROI_COVERAGE_MASK_INVALID")
+    if not np.isfinite(source).all() or np.any(source < 0):
+        raise DoseResamplingError("AUXILIARY_COMPONENT_RESAMPLING_SOURCE_DOSE_INVALID")
+    return source, source_shape, target_shape, roi_scoped, required_roi_mask

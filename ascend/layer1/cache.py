@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ascend.core.artifacts import ArtifactReference
 from ascend.core.provenance import canonical_hash, file_hash
 
 
@@ -145,7 +146,7 @@ def verify_entry(directory: Path) -> tuple[bool, str | None]:
         return False, "cache_schema_version_mismatch"
     for relative, expected in manifest.get("artifacts", {}).items():
         path = directory / relative
-        if not path.is_file() or file_hash(path) != expected.get("sha256"):
+        if not ArtifactReference(path, expected.get("sha256")).verified():
             return False, f"cache_artifact_mismatch:{relative}"
     return True, None
 

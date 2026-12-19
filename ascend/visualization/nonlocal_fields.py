@@ -8,7 +8,8 @@ from typing import Any
 
 import numpy as np
 
-from ascend.core.hashing import file_hash
+from ascend.models.status import COMPLETED_STATES
+from ascend.core.artifacts import ArtifactReference
 from ascend.models.case import ASCENDCase
 from ascend.visualization.surfaces import ScalarSurface, mask_surface
 
@@ -108,13 +109,13 @@ class Layer32ViewerData:
 def prepare_layer32_viewer_data(case: ASCENDCase) -> Layer32ViewerData:
     """Load only the hash-verified artifact referenced by the current run."""
     result = case.layer3_2.result or {}
-    if case.layer3_2.calculation_status not in {"completed", "completed_with_warnings"}:
+    if case.layer3_2.calculation_status not in COMPLETED_STATES:
         raise ValueError("A current completed Non-local biological modelling run is required.")
     artifact = result.get("artifacts", {})
     path = Path(str(artifact.get("fields_path") or ""))
     if not path.is_file() and case.layer3_2.result_path:
         path = Path(case.layer3_2.result_path).parent / "layer3_2_fields.npz"
-    if not path.is_file() or file_hash(path) != artifact.get("fields_sha256"):
+    if not ArtifactReference(path, artifact.get("fields_sha256")).verified():
         raise ValueError("Non-local biological modelling field archive is missing or its hash differs.")
     with np.load(path, allow_pickle=False) as archive:
         stored_keys = {

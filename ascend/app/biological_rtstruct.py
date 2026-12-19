@@ -587,21 +587,8 @@ def export_biological_rtstruct(
 ) -> BiologicalRTStructExport:
     """Export threshold ROIs and fail closed on identity or round-trip QA."""
     field = load_biological_rtstruct_field(case, field_id)
-    selected_operator = operator or field.definition.default_operator
-    values = sorted(set(float(item) for item in thresholds))
-    if not values or len(values) > 12 or any(not math.isfinite(item) for item in values):
-        raise ValueError("BIOLOGICAL_RTSTRUCT_THRESHOLDS_INVALID")
-    if selected_operator not in {"ge", "le"} or domain not in {"gtv", "field"}:
-        raise ValueError("BIOLOGICAL_RTSTRUCT_EXPORT_CONFIGURATION_INVALID")
-    native_domain = field.gtv_mask if domain == "gtv" else np.isfinite(field.values)
-    if not np.any(native_domain & np.isfinite(field.values)):
-        raise ValueError("BIOLOGICAL_RTSTRUCT_DOMAIN_EMPTY")
-    if "survival" in field_id and any(item < 0.0 or item > 1.0 for item in values):
-        raise ValueError("BIOLOGICAL_RTSTRUCT_SURVIVAL_THRESHOLD_OUTSIDE_0_TO_1")
-    if field_id == "layer32_additional_reduction" and any(item < 0.0 or item > 100.0 for item in values):
-        raise ValueError("BIOLOGICAL_RTSTRUCT_PERCENT_THRESHOLD_OUTSIDE_0_TO_100")
-    if "survival" not in field_id and any(item < 0.0 for item in values):
-        raise ValueError("BIOLOGICAL_RTSTRUCT_NEGATIVE_EFFECT_THRESHOLD_INVALID")
+    selected_operator, values, native_domain = _export_domain(field, operator, thresholds, domain)
+    _check_threshold_units(field_id, values)
     images_paths, source_structure_path, dose_path = _source_paths(case)
     ordered = _ordered_ct_headers(images_paths)
     images = [item[1] for item in ordered]
@@ -609,23 +596,7 @@ def export_biological_rtstruct(
     dose = pydicom.dcmread(dose_path, stop_before_pixels=True)
     frame_uid = str(images[0].FrameOfReferenceUID)
     study_uid = str(images[0].StudyInstanceUID)
-    if str(getattr(source_structure, "Modality", "")) != "RTSTRUCT":
-        raise ValueError("BIOLOGICAL_RTSTRUCT_SOURCE_RTSTRUCT_MODALITY_INVALID")
-    if str(getattr(dose, "Modality", "")) != "RTDOSE":
-        raise ValueError("BIOLOGICAL_RTSTRUCT_SOURCE_RTDOSE_MODALITY_INVALID")
-    if str(getattr(dose, "FrameOfReferenceUID", "")) != frame_uid:
-        raise ValueError("BIOLOGICAL_RTSTRUCT_FRAME_OF_REFERENCE_MISMATCH")
-    if str(getattr(dose, "StudyInstanceUID", "")) != study_uid:
-        raise ValueError("BIOLOGICAL_RTSTRUCT_RTDOSE_STUDY_IDENTITY_MISMATCH")
-    if str(getattr(source_structure, "StudyInstanceUID", "")) != study_uid:
-        raise ValueError("BIOLOGICAL_RTSTRUCT_STUDY_IDENTITY_MISMATCH")
-    source_frames = {
-        str(getattr(reference, "FrameOfReferenceUID", ""))
-        for reference in getattr(source_structure, "ReferencedFrameOfReferenceSequence", [])
-    }
-    source_frames.discard("")
-    if source_frames and frame_uid not in source_frames:
-        raise ValueError("BIOLOGICAL_RTSTRUCT_SOURCE_RTSTRUCT_FRAME_MISMATCH")
+    _verify_source_study(source_structure, dose, frame_uid, study_uid)
     output = Path(destination)
     if output.exists():
         if not output.is_dir() or any(output.iterdir()):
@@ -774,3 +745,48 @@ def export_biological_rtstruct(
         "validation_status": "PASS",
     }
     return _publish_export(output, dataset, manifest, validation, images, dose)
+
+
+def _export_domain(field, operator, thresholds, domain):
+    """Resolve thresholds and require finite voxels in the selected domain."""
+    selected_operator = operator or field.definition.default_operator
+    values = sorted(set(float(item) for item in thresholds))
+    if not values or len(values) > 12 or any(not math.isfinite(item) for item in values):
+        raise ValueError("BIOLOGICAL_RTSTRUCT_THRESHOLDS_INVALID")
+    if selected_operator not in {"ge", "le"} or domain not in {"gtv", "field"}:
+        raise ValueError("BIOLOGICAL_RTSTRUCT_EXPORT_CONFIGURATION_INVALID")
+    native_domain = field.gtv_mask if domain == "gtv" else np.isfinite(field.values)
+    if not np.any(native_domain & np.isfinite(field.values)):
+        raise ValueError("BIOLOGICAL_RTSTRUCT_DOMAIN_EMPTY")
+    return selected_operator, values, native_domain
+
+
+def _check_threshold_units(field_id, values) -> None:
+    """Enforce fraction, percentage and nonnegative effect limits in field units."""
+    if "survival" in field_id and any(item < 0.0 or item > 1.0 for item in values):
+        raise ValueError("BIOLOGICAL_RTSTRUCT_SURVIVAL_THRESHOLD_OUTSIDE_0_TO_1")
+    if field_id == "layer32_additional_reduction" and any(item < 0.0 or item > 100.0 for item in values):
+        raise ValueError("BIOLOGICAL_RTSTRUCT_PERCENT_THRESHOLD_OUTSIDE_0_TO_100")
+    if "survival" not in field_id and any(item < 0.0 for item in values):
+        raise ValueError("BIOLOGICAL_RTSTRUCT_NEGATIVE_EFFECT_THRESHOLD_INVALID")
+
+
+def _verify_source_study(source_structure, dose, frame_uid, study_uid) -> None:
+    """Check modality, study and frame before creating any output."""
+    if str(getattr(source_structure, "Modality", "")) != "RTSTRUCT":
+        raise ValueError("BIOLOGICAL_RTSTRUCT_SOURCE_RTSTRUCT_MODALITY_INVALID")
+    if str(getattr(dose, "Modality", "")) != "RTDOSE":
+        raise ValueError("BIOLOGICAL_RTSTRUCT_SOURCE_RTDOSE_MODALITY_INVALID")
+    if str(getattr(dose, "FrameOfReferenceUID", "")) != frame_uid:
+        raise ValueError("BIOLOGICAL_RTSTRUCT_FRAME_OF_REFERENCE_MISMATCH")
+    if str(getattr(dose, "StudyInstanceUID", "")) != study_uid:
+        raise ValueError("BIOLOGICAL_RTSTRUCT_RTDOSE_STUDY_IDENTITY_MISMATCH")
+    if str(getattr(source_structure, "StudyInstanceUID", "")) != study_uid:
+        raise ValueError("BIOLOGICAL_RTSTRUCT_STUDY_IDENTITY_MISMATCH")
+    source_frames = {
+        str(getattr(reference, "FrameOfReferenceUID", ""))
+        for reference in getattr(source_structure, "ReferencedFrameOfReferenceSequence", [])
+    }
+    source_frames.discard("")
+    if source_frames and frame_uid not in source_frames:
+        raise ValueError("BIOLOGICAL_RTSTRUCT_SOURCE_RTSTRUCT_FRAME_MISMATCH")

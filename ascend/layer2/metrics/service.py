@@ -7,15 +7,14 @@ derives explicitly optional QA evidence without moving science into the GUI.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from ascend.core.artifacts import write_json
 from ascend.models.case import ASCENDCase, LayerRun
 from ascend.models.config import Prescription
-from ascend.models.status import InterpretationStatus
 from ascend.oar.geometry import OARClassification, OARGeometryService
 from ascend.scientific.legacy import layer21_validated as validated
 from ascend.treatment.applicability import apply_context_decisions, resolve_all_metric_applicability
@@ -688,7 +687,7 @@ class Layer21Service:
             ),
         }
         output = case.root / "derived" / "layer2_1" / f"{identifier}.json"
-        output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        write_json(output, payload)
         return LayerRun(
             layer="layer2_1", calculation_status=payload["calculation_status"],
             interpretation_status=payload["interpretation_status"], run_id=identifier,

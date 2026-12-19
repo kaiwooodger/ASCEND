@@ -8,6 +8,7 @@ ASCEND case.  The primary Layer 1 result remains the sole anatomical source.
 from __future__ import annotations
 
 import json
+from ascend.core.artifacts import ArtifactReference
 from ascend.core.hashing import byte_hash, float32_hash, sha256
 import math
 import re
@@ -60,7 +61,7 @@ def _primary_dose_voxel_sha256(case: ASCENDCase) -> str:
     """Hash the primary Layer 1 dose member without materialising its full array."""
     export = (case.layer1.result or {}).get("manifest", {}).get("mask_export") or {}
     archive_path = Path(str(export.get("path") or ""))
-    if not archive_path.is_file() or file_hash(archive_path) != export.get("sha256"):
+    if not ArtifactReference(archive_path, export.get("sha256")).verified():
         raise ComponentDoseValidationError("AUXILIARY_COMPONENT_PRIMARY_DOSE_UNAVAILABLE")
     try:
         with ZipFile(archive_path) as archive, archive.open("dose_gy.npy") as stream:
@@ -109,7 +110,7 @@ def _selected_module3_mask_union(case: ASCENDCase, shape: tuple[int, ...]) -> tu
         )
     export = manifest.get("mask_export") or {}
     archive_path = Path(str(export.get("path") or ""))
-    if not archive_path.is_file() or file_hash(archive_path) != export.get("sha256"):
+    if not ArtifactReference(archive_path, export.get("sha256")).verified():
         raise ComponentDoseValidationError("AUXILIARY_COMPONENT_ROI_SCOPE_MASK_ARCHIVE_INVALID")
     union = np.zeros(shape, dtype=bool)
     hashes: dict[str, str] = {}
@@ -389,29 +390,7 @@ def validate_auxiliary_component_dose(
     }
     source_geometry = validated_dose_geometry_payload(source_manifest, tuple(geometry["shape"]))
     source_geometry_hash = canonical_hash(source_geometry)
-    same_grid = same_numeric_dose_grid(source_geometry, primary_geometry)
-    different_fields = [key for key in _GRID_FIELDS if source_geometry.get(key) != primary_geometry.get(key)]
-    use_resampling = bool(not same_grid and resample_to_primary)
-    if not same_grid and not use_resampling:
-        raise ComponentDoseValidationError(
-            "AUXILIARY_COMPONENT_GEOMETRY_MISMATCH: cERT and primary LRT dose grids differ in "
-            f"{', '.join(different_fields)} (LRT shape {primary_geometry.get('shape')}, "
-            f"cERT shape {source_geometry.get('shape')}). No resampling was performed; explicit consent is required."
-        )
-    primary_frame_uid = str(primary_geometry.get("frame_of_reference_uid") or "")
-    frame_uid_mismatch = frame_uid != primary_frame_uid
-    frame_attestation = str(frame_identity_attestation or "").strip()
-    if use_resampling and frame_uid_mismatch:
-        if component.upper() != "CERT" or not allow_frame_of_reference_mismatch:
-            raise ComponentDoseValidationError(
-                "AUXILIARY_COMPONENT_RESAMPLING_FRAME_MISMATCH: differing FrameOfReferenceUID values "
-                "require an explicit same-CT identity exception for managed cERT. No registration was performed."
-            )
-        if not frame_attestation:
-            raise ComponentDoseValidationError(
-                "AUXILIARY_COMPONENT_FRAME_IDENTITY_ATTESTATION_REQUIRED: independently confirm that "
-                "the primary LRT and cERT doses use the same CT patient-coordinate system."
-            )
+    same_grid, use_resampling, frame_uid_mismatch, frame_attestation = _resampling_policy(source_geometry, primary_geometry, resample_to_primary, frame_uid, frame_identity_attestation, component, allow_frame_of_reference_mismatch)
     output_manifest = (
         {
             "validated_geometry": deepcopy(primary_manifest["validated_geometry"]),
@@ -442,26 +421,7 @@ def validate_auxiliary_component_dose(
         resampling_qa: dict[str, Any] | None = None
         roi_coverage_scope: dict[str, Any] | None = None
         if use_resampling:
-            try:
-                dose_gy, resampling_qa = resample_physical_dose_to_primary(
-                    dose_gy, source_geometry, primary_geometry, staging / "resampled_dose.npy",
-                    allow_attested_identity_frame=frame_uid_mismatch and allow_frame_of_reference_mismatch,
-                )
-            except DoseResamplingError as exc:
-                if not allow_roi_scoped_coverage or not str(exc).startswith("AUXILIARY_COMPONENT_RESAMPLING_COVERAGE_INSUFFICIENT"):
-                    raise ComponentDoseValidationError(str(exc)) from exc
-                selected_union, roi_coverage_scope = _selected_module3_mask_union(case, tuple(primary_geometry["shape"]))
-                try:
-                    dose_gy, resampling_qa = resample_physical_dose_to_primary(
-                        dose_gy, source_geometry, primary_geometry, staging / "resampled_dose.npy",
-                        allow_attested_identity_frame=frame_uid_mismatch and allow_frame_of_reference_mismatch,
-                        required_roi_mask=selected_union,
-                        availability_path=staging / "dose_availability.npy",
-                    )
-                except DoseResamplingError as scoped_exc:
-                    raise ComponentDoseValidationError(str(scoped_exc)) from scoped_exc
-                finally:
-                    del selected_union
+            dose_gy, resampling_qa, roi_coverage_scope = _resample_component(case, dose_gy, source_geometry, primary_geometry, staging, frame_uid_mismatch and allow_frame_of_reference_mismatch, allow_roi_scoped_coverage)
             resampling_qa["source_geometry_hash"] = source_geometry_hash
             resampling_qa["target_geometry_hash"] = primary_geometry_hash
             resampling_qa["source_dose_voxel_sha256"] = source_voxel_hash
@@ -649,7 +609,7 @@ def load_auxiliary_component_dose(result_path: str | Path) -> tuple[dict[str, An
     archive = Path(str(export.get("path") or ""))
     if not archive.is_file():
         archive = source.parent / "component_dose.npz"
-    if not archive.is_file() or file_hash(archive) != export.get("sha256"):
+    if not ArtifactReference(archive, export.get("sha256")).verified():
         raise ComponentDoseValidationError("BIOLOGICAL_COMPONENT_DOSE_HASH_MISMATCH")
     with np.load(archive, allow_pickle=False) as stored:
         if "dose_gy" not in stored:
@@ -661,7 +621,7 @@ def load_auxiliary_component_dose(result_path: str | Path) -> tuple[dict[str, An
     if qa.get("coverage_mode") == "selected_module3_rois_only":
         availability_export = payload.get("manifest", {}).get("dose_availability_export") or {}
         availability_path = Path(str(availability_export.get("path") or ""))
-        if not availability_path.is_file() or file_hash(availability_path) != availability_export.get("sha256"):
+        if not ArtifactReference(availability_path, availability_export.get("sha256")).verified():
             raise ComponentDoseValidationError("BIOLOGICAL_COMPONENT_DOSE_AVAILABILITY_HASH_MISMATCH")
         availability = np.load(availability_path, mmap_mode="r", allow_pickle=False)
         try:
@@ -866,3 +826,57 @@ def _component_warnings(primary_patient_mismatch, frame_uid_mismatch, use_resamp
             "photon semantics; results remain provisional."
         )
     return warnings
+
+
+def _resample_component(case, dose_gy, source_geometry, primary_geometry, staging, attested_frame, allow_roi_scoped_coverage):
+    """Retry only an insufficient-coverage failure with an explicitly permitted ROI scope."""
+    roi_coverage_scope = None
+    try:
+        dose_gy, resampling_qa = resample_physical_dose_to_primary(
+            dose_gy, source_geometry, primary_geometry, staging / "resampled_dose.npy",
+            allow_attested_identity_frame=attested_frame,
+        )
+    except DoseResamplingError as exc:
+        if not allow_roi_scoped_coverage or not str(exc).startswith("AUXILIARY_COMPONENT_RESAMPLING_COVERAGE_INSUFFICIENT"):
+            raise ComponentDoseValidationError(str(exc)) from exc
+        selected_union, roi_coverage_scope = _selected_module3_mask_union(case, tuple(primary_geometry["shape"]))
+        try:
+            dose_gy, resampling_qa = resample_physical_dose_to_primary(
+                dose_gy, source_geometry, primary_geometry, staging / "resampled_dose.npy",
+                allow_attested_identity_frame=attested_frame,
+                required_roi_mask=selected_union,
+                availability_path=staging / "dose_availability.npy",
+            )
+        except DoseResamplingError as scoped_exc:
+            raise ComponentDoseValidationError(str(scoped_exc)) from scoped_exc
+        finally:
+            del selected_union
+    return dose_gy, resampling_qa, roi_coverage_scope
+
+
+def _resampling_policy(source_geometry, primary_geometry, resample_to_primary, frame_uid, frame_identity_attestation, component, allow_frame_of_reference_mismatch):
+    """A numeric grid match and a shared frame are separate evidence requirements."""
+    same_grid = same_numeric_dose_grid(source_geometry, primary_geometry)
+    different_fields = [key for key in _GRID_FIELDS if source_geometry.get(key) != primary_geometry.get(key)]
+    use_resampling = bool(not same_grid and resample_to_primary)
+    if not same_grid and not use_resampling:
+        raise ComponentDoseValidationError(
+            "AUXILIARY_COMPONENT_GEOMETRY_MISMATCH: cERT and primary LRT dose grids differ in "
+            f"{', '.join(different_fields)} (LRT shape {primary_geometry.get('shape')}, "
+            f"cERT shape {source_geometry.get('shape')}). No resampling was performed; explicit consent is required."
+        )
+    primary_frame_uid = str(primary_geometry.get("frame_of_reference_uid") or "")
+    frame_uid_mismatch = frame_uid != primary_frame_uid
+    frame_attestation = str(frame_identity_attestation or "").strip()
+    if use_resampling and frame_uid_mismatch:
+        if component.upper() != "CERT" or not allow_frame_of_reference_mismatch:
+            raise ComponentDoseValidationError(
+                "AUXILIARY_COMPONENT_RESAMPLING_FRAME_MISMATCH: differing FrameOfReferenceUID values "
+                "require an explicit same-CT identity exception for managed cERT. No registration was performed."
+            )
+        if not frame_attestation:
+            raise ComponentDoseValidationError(
+                "AUXILIARY_COMPONENT_FRAME_IDENTITY_ATTESTATION_REQUIRED: independently confirm that "
+                "the primary LRT and cERT doses use the same CT patient-coordinate system."
+            )
+    return same_grid, use_resampling, frame_uid_mismatch, frame_attestation

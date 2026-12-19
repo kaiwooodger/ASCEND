@@ -246,8 +246,7 @@ class Layer32Viewer(QWidget):
                                  ("↻", lambda: self._transform_all_2d("rotate", 90)),
                                  ("Fit", lambda: self._transform_all_2d("reset", 0))):
             button = QPushButton(label); button.setToolTip("Rotate or reset all synchronized biological panels"); button.clicked.connect(operation); common.addWidget(button)
-        self.viewer_guide_button = QPushButton("Viewer guide…")
-        self.viewer_guide_button.setToolTip("Explain every Non-local biological modelling field, comparison, 3D, probe, and profile control")
+        self.viewer_guide_button = QPushButton("Viewer guide…", toolTip="Explain every Non-local biological modelling field, comparison, 3D, probe, and profile control")
         self.viewer_guide_button.clicked.connect(lambda: show_viewer_guide(self, "layer3_2"))
         common.addWidget(self.viewer_guide_button)
         layout.addLayout(common)
@@ -291,8 +290,7 @@ class Layer32Viewer(QWidget):
         interpretation_layout.setContentsMargins(6, 0, 0, 0)
         interpretation.setMaximumWidth(240)
         interpretation_layout.addWidget(QLabel("Field interpretation"))
-        self.interpretation_text = QLabel(); self.interpretation_text.setWordWrap(True)
-        self.interpretation_text.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.interpretation_text = QLabel(wordWrap=True, textInteractionFlags=Qt.TextSelectableByMouse)
         interpretation_layout.addWidget(self.interpretation_text)
         self.calculation_chain = QLabel("Select a stored voxel to inspect the calculation chain.")
         self.calculation_chain.setWordWrap(True); self.calculation_chain.setTextInteractionFlags(Qt.TextSelectableByMouse)

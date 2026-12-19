@@ -57,3 +57,6 @@ class Severity(StringEnum):
     WARNING = "warning"
     ERROR = "error"
     CRITICAL = "critical"
+
+
+COMPLETED_STATES = frozenset({"completed", "completed_with_warnings"})

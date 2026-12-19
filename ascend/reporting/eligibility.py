@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 from ascend.models.case import ASCENDCase, LayerRun
-
-
-COMPLETED_STATES = frozenset({"completed", "completed_with_warnings"})
+from ascend.models.status import COMPLETED_STATES
 
 
 def require_current_result(case: ASCENDCase, record: LayerRun) -> None:

@@ -270,25 +270,21 @@ class WorkstationConfigurationMixin:
                 rows.append([raw.get("component_id", "—"), "INVALID", "—", "—", "—", "—", "—", "—", "—", "—", str(exc), "—", "—"])
         _set_table(self.treatment_component_table, rows, "No treatment components configured.")
         self.analysis_component.blockSignals(True)
-        self.analysis_component.clear()
-        self.analysis_component.addItem("No component selected", None)
+        self._populate_components(self.analysis_component, selected, "No component selected")
+        self.analysis_component.blockSignals(False)
+        if hasattr(self, "layer31_source_component"):
+            source = self.layer31_source_component
+            self._populate_components(source, source.currentData(), "Use current validated Module 1 plan")
+
+    def _populate_components(self, selector, selected, prompt: str) -> None:
+        """Restore selection by component ID even when the row order changes."""
+        selector.clear()
+        selector.addItem(prompt, None)
         for raw in self._treatment_component_entries:
             component_id = str(raw.get("component_id") or "")
             if component_id:
-                self.analysis_component.addItem(component_id, component_id)
-        index = self.analysis_component.findData(selected)
-        self.analysis_component.setCurrentIndex(index if index >= 0 else 0)
-        self.analysis_component.blockSignals(False)
-        if hasattr(self, "layer31_source_component"):
-            retained = self.layer31_source_component.currentData()
-            self.layer31_source_component.clear()
-            self.layer31_source_component.addItem("Use current validated Module 1 plan", None)
-            for raw in self._treatment_component_entries:
-                component_id = str(raw.get("component_id") or "")
-                if component_id:
-                    self.layer31_source_component.addItem(component_id, component_id)
-            source_index = self.layer31_source_component.findData(retained)
-            self.layer31_source_component.setCurrentIndex(source_index if source_index >= 0 else 0)
+                selector.addItem(component_id, component_id)
+        selector.setCurrentIndex(max(selector.findData(selected), 0))
 
     def _save_configuration(self, silent: bool = False) -> bool:
         case = self.controller.case
@@ -658,6 +654,18 @@ class WorkstationConfigurationMixin:
                 widget.setCurrentText(text)
         self._loading_configuration = False
 
+    def _load_sensitivity_fields(self, prefix, values) -> None:
+        """Restore shared sweep controls in signal order, including unset defaults."""
+        for suffix, key, default in (
+            ("tumour_site", "tumour_site", ""), ("minimum", "minimum_alpha_beta_gy", 2.0),
+            ("maximum", "maximum_alpha_beta_gy", 10.0), ("samples", "sample_count", 9),
+        ):
+            value = values.get(key, default)
+            getattr(self, f"{prefix}_{suffix}").setText(str(value if default != "" else value or ""))
+        combo = getattr(self, f"{prefix}_scaling")
+        combo.setCurrentIndex(max(combo.findData(values.get("parameter_scaling", "hold_alpha")), 0))
+        getattr(self, f"{prefix}_source").setText(str(values.get("source") or ""))
+
     def _load_layer31_configuration(self, config: CaseConfiguration) -> None:
         """Restore biological inputs and enabled states in the established signal order."""
         self._layer31_roi_entries = [dict(item) for item in config.layer31_roi_parameters]
@@ -669,8 +677,7 @@ class WorkstationConfigurationMixin:
             criterion.get("mode")
             or ("custom_operational" if config.layer31_lq_high_dose_warning_gy_per_fraction is not None else "not_configured")
         )
-        criterion_index = self.layer31_high_dose_criterion.findData(criterion_mode)
-        self.layer31_high_dose_criterion.setCurrentIndex(max(criterion_index, 0))
+        self.layer31_high_dose_criterion.setCurrentIndex(max(self.layer31_high_dose_criterion.findData(criterion_mode), 0))
         self.layer31_high_dose_threshold.setText(
             "" if config.layer31_lq_high_dose_warning_gy_per_fraction is None else str(config.layer31_lq_high_dose_warning_gy_per_fraction)
         )
@@ -678,55 +685,10 @@ class WorkstationConfigurationMixin:
         self._update_layer31_high_dose_controls()
         self.layer31_tumour_scenario.setCurrentText(config.layer31_tumour_scenario or "Not configured")
         self.layer31_normal_scenario.setCurrentText(config.layer31_normal_scenario or "Not configured")
-        for tissue, editor, parameters in (
-            ("tumour", self.layer31_tumour_kinetics, config.layer31_mlq_tumour_parameters),
-            ("normal_cell", self.layer31_normal_kinetics, config.layer31_mlq_normal_parameters),
-        ):
-            parameter_set_id = str(parameters.get("parameter_set_id") or "")
-            scenario_only_normal = (
-                tissue == "normal_cell"
-                and bool(parameters)
-                and parameter_set_id.endswith("-scenario-only")
-                and any(parameters.get(key) in (None, "") for key in ("delta_per_gy", "repair_half_time"))
-            )
-            known = (
-                "rss_grid_reference"
-                if any(marker in parameter_set_id for marker in ("zhang-grid-2022", "rss-grid")) or scenario_only_normal
-                else ("custom" if parameters else "not_configured")
-            )
-            preset_index = editor["kinetic_preset"].findData(known)
-            editor["kinetic_preset"].setCurrentIndex(max(preset_index, 0))
-            self._update_layer31_model_preset(tissue)
-            for key in ("parameter_set_id", "parameter_source", "delta_per_gy", "repair_half_time", "treatment_delivery_time"):
-                if scenario_only_normal and key in ("parameter_set_id", "parameter_source", "delta_per_gy", "repair_half_time"):
-                    continue
-                value = parameters.get(key)
-                editor[key].setText("" if value is None else str(value))
-            editor["time_unit"].setCurrentText(str(parameters.get("time_unit") or "minutes"))
-            delivery_source = str(parameters.get("delivery_time_source") or "manual_case_configuration")
-            if delivery_source == "explicit_case_configuration":
-                delivery_source = "manual_case_configuration"
-            source_index = editor["delivery_time_source"].findData(delivery_source)
-            editor["delivery_time_source"].setCurrentIndex(max(source_index, 0))
-            if tissue == "tumour":
-                override = bool(parameters.get("scenario_parameter_override"))
-                editor["scenario_override"].setChecked(override)
-                editor["scenario_override_source"].setText(str(parameters.get("scenario_parameter_source") or ""))
-                if override:
-                    for key in ("alpha_per_gy", "beta_per_gy2"):
-                        value = parameters.get(key)
-                        editor[key].setText("" if value is None else str(value))
-                    self._update_layer31_override_derivatives()
-            self._update_layer31_delivery_time_source(tissue)
+        self._load_kinetics(config)
         alpha_beta_sensitivity = config.layer31_tumour_alpha_beta_sensitivity
         self.layer31_ab_sensitivity_enabled.setChecked(bool(alpha_beta_sensitivity.get("enabled")))
-        self.layer31_ab_tumour_site.setText(str(alpha_beta_sensitivity.get("tumour_site") or ""))
-        self.layer31_ab_minimum.setText(str(alpha_beta_sensitivity.get("minimum_alpha_beta_gy", 2.0)))
-        self.layer31_ab_maximum.setText(str(alpha_beta_sensitivity.get("maximum_alpha_beta_gy", 10.0)))
-        self.layer31_ab_samples.setText(str(alpha_beta_sensitivity.get("sample_count", 9)))
-        scaling_index = self.layer31_ab_scaling.findData(alpha_beta_sensitivity.get("parameter_scaling", "hold_alpha"))
-        self.layer31_ab_scaling.setCurrentIndex(max(scaling_index, 0))
-        self.layer31_ab_source.setText(str(alpha_beta_sensitivity.get("source") or ""))
+        self._load_sensitivity_fields("layer31_ab", alpha_beta_sensitivity)
         self._update_layer31_alpha_beta_sensitivity_controls()
         schedule = config.layer31_tr_reference_schedule
         self.layer31_tr_enabled.setChecked(bool(schedule))
@@ -758,20 +720,12 @@ class WorkstationConfigurationMixin:
         self.layer32_enabled.setChecked(config.layer32_enabled)
         self._update_layer32_enabled_controls(config.layer32_enabled)
         layer32 = resolved_parameters(config.layer32_parameters)
-        alpha_beta_mode = self.layer32_alpha_beta_mode.findData(config.layer32_alpha_beta_mode)
-        self.layer32_alpha_beta_mode.setCurrentIndex(max(alpha_beta_mode, 0))
+        self.layer32_alpha_beta_mode.setCurrentIndex(max(self.layer32_alpha_beta_mode.findData(config.layer32_alpha_beta_mode), 0))
         self.layer32_alpha.setText(str(layer32["alpha_per_gy"]))
         self.layer32_beta.setText(str(layer32["beta_per_gy2"]))
-        sensitivity_mode = self.layer32_ab_sensitivity_mode.findData(config.layer32_alpha_beta_sensitivity_mode)
-        self.layer32_ab_sensitivity_mode.setCurrentIndex(max(sensitivity_mode, 0))
+        self.layer32_ab_sensitivity_mode.setCurrentIndex(max(self.layer32_ab_sensitivity_mode.findData(config.layer32_alpha_beta_sensitivity_mode), 0))
         layer32_sensitivity = config.layer32_alpha_beta_sensitivity
-        self.layer32_ab_tumour_site.setText(str(layer32_sensitivity.get("tumour_site") or ""))
-        self.layer32_ab_minimum.setText(str(layer32_sensitivity.get("minimum_alpha_beta_gy", 2.0)))
-        self.layer32_ab_maximum.setText(str(layer32_sensitivity.get("maximum_alpha_beta_gy", 10.0)))
-        self.layer32_ab_samples.setText(str(layer32_sensitivity.get("sample_count", 9)))
-        layer32_scaling_index = self.layer32_ab_scaling.findData(layer32_sensitivity.get("parameter_scaling", "hold_alpha"))
-        self.layer32_ab_scaling.setCurrentIndex(max(layer32_scaling_index, 0))
-        self.layer32_ab_source.setText(str(layer32_sensitivity.get("source") or ""))
+        self._load_sensitivity_fields("layer32_ab", layer32_sensitivity)
         self.layer32_scaling.setText(str(layer32["nonlocal_scaling"]))
         self.layer32_steps.setText(str(layer32["pde_steps"]))
         self.layer32_dt.setText(str(layer32["pde_dt"]))
@@ -1072,3 +1026,44 @@ class WorkstationConfigurationMixin:
         classification_index = self.oar_classification_selector.findData(entry.get("classification"))
         if classification_index >= 0:
             self.oar_classification_selector.setCurrentIndex(classification_index)
+
+    def _load_kinetics(self, config: CaseConfiguration) -> None:
+        """Restore presets before applying explicit tumour overrides and timing."""
+        for tissue, editor, parameters in (
+            ("tumour", self.layer31_tumour_kinetics, config.layer31_mlq_tumour_parameters),
+            ("normal_cell", self.layer31_normal_kinetics, config.layer31_mlq_normal_parameters),
+        ):
+            parameter_set_id = str(parameters.get("parameter_set_id") or "")
+            scenario_only_normal = (
+                tissue == "normal_cell"
+                and bool(parameters)
+                and parameter_set_id.endswith("-scenario-only")
+                and any(parameters.get(key) in (None, "") for key in ("delta_per_gy", "repair_half_time"))
+            )
+            known = (
+                "rss_grid_reference"
+                if any(marker in parameter_set_id for marker in ("zhang-grid-2022", "rss-grid")) or scenario_only_normal
+                else ("custom" if parameters else "not_configured")
+            )
+            editor["kinetic_preset"].setCurrentIndex(max(editor["kinetic_preset"].findData(known), 0))
+            self._update_layer31_model_preset(tissue)
+            for key in ("parameter_set_id", "parameter_source", "delta_per_gy", "repair_half_time", "treatment_delivery_time"):
+                if scenario_only_normal and key in ("parameter_set_id", "parameter_source", "delta_per_gy", "repair_half_time"):
+                    continue
+                value = parameters.get(key)
+                editor[key].setText("" if value is None else str(value))
+            editor["time_unit"].setCurrentText(str(parameters.get("time_unit") or "minutes"))
+            delivery_source = str(parameters.get("delivery_time_source") or "manual_case_configuration")
+            if delivery_source == "explicit_case_configuration":
+                delivery_source = "manual_case_configuration"
+            editor["delivery_time_source"].setCurrentIndex(max(editor["delivery_time_source"].findData(delivery_source), 0))
+            if tissue == "tumour":
+                override = bool(parameters.get("scenario_parameter_override"))
+                editor["scenario_override"].setChecked(override)
+                editor["scenario_override_source"].setText(str(parameters.get("scenario_parameter_source") or ""))
+                if override:
+                    for key in ("alpha_per_gy", "beta_per_gy2"):
+                        value = parameters.get(key)
+                        editor[key].setText("" if value is None else str(value))
+                    self._update_layer31_override_derivatives()
+            self._update_layer31_delivery_time_source(tissue)

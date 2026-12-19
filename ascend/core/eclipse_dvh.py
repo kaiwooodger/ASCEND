@@ -304,42 +304,18 @@ def normalise_eclipse_dvh_source(
     expected_plan: str | None = None,
 ) -> dict[str, Any]:
     """Normalize eclipse dvh source without changing scientific meaning."""
-    root = Path(source)
-    paths = sorted(path for path in root.iterdir() if path.is_file() and path.suffix.lower() == ".txt") if root.is_dir() else [root]
-    if not paths or any(path.suffix.lower() != ".txt" for path in paths):
-        raise ValueError("ECLIPSE_DVH_FORMAT: select an Eclipse DVH .txt file or a directory containing .txt exports.")
-    parsed = [parse_eclipse_dvh_file(path) for path in paths]
-    patient_ids = sorted({item.patient_id for item in parsed})
-    plans = sorted({item.plan for item in parsed})
-    courses = sorted({item.course for item in parsed if item.course})
-    total_doses = sorted({round(item.total_dose_gy, 9) for item in parsed if item.total_dose_gy is not None})
-    if len(patient_ids) != 1:
-        raise ValueError(f"ECLIPSE_DVH_AMBIGUOUS: multiple Patient IDs found: {patient_ids}")
-    if expected_patient_id and _norm(patient_ids[0]) != _norm(expected_patient_id):
-        raise ValueError(
-            f"ECLIPSE_DVH_IDENTITY: export Patient ID {patient_ids[0]!r} does not match ASCEND case {expected_patient_id!r}."
-        )
-    if len(plans) != 1 or len(courses) > 1 or len(total_doses) > 1:
-        raise ValueError(
-            "ECLIPSE_DVH_AMBIGUOUS: select exactly one course, plan, and normalization dose; "
-            f"courses={courses}, plans={plans}, total_dose_gy={total_doses}"
-        )
-    if expected_plan and _norm(plans[0]) != _norm(expected_plan):
-        raise ValueError(
-            f"ECLIPSE_DVH_IDENTITY: export Plan {plans[0]!r} does not match selected RTPLAN {expected_plan!r}."
-        )
+    root, parsed, patient_ids, plans, courses, total_doses = _read_plan_exports(source, expected_patient_id, expected_plan)
 
     role_by_name = _role_map(structure_roles)
     grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for report in parsed:
-        for metric in report.metrics:
-            grouped.setdefault((_norm(metric["original_structure"]), metric["metric"]), []).append(metric)
-    normalized_metrics: list[dict[str, Any]] = []
-    issues: list[dict[str, str]] = [issue for report in parsed for issue in report.issues]
     structure_variants: dict[str, set[str]] = {}
     for report in parsed:
         for metric in report.metrics:
-            structure_variants.setdefault(_norm(metric["original_structure"]), set()).add(metric["original_structure"])
+            name = _norm(metric["original_structure"])
+            grouped.setdefault((name, metric["metric"]), []).append(metric)
+            structure_variants.setdefault(name, set()).add(metric["original_structure"])
+    normalized_metrics: list[dict[str, Any]] = []
+    issues: list[dict[str, str]] = [issue for report in parsed for issue in report.issues]
     collisions = [sorted(names) for names in structure_variants.values() if len(names) > 1]
     if collisions:
         raise ValueError(f"ECLIPSE_DVH_AMBIGUOUS: structure names collide after normalization: {collisions}")
@@ -533,3 +509,32 @@ def write_import_artifacts(imported: dict[str, Any], audit: list[dict[str, Any]]
             "import_manifest": manifest_path,
         }.items()
     }
+
+
+def _read_plan_exports(source, expected_patient_id, expected_plan):
+    """Reject mixed patient, plan and normalization identities before comparing endpoints."""
+    root = Path(source)
+    paths = sorted(path for path in root.iterdir() if path.is_file() and path.suffix.lower() == ".txt") if root.is_dir() else [root]
+    if not paths or any(path.suffix.lower() != ".txt" for path in paths):
+        raise ValueError("ECLIPSE_DVH_FORMAT: select an Eclipse DVH .txt file or a directory containing .txt exports.")
+    parsed = [parse_eclipse_dvh_file(path) for path in paths]
+    patient_ids = sorted({item.patient_id for item in parsed})
+    plans = sorted({item.plan for item in parsed})
+    courses = sorted({item.course for item in parsed if item.course})
+    total_doses = sorted({round(item.total_dose_gy, 9) for item in parsed if item.total_dose_gy is not None})
+    if len(patient_ids) != 1:
+        raise ValueError(f"ECLIPSE_DVH_AMBIGUOUS: multiple Patient IDs found: {patient_ids}")
+    if expected_patient_id and _norm(patient_ids[0]) != _norm(expected_patient_id):
+        raise ValueError(
+            f"ECLIPSE_DVH_IDENTITY: export Patient ID {patient_ids[0]!r} does not match ASCEND case {expected_patient_id!r}."
+        )
+    if len(plans) != 1 or len(courses) > 1 or len(total_doses) > 1:
+        raise ValueError(
+            "ECLIPSE_DVH_AMBIGUOUS: select exactly one course, plan, and normalization dose; "
+            f"courses={courses}, plans={plans}, total_dose_gy={total_doses}"
+        )
+    if expected_plan and _norm(plans[0]) != _norm(expected_plan):
+        raise ValueError(
+            f"ECLIPSE_DVH_IDENTITY: export Plan {plans[0]!r} does not match selected RTPLAN {expected_plan!r}."
+        )
+    return root, parsed, patient_ids, plans, courses, total_doses

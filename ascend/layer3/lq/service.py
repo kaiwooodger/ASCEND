@@ -10,6 +10,7 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from ascend import __version__
+from ascend.core.artifacts import ArtifactReference, write_json
 from ascend.dicom.roi import identity_key
 from ascend.models.case import ASCENDCase, LayerRun
 from ascend.models.status import CalculationStatus, InterpretationStatus
@@ -590,10 +591,7 @@ class Layer31Service:
                 "components": roi_scoped_components,
             }
             payload["warnings"] = sorted(set(payload.get("warnings", [])) | {"cERT_dose_unavailable_outside_selected_Module3_ROIs"})
-        payload.setdefault("status", {
-            "completed": "PASS", "completed_with_warnings": "WARN", "blocked": "BLOCKED",
-            "not_run": "NOT_ASSESSED",
-        }.get(str(payload.get("calculation_status")), "BLOCKED"))
+        _default_status(payload, "BLOCKED")
         payload.setdefault("gate_results", list(fraction_record.get("gate_results", [])))
         payload.setdefault("blocking_reasons", [str(payload["reason"])] if payload.get("reason") and payload.get("calculation_status") == "blocked" else [])
         payload.setdefault("scope_exclusions", LAYER31B_SCOPE_EXCLUSIONS)
@@ -854,7 +852,7 @@ class Layer31Service:
         tcp_required = branch_d.get("applicability_status") == "APPLICABLE"
         tcp_current = (
             not tcp_required
-            or (tcp_path.is_file() and file_hash(tcp_path) == tcp_artifact.get("tcp_fields_sha256"))
+            or (ArtifactReference(tcp_path, tcp_artifact.get("tcp_fields_sha256")).verified())
         )
         if tcp_artifact.get("tcp_fields_path") and not tcp_current:
             raise ValueError("Layer 3.1D TCP field archive is missing or its hash differs.")
@@ -902,9 +900,9 @@ class Layer31Service:
             raise ValueError("Full-map export requires a current completed Layer 3.1 calculation.")
         output = Path(destination); output.mkdir(parents=True, exist_ok=True)
         json_path = output / "layer3_1_lq_results.json"
-        json_path.write_text(json.dumps(case.layer3_1.result, indent=2), encoding="utf-8")
+        write_json(json_path, case.layer3_1.result)
         response_json_path = output / "layer3_1_radiobiological_response_results.json"
-        response_json_path.write_text(json.dumps(case.layer3_1.result, indent=2), encoding="utf-8")
+        write_json(response_json_path, case.layer3_1.result)
         if case.layer3_1.calculation_status not in COMPLETED_STATES:
             return [response_json_path, json_path]
         csv_path = output / "layer3_1_roi_metrics.csv"
@@ -918,8 +916,7 @@ class Layer31Service:
                 **result["metrics"],
             })
         if rows:
-            with csv_path.open("w", newline="", encoding="utf-8") as stream:
-                writer = csv.DictWriter(stream, fieldnames=list(rows[0])); writer.writeheader(); writer.writerows(rows)
+            _write_table(csv_path, rows)
         created = [response_json_path, json_path] + ([csv_path] if csv_path.exists() else [])
         for key, filename in (
             ("layer3_1b_high_dose_sfrt_response", "layer3_1b_high_dose_sfrt_response.csv"),
@@ -935,8 +932,7 @@ class Layer31Service:
                 for name, value in record.items()
             }
             path = output / filename
-            with path.open("w", newline="", encoding="utf-8") as stream:
-                writer = csv.DictWriter(stream, fieldnames=list(row)); writer.writeheader(); writer.writerow(row)
+            _write_table(path, [row])
             created.append(path)
         oar_eud_records = (
             ((case.layer3_1.result.get("layer3_1c_modelled_therapeutic_ratio") or {}).get("oar_eud_summary") or {}).get("records", [])
@@ -957,8 +953,7 @@ class Layer31Service:
                 "solver_status": (item.get("solver") or {}).get("solver_status"),
                 "mask_sha256": item.get("mask_sha256"),
             } for item in oar_eud_records]
-            with oar_eud_path.open("w", newline="", encoding="utf-8") as stream:
-                writer = csv.DictWriter(stream, fieldnames=list(oar_eud_rows[0])); writer.writeheader(); writer.writerows(oar_eud_rows)
+            _write_table(oar_eud_path, oar_eud_rows)
             created.append(oar_eud_path)
         biological_path = output / "layer3_1_biological_six_metrics.csv"
         biological_rows = []
@@ -981,8 +976,7 @@ class Layer31Service:
                 "definition": record.get("definition"),
             })
         if biological_rows:
-            with biological_path.open("w", newline="", encoding="utf-8") as stream:
-                writer = csv.DictWriter(stream, fieldnames=list(biological_rows[0])); writer.writeheader(); writer.writerows(biological_rows)
+            _write_table(biological_path, biological_rows)
             created.append(biological_path)
         gtv_context_path = output / "layer3_1_whole_gtv_biological_context.csv"
         gtv_context = case.layer3_1.result.get("biological_six_metrics", {}).get("whole_gtv_biological_context", {})
@@ -995,8 +989,7 @@ class Layer31Service:
             "warnings": "|".join(gtv_context.get("warnings", [])),
         } for endpoint_id, endpoint in gtv_context.get("endpoints", {}).items()]
         if gtv_rows:
-            with gtv_context_path.open("w", newline="", encoding="utf-8") as stream:
-                writer = csv.DictWriter(stream, fieldnames=list(gtv_rows[0])); writer.writeheader(); writer.writerows(gtv_rows)
+            _write_table(gtv_context_path, gtv_rows)
             created.append(gtv_context_path)
         if full_maps:
             basis_result, configured_components, history_build = self.build_basis_with_history(case)
@@ -1030,19 +1023,14 @@ def _blocked_basis_run(case, identifier, basis_result, configured_components):
         "component_configuration": configured_components,
         "provenance": base_provenance(case.configuration_hash or "", case.layer1.run_id),
     }
-    output = case.root / "derived" / "layer3_1" / f"{identifier}.json"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    output = _store_result(case, identifier, payload)
     return LayerRun("layer3_1", "blocked", "not_interpretable", identifier, case.layer1.run_id, str(output), payload, list(basis_result.warnings), basis_result.reason)
 
 
 def _complete_branch_status(layer31a, layer31b, layer31c, layer31d, fraction_record) -> None:
     """Retain explicit branch outcomes and supply missing gate evidence."""
     for branch in (layer31a, layer31b, layer31c, layer31d):
-        branch.setdefault("status", {
-            "completed": "PASS", "completed_with_warnings": "WARN", "blocked": "BLOCKED",
-            "not_run": "NOT_ASSESSED",
-        }.get(str(branch.get("calculation_status")), "NOT_ASSESSED"))
+        _default_status(branch, "NOT_ASSESSED")
         branch.setdefault("gate_results", list(fraction_record.get("gate_results", [])))
         branch.setdefault("blocking_reasons", [str(branch["reason"])] if branch.get("reason") and str(branch.get("status", "")).upper() == "BLOCKED" else [])
 
@@ -1050,11 +1038,31 @@ def _complete_branch_status(layer31a, layer31b, layer31c, layer31d, fraction_rec
 def _publish_lq(case, payload, identifier, assignment_error):
     """Summarise workflow status before writing the final run record."""
     summarise_workflow(payload, case.configuration)
-    output = case.root / "derived" / "layer3_1" / f"{identifier}.json"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    output = _store_result(case, identifier, payload)
     return LayerRun(
         "layer3_1", payload["calculation_status"], payload["interpretation_status"], identifier,
         case.layer1.run_id, str(output), payload, payload.get("warnings", []),
         assignment_error if payload["calculation_status"] == "blocked" else None,
     )
+
+
+def _store_result(case: ASCENDCase, identifier: str, payload: dict[str, Any]) -> Path:
+    """Persist blocked and completed runs at the same stable location."""
+    output = case.root / "derived" / "layer3_1" / f"{identifier}.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    write_json(output, payload)
+    return output
+
+
+def _default_status(record: dict[str, Any], fallback: str) -> None:
+    """Unknown overall outcomes block publication while unknown branches remain unassessed."""
+    statuses = {"completed": "PASS", "completed_with_warnings": "WARN", "blocked": "BLOCKED", "not_run": "NOT_ASSESSED"}
+    record.setdefault("status", statuses.get(str(record.get("calculation_status")), fallback))
+
+
+def _write_table(path: Path, rows: list[dict]) -> None:
+    """Fixed-schema response tables retain the first record's column order."""
+    with path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)

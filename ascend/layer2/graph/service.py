@@ -7,13 +7,13 @@ provenance evidence for GUI and export adapters.
 
 from __future__ import annotations
 
-import json
 import math
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from ascend.core.artifacts import ArtifactReference, write_json
 from ascend.dicom.stored_geometry import decode_native_geometry as _geometry
 from ascend.models.case import ASCENDCase, LayerRun
 from ascend.models.status import CalculationStatus, InterpretationStatus
@@ -162,9 +162,9 @@ class Layer22Service:
         extension_directory = case.root / "derived" / "layer2_2"
         extension_directory.mkdir(parents=True, exist_ok=True)
         dose_gradient_path = extension_directory / f"{identifier}_dose_gradient.json"
-        dose_gradient_path.write_text(json.dumps(dose_gradient, indent=2), encoding="utf-8")
+        write_json(dose_gradient_path, dose_gradient)
         saddle_graph_path = extension_directory / f"{identifier}_saddle_graph.json"
-        saddle_graph_path.write_text(json.dumps(saddle_graph, indent=2), encoding="utf-8")
+        write_json(saddle_graph_path, saddle_graph)
         dose_gradient["artifacts"] = {
             "dose_gradient_path": str(dose_gradient_path), "dose_gradient_sha256": file_hash(dose_gradient_path),
         }
@@ -245,7 +245,7 @@ def _validated_native_grid(case):
     manifest = layer1["manifest"]
     native_dose = manifest.get("validated_native_dose", {})
     native_dose_path = Path(str(native_dose.get("path", "")))
-    if not native_dose_path.is_file() or file_hash(native_dose_path) != native_dose.get("sha256"):
+    if not ArtifactReference(native_dose_path, native_dose.get("sha256")).verified():
         raise ValueError("BLOCK_LAYER1_INPUT: full-precision validated native dose is missing or its hash differs.")
     dose = np.load(native_dose_path, allow_pickle=False)
     if dose.ndim != 3 or not np.isfinite(dose).all() or np.any(dose < 0):
@@ -260,7 +260,7 @@ def _validated_native_grid(case):
 def _publish_graph(case, payload, identifier, warnings):
     """Persist graph evidence and return the linked Module 2.2 run."""
     output = case.root / "derived" / "layer2_2" / f"{identifier}.json"
-    output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    write_json(output, payload)
     return LayerRun(
         layer="layer2_2", calculation_status=payload["calculation_status"],
         interpretation_status=payload["interpretation_status"], run_id=identifier,

@@ -9,7 +9,7 @@ from pathlib import Path
 from ascend.app.controller import ApplicationController
 from ascend.models.case import ASCENDCase, LayerRun
 from ascend.models.config import CaseConfiguration
-from ascend.models.status import CalculationStatus
+from ascend.models.status import COMPLETED_STATES, CalculationStatus
 
 
 def _configuration(path: Path | None, base: CaseConfiguration) -> CaseConfiguration:
@@ -23,9 +23,8 @@ def _configuration(path: Path | None, base: CaseConfiguration) -> CaseConfigurat
 
 def _exit_status(records: list[LayerRun]) -> int:
     """Report completion of every requested layer, including partial biology."""
-    completed = {CalculationStatus.COMPLETED.value, CalculationStatus.COMPLETED_WITH_WARNINGS.value}
     outside = CalculationStatus.OUTSIDE_VALIDATED_SCOPE.value
-    if any(record.error or record.calculation_status not in completed | {outside}
+    if any(record.error or record.calculation_status not in COMPLETED_STATES | {outside}
            or (record.result or {}).get("workflow_status") in {"partial", "blocked"}
            for record in records):
         return 2
@@ -111,128 +110,136 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
-def _execute(args: argparse.Namespace) -> int:
-    if args.command in (None, "gui"):
-        from ascend.gui import launch
-        launch()
-        return 0
-    if args.command == "web-gui":
-        from ascend.web import launch
-        launch()
-        return 0
-    if args.command == "discover":
-        from ascend.dicom.discovery import discover_case
-        if not args.case_directory.is_dir():
-            raise ValueError(f"DICOM input directory does not exist: {args.case_directory}")
-        print(json.dumps(discover_case(args.case_directory), indent=2))
-        return 0
-    if args.command == "run":
-        if not args.case_directory.is_dir():
-            raise ValueError(f"DICOM input directory does not exist: {args.case_directory}")
-        if args.layer1_only and args.with_layer31:
-            raise ValueError("--layer1-only cannot be combined with --with-layer31.")
-        configured = _configuration(args.config, CaseConfiguration()) if args.config else None
-        controller = ApplicationController()
-        case = controller.import_case(args.case_directory, args.case_root)
-        if args.chain_id:
-            controller.select_dicom_chain(args.chain_id, args.allow_incomplete_chain, args.override_reason)
-        elif not case.selected_chain_id:
-            print(json.dumps({"error": "chain_selection_required", "dicom_chains": case.dicom_chains}, indent=2))
-            return 2
-        controller.configure(configured if configured is not None else case.configuration)
-        l1 = controller.run_layer1()
-        if _exit_status([l1]):
-            print(json.dumps({"layer1": l1.calculation_status, "error": l1.error}, indent=2))
-            return 2
-        if args.layer1_only:
-            print(json.dumps({
-                "case_file": str(case.root / "ascend_case.json"),
-                "layer1": case.layer1_status,
-                "cache": (l1.result or {}).get("manifest", {}).get("cache"),
-            }, indent=2))
-            return _exit_status([l1])
-        l21, l22 = controller.run_physical_analysis()
-        l31 = controller.run_layer31() if args.with_layer31 else None
-        files = controller.export()
+def _gui(args: argparse.Namespace) -> int:
+    """Handle the gui command."""
+    from ascend.gui import launch
+    launch()
+    return 0
+
+
+def _web_gui(args: argparse.Namespace) -> int:
+    """Handle the web-gui command."""
+    from ascend.web import launch
+    launch()
+    return 0
+
+
+def _discover(args: argparse.Namespace) -> int:
+    """Handle the discover command."""
+    from ascend.dicom.discovery import discover_case
+    _require_directory(args.case_directory)
+    print(json.dumps(discover_case(args.case_directory), indent=2))
+    return 0
+
+
+def _run(args: argparse.Namespace) -> int:
+    """Handle the run command."""
+    _require_directory(args.case_directory)
+    if args.layer1_only and args.with_layer31:
+        raise ValueError("--layer1-only cannot be combined with --with-layer31.")
+    configured = _configuration(args.config, CaseConfiguration()) if args.config else None
+    controller = ApplicationController()
+    case = controller.import_case(args.case_directory, args.case_root)
+    if args.chain_id:
+        controller.select_dicom_chain(args.chain_id, args.allow_incomplete_chain, args.override_reason)
+    elif not case.selected_chain_id:
+        print(json.dumps({"error": "chain_selection_required", "dicom_chains": case.dicom_chains}, indent=2))
+        return 2
+    controller.configure(configured if configured is not None else case.configuration)
+    l1 = controller.run_layer1()
+    if _exit_status([l1]):
+        print(json.dumps({"layer1": l1.calculation_status, "error": l1.error}, indent=2))
+        return 2
+    if args.layer1_only:
         print(json.dumps({
             "case_file": str(case.root / "ascend_case.json"),
             "layer1": case.layer1_status,
-            "layer2_1": l21.calculation_status,
-            "layer2_2": l22.calculation_status,
-            "layer3_1": l31.calculation_status if l31 else "not_requested",
-            "layer_details": {record.layer: _run_summary(record) for record in [l1, l21, l22, *([l31] if l31 else [])]},
-            "exports": [str(path) for path in files],
+            "cache": (l1.result or {}).get("manifest", {}).get("cache"),
         }, indent=2))
-        return _exit_status([l1, l21, l22, *([l31] if l31 else [])])
-    if args.command == "validate-eclipse-dvh":
-        case_file = args.case / "ascend_case.json" if args.case.is_dir() else args.case
-        try:
-            case = ASCENDCase.load(case_file)
-            criteria = json.loads(args.criteria.read_text(encoding="utf-8")) if args.criteria else None
-            result = ApplicationController(case).validate_eclipse_dvh(args.reference, args.output, criteria)
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
-            print(json.dumps({"status": "failed", "reason": str(exc)}, indent=2))
-            return 2
-        counts = result["summary"]["overall_counts"]
-        print(json.dumps({
-            "status": "completed_with_discrepancies" if counts["n_failing"] else "completed",
-            "case_id": result["case_id"],
-            "counts": counts,
-            "artifacts": result["artifacts"],
-        }, indent=2))
-        return 4 if counts["n_failing"] else 0
-    if args.command == "diagnose-eclipse-volumes":
-        case_file = args.case / "ascend_case.json" if args.case.is_dir() else args.case
-        try:
-            case = ASCENDCase.load(case_file)
-            result = ApplicationController(case).diagnose_eclipse_volume_discrepancies(args.comparison, args.output)
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
-            print(json.dumps({"status": "failed", "reason": str(exc)}, indent=2))
-            return 2
-        print(json.dumps({
-            "status": "investigated_with_preserved_failures",
-            "case_id": result["case_id"],
-            "classifications": {
-                item["roi_name"]: item["diagnostic_interpretation"]
-                for item in result["structures"]
-            },
-            "artifacts": result["artifacts"],
-        }, indent=2))
-        return 4
-    if args.command == "validate-anisotropic":
-        from ascend.validation.anisotropic import run_anisotropic_validation, write_anisotropic_report
-        result = run_anisotropic_validation(include_complete_dicom_pipeline=True)
-        artifacts = write_anisotropic_report(result, args.output)
-        print(json.dumps({"status": result["status"], "artifacts": artifacts}, indent=2))
-        return 0 if result["status"] == "PASS" else 4
-    if args.command == "validate-treatment-context":
-        from ascend.validation.treatment_context import run_treatment_context_validation, write_treatment_context_report
-        result = run_treatment_context_validation()
-        artifacts = write_treatment_context_report(result, args.output)
-        print(json.dumps({"status": result["status"], "artifacts": artifacts}, indent=2))
-        return 0 if result["status"] == "PASS" else 4
-    if args.command in {"layer31", "layer32"}:
-        case_file = args.case / "ascend_case.json" if args.case.is_dir() else args.case
-        try:
-            case = ASCENDCase.load(case_file)
-            controller = ApplicationController(case)
-            record = controller.run_layer31() if args.command == "layer31" else controller.run_layer32()
-            exports = (
-                controller.export_layer31(args.export) if args.command == "layer31" and args.export and record.result
-                else controller.export(args.export) if args.export and record.result else []
-            )
-            print(json.dumps({
-                **_run_summary(record),
-                "interpretation_status": record.interpretation_status,
-                "result_path": record.result_path,
-                "warnings": record.warnings,
-                "error": record.error,
-                "exports": [str(path) for path in exports],
-            }, indent=2))
-            return _exit_status([record])
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
-            print(json.dumps({"status": "failed", "reason": str(exc)}, indent=2))
-            return 2
+        return _exit_status([l1])
+    return _run_analysis(controller, case, args, l1)
+
+
+def _validate_eclipse_dvh(args: argparse.Namespace) -> int:
+    """Handle the validate-eclipse-dvh command."""
+    case = _load_case(args.case)
+    criteria = json.loads(args.criteria.read_text(encoding="utf-8")) if args.criteria else None
+    result = ApplicationController(case).validate_eclipse_dvh(args.reference, args.output, criteria)
+    counts = result["summary"]["overall_counts"]
+    print(json.dumps({
+        "status": "completed_with_discrepancies" if counts["n_failing"] else "completed",
+        "case_id": result["case_id"],
+        "counts": counts,
+        "artifacts": result["artifacts"],
+    }, indent=2))
+    return 4 if counts["n_failing"] else 0
+
+
+def _diagnose_eclipse_volumes(args: argparse.Namespace) -> int:
+    """Handle the diagnose-eclipse-volumes command."""
+    case = _load_case(args.case)
+    result = ApplicationController(case).diagnose_eclipse_volume_discrepancies(args.comparison, args.output)
+    print(json.dumps({
+        "status": "investigated_with_preserved_failures",
+        "case_id": result["case_id"],
+        "classifications": {
+            item["roi_name"]: item["diagnostic_interpretation"]
+            for item in result["structures"]
+        },
+        "artifacts": result["artifacts"],
+    }, indent=2))
+    return 4
+
+
+def _validate_anisotropic(args: argparse.Namespace) -> int:
+    """Handle the validate-anisotropic command."""
+    from ascend.validation.anisotropic import run_anisotropic_validation, write_anisotropic_report
+    result = run_anisotropic_validation(include_complete_dicom_pipeline=True)
+    artifacts = write_anisotropic_report(result, args.output)
+    print(json.dumps({"status": result["status"], "artifacts": artifacts}, indent=2))
+    return 0 if result["status"] == "PASS" else 4
+
+
+def _validate_treatment_context(args: argparse.Namespace) -> int:
+    """Handle the validate-treatment-context command."""
+    from ascend.validation.treatment_context import run_treatment_context_validation, write_treatment_context_report
+    result = run_treatment_context_validation()
+    artifacts = write_treatment_context_report(result, args.output)
+    print(json.dumps({"status": result["status"], "artifacts": artifacts}, indent=2))
+    return 0 if result["status"] == "PASS" else 4
+
+
+def _run_biology(args: argparse.Namespace) -> int:
+    """Handle the biological analysis command."""
+    case = _load_case(args.case)
+    controller = ApplicationController(case)
+    run, export = (controller.run_layer31, controller.export_layer31) if args.command == "layer31" else (controller.run_layer32, controller.export)
+    record = run()
+    exports = export(args.export) if args.export and record.result else []
+    print(json.dumps({
+        **_run_summary(record),
+        "interpretation_status": record.interpretation_status,
+        "result_path": record.result_path,
+        "warnings": record.warnings,
+        "error": record.error,
+        "exports": [str(path) for path in exports],
+    }, indent=2))
+    return _exit_status([record])
+
+
+def _require_directory(path: Path) -> None:
+    """Reject missing DICOM inputs before creating a case."""
+    if not path.is_dir():
+        raise ValueError(f"DICOM input directory does not exist: {path}")
+
+
+def _load_case(path: Path) -> ASCENDCase:
+    """Accept a case directory or the saved case file."""
+    return ASCENDCase.load(path / "ascend_case.json" if path.is_dir() else path)
+
+
+def _saved_case(args: argparse.Namespace) -> int:
+    """Run a selected layer, cache operation or export for an existing case."""
     case_file = args.case_file / "ascend_case.json" if args.case_file.is_dir() else args.case_file
     case = ASCENDCase.load(case_file)
     controller = ApplicationController(case)
@@ -256,6 +263,44 @@ def _execute(args: argparse.Namespace) -> int:
         }[args.layer]
         records = [action()]
     print(json.dumps({"case_file": str(case_file), "layers": {record.layer: _run_summary(record) for record in records}}, indent=2))
+    return _exit_status(records)
+
+
+_COMMANDS = {
+    None: _gui,
+    "gui": _gui,
+    "web-gui": _web_gui,
+    "discover": _discover,
+    "run": _run,
+    "validate-eclipse-dvh": _validate_eclipse_dvh,
+    "diagnose-eclipse-volumes": _diagnose_eclipse_volumes,
+    "validate-anisotropic": _validate_anisotropic,
+    "validate-treatment-context": _validate_treatment_context,
+    "layer31": _run_biology,
+    "layer32": _run_biology,
+}
+
+
+def _execute(args: argparse.Namespace) -> int:
+    """Dispatch parsed commands while keeping optional GUI imports lazy."""
+    return _COMMANDS.get(args.command, _saved_case)(args)
+
+
+def _run_analysis(controller: ApplicationController, case: ASCENDCase, args: argparse.Namespace, l1: LayerRun) -> int:
+    """Run the requested analyses and report every layer in execution order."""
+    l21, l22 = controller.run_physical_analysis()
+    l31 = controller.run_layer31() if args.with_layer31 else None
+    records = [l1, l21, l22] + ([l31] if l31 else [])
+    files = controller.export()
+    print(json.dumps({
+        "case_file": str(case.root / "ascend_case.json"),
+        "layer1": case.layer1_status,
+        "layer2_1": l21.calculation_status,
+        "layer2_2": l22.calculation_status,
+        "layer3_1": l31.calculation_status if l31 else "not_requested",
+        "layer_details": {record.layer: _run_summary(record) for record in records},
+        "exports": [str(path) for path in files],
+    }, indent=2))
     return _exit_status(records)
 
 

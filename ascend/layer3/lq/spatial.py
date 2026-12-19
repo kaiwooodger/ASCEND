@@ -79,21 +79,7 @@ def build_spatial_lq_result(
                 return _blocked(gate_results, "SPATIAL_LQ_NONFINITE_RESULT")
             arrays[bed_key] = np.asarray(bed, dtype=np.float32)
             arrays[eqd2_key] = np.asarray(eqd2, dtype=np.float32)
-        bound = [item for item in assignments if float(item.alpha_beta_gy) == alpha_beta]
-        field_records.append({
-            "tissue_parameter_hash": canonical_hash({
-                "alpha_beta_gy": alpha_beta,
-                "assignments": [item.to_dict() for item in bound],
-            }),
-            "alpha_beta_gy": alpha_beta,
-            "spatial_BED_LQ_array_key": bed_key,
-            "spatial_EQD2_LQ_array_key": eqd2_key,
-            "BED_units": "Gy BED",
-            "EQD2_units": "Gy EQD2",
-            "bound_roi_identities": [item.roi_identity for item in bound],
-            "parameter_sources": sorted({item.parameter_source for item in bound}),
-            "calculation_order": "fraction_event_voxel_transform_then_roi_sampling",
-        })
+        _record_tissue_field(assignments, alpha_beta, field_records, bed_key, eqd2_key)
     warning_provenance = dict(high_dose_warning_provenance or {})
     warning_mask = (
         max_fraction >= float(high_dose_warning_threshold_gy)
@@ -101,19 +87,7 @@ def build_spatial_lq_result(
     )
     if warning_mask is not None:
         arrays["LQ_high_dose_warning_mask"] = warning_mask.astype(np.uint8)
-    warning_by_roi = []
-    for assignment in assignments:
-        key = (str(assignment.roi_identity["rtstruct_sop_instance_uid"]), int(assignment.roi_identity["roi_number"]))
-        mask = np.asarray(assignment_masks.get(key), dtype=bool) if key in assignment_masks else None
-        if warning_mask is None or mask is None or mask.shape != warning_mask.shape or not mask.any():
-            continue
-        flagged = mask & warning_mask
-        warning_by_roi.append({
-            "roi_identity": assignment.roi_identity, "roi_name": assignment.roi_name,
-            "flagged_voxel_count": int(flagged.sum()),
-            "flagged_volume_percent": 100.0 * float(flagged.sum()) / float(mask.sum()),
-            "maximum_fraction_dose_in_flagged_region_gy": float(np.max(max_fraction[flagged])) if flagged.any() else None,
-        })
+    warning_by_roi = _roi_warnings(assignments, assignment_masks, warning_mask, max_fraction)
     artifacts: dict[str, Any] = {
         "materialisation_status": "not_materialised",
         "physical_course_dose_reference": {
@@ -201,3 +175,40 @@ def _blocked(gates: list[GateResult], reason: str) -> dict[str, Any]:
         "gate_results": [item.to_dict() for item in gates],
         "blocking_reasons": [reason], "warnings": [], "spatial_fields": [],
     }
+
+
+def _record_tissue_field(assignments, alpha_beta, field_records, bed_key, eqd2_key) -> None:
+    """Retain assignment order in each tissue hash, including when maps are deferred."""
+    bound = [item for item in assignments if float(item.alpha_beta_gy) == alpha_beta]
+    field_records.append({
+        "tissue_parameter_hash": canonical_hash({
+            "alpha_beta_gy": alpha_beta,
+            "assignments": [item.to_dict() for item in bound],
+        }),
+        "alpha_beta_gy": alpha_beta,
+        "spatial_BED_LQ_array_key": bed_key,
+        "spatial_EQD2_LQ_array_key": eqd2_key,
+        "BED_units": "Gy BED",
+        "EQD2_units": "Gy EQD2",
+        "bound_roi_identities": [item.roi_identity for item in bound],
+        "parameter_sources": sorted({item.parameter_source for item in bound}),
+        "calculation_order": "fraction_event_voxel_transform_then_roi_sampling",
+    })
+
+
+def _roi_warnings(assignments, assignment_masks, warning_mask, max_fraction):
+    """Report the fraction of each nonempty aligned ROI above the configured threshold."""
+    warning_by_roi = []
+    for assignment in assignments:
+        key = (str(assignment.roi_identity["rtstruct_sop_instance_uid"]), int(assignment.roi_identity["roi_number"]))
+        mask = np.asarray(assignment_masks.get(key), dtype=bool) if key in assignment_masks else None
+        if warning_mask is None or mask is None or mask.shape != warning_mask.shape or not mask.any():
+            continue
+        flagged = mask & warning_mask
+        warning_by_roi.append({
+            "roi_identity": assignment.roi_identity, "roi_name": assignment.roi_name,
+            "flagged_voxel_count": int(flagged.sum()),
+            "flagged_volume_percent": 100.0 * float(flagged.sum()) / float(mask.sum()),
+            "maximum_fraction_dose_in_flagged_region_gy": float(np.max(max_fraction[flagged])) if flagged.any() else None,
+        })
+    return warning_by_roi

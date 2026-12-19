@@ -87,14 +87,11 @@ class DoseGradientPanel(QWidget):
             ("piv_cc", "PIV (100% Rx)"),
             ("prescription", "Rx_H"),
         )):
-            card = QLabel(f"{label}\n—")
-            card.setObjectName("metricCard")
-            card.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            card = QLabel(f"{label}\n—", objectName="metricCard", alignment=Qt.AlignmentFlag.AlignCenter)
             self.metric_cards[key] = card
             cards.addWidget(card, 0, column)
         layout.addLayout(cards)
-        self.status = QLabel("No stored dose-gradient result.")
-        self.status.setWordWrap(True)
+        self.status = QLabel("No stored dose-gradient result.", wordWrap=True)
         layout.addWidget(self.status)
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(["Relative Rx (%)", "Threshold (Gy)", "Isodose volume (cc)", "Voxel count"])

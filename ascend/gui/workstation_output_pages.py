@@ -21,8 +21,7 @@ class WorkstationOutputPagesMixin:
         _, layout = self._new_page(
             "Export", "JSON is authoritative. CSV files are rendered from stored result objects without recalculation."
         )
-        button = QPushButton("Export JSON and CSV")
-        button.setObjectName("primary")
+        button = QPushButton("Export JSON and CSV", objectName="primary")
         button.clicked.connect(self._export)
         layout.addWidget(button, 0, Qt.AlignLeft)
         pdf_box = QGroupBox("Coherent PDF report")
@@ -38,8 +37,7 @@ class WorkstationOutputPagesMixin:
             group = QGroupBox(group_name)
             grid = QGridLayout(group)
             for index, (option, label) in enumerate(options):
-                checkbox = QCheckBox(label)
-                checkbox.setChecked(True)
+                checkbox = QCheckBox(label, checked=True)
                 self.pdf_report_checks[option] = checkbox
                 grid.addWidget(checkbox, index // 2, index % 2)
             pdf_layout.addWidget(group)
@@ -48,8 +46,7 @@ class WorkstationOutputPagesMixin:
         select_all.clicked.connect(lambda: self._set_pdf_report_options(True))
         clear_all = QPushButton("Clear all")
         clear_all.clicked.connect(lambda: self._set_pdf_report_options(False))
-        pdf_button = QPushButton("Export selected PDF report")
-        pdf_button.setObjectName("primary")
+        pdf_button = QPushButton("Export selected PDF report", objectName="primary")
         pdf_button.clicked.connect(self._export_pdf)
         controls.addWidget(select_all)
         controls.addWidget(clear_all)
@@ -57,8 +54,7 @@ class WorkstationOutputPagesMixin:
         controls.addWidget(pdf_button)
         pdf_layout.addLayout(controls)
         layout.addWidget(pdf_box)
-        self.export_path = QLabel("Open a case first")
-        self.export_path.setWordWrap(True)
+        self.export_path = QLabel("Open a case first", wordWrap=True)
         layout.addWidget(self.export_path)
         self.export_result = _text_view()
         layout.addWidget(self.export_result, 1)

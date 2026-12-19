@@ -17,6 +17,7 @@ from typing import Any
 import pydicom
 
 from ascend import __version__
+from ascend.core.artifacts import write_json
 from ascend.dicom.discovery import INVENTORY_SCHEMA_VERSION
 from ascend.dicom.geometry import GEOMETRY_NORMALISATION_VERSION, serialise_geometry
 from ascend.dicom.roi import identity_key, rtstruct_roi_lookup
@@ -184,7 +185,7 @@ class Layer1Service:
             "cache_key": key, "cache_hit": True, "materialisation_method": method,
             "cache_schema_version": CACHE_SCHEMA_VERSION,
         }
-        payload_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        write_json(payload_path, payload)
         atomic_publish_directory(staging, destination)
         case.effective_structure_roles = payload["manifest"].get("effective_structure_roles", {})
         calculation, interpretation, error = _status_from_payload(payload)

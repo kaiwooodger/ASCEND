@@ -388,18 +388,7 @@ class CaseConfiguration:
                 raise ValueError("Tumour alpha/beta sensitivity requires a tumour site.")
             if not source:
                 raise ValueError("Tumour alpha/beta sensitivity requires a source or exploratory rationale.")
-            if sensitivity.get("parameter_scaling") not in {"hold_alpha", "hold_beta"}:
-                raise ValueError("Tumour alpha/beta sensitivity must hold alpha or beta constant.")
-            try:
-                minimum = float(sensitivity["minimum_alpha_beta_gy"])
-                maximum = float(sensitivity["maximum_alpha_beta_gy"])
-                points = int(sensitivity["sample_count"])
-            except (KeyError, TypeError, ValueError) as exc:
-                raise ValueError("Tumour alpha/beta sensitivity range and sample count are required.") from exc
-            if not math.isfinite(minimum) or minimum <= 0 or not math.isfinite(maximum) or maximum <= minimum:
-                raise ValueError("Tumour alpha/beta sensitivity requires 0 < minimum < maximum.")
-            if points < 2 or points > 101:
-                raise ValueError("Tumour alpha/beta sensitivity sample count must be between 2 and 101.")
+            _validate_sweep(sensitivity, "Tumour")
         if not isinstance(self.layer31_visualisation_settings, dict):
             raise ValueError("Layer 3.1 visualisation settings must be a structured record.")
 
@@ -425,18 +414,7 @@ class CaseConfiguration:
             source = str(sensitivity.get("source") or "").strip()
             if not tumour_site or not source:
                 raise ValueError("Layer 3.2 alpha/beta sensitivity requires a tumour site and source or rationale.")
-            if sensitivity.get("parameter_scaling") not in {"hold_alpha", "hold_beta"}:
-                raise ValueError("Layer 3.2 alpha/beta sensitivity must hold alpha or beta constant.")
-            try:
-                minimum = float(sensitivity["minimum_alpha_beta_gy"])
-                maximum = float(sensitivity["maximum_alpha_beta_gy"])
-                points = int(sensitivity["sample_count"])
-            except (KeyError, TypeError, ValueError) as exc:
-                raise ValueError("Layer 3.2 alpha/beta sensitivity range and sample count are required.") from exc
-            if not math.isfinite(minimum) or minimum <= 0 or not math.isfinite(maximum) or maximum <= minimum:
-                raise ValueError("Layer 3.2 alpha/beta sensitivity requires 0 < minimum < maximum.")
-            if points < 2 or points > 101:
-                raise ValueError("Layer 3.2 alpha/beta sensitivity sample count must be between 2 and 101.")
+            _validate_sweep(sensitivity, "Layer 3.2")
         # Layer 3.2 uses a strict allow-list.  In particular, vessel geometry,
         # vascular modes, and uptake coefficients cannot enter configuration.
         resolved_parameters(self.layer32_parameters)
@@ -451,28 +429,14 @@ class CaseConfiguration:
         data = dict(value)
         legacy_oars = list(data.get("oar_structures") or [])
         if legacy_oars:
-            identities = [
-                dict(item["roi_identity"])
-                for item in legacy_oars
-                if isinstance(item, dict) and isinstance(item.get("roi_identity"), dict)
-            ]
-            data.setdefault("layer1_rasterisation_rois", identities)
+            # Each migrated selection owns its identity so edits cannot leak between layers.
+            valid = [item for item in legacy_oars if isinstance(item, dict) and isinstance(item.get("roi_identity"), dict)]
+            data.setdefault("layer1_rasterisation_rois", [dict(item["roi_identity"]) for item in valid])
             data.setdefault("layer21_oar_geometry_rois", [
-                {
-                    **dict(item["roi_identity"]),
-                    "classification": item.get("classification"),
-                }
-                for item in legacy_oars
-                if isinstance(item, dict) and isinstance(item.get("roi_identity"), dict)
+                {**item["roi_identity"], "classification": item.get("classification")} for item in valid
             ])
             data.setdefault("layer31c_oar_rois", [
-                dict(item["roi_identity"])
-                for item in legacy_oars
-                if (
-                    isinstance(item, dict)
-                    and isinstance(item.get("roi_identity"), dict)
-                    and item.get("classification") != "internal_target_structure"
-                )
+                dict(item["roi_identity"]) for item in valid if item.get("classification") != "internal_target_structure"
             ])
         raw = data.pop("prescriptions", {})
         prescriptions = {
@@ -482,3 +446,19 @@ class CaseConfiguration:
         prescriptions.setdefault("Rx_L", Prescription())
         prescriptions.setdefault("Rx_H", Prescription())
         return cls(prescriptions=prescriptions, **data)
+
+
+def _validate_sweep(sensitivity: dict[str, Any], label: str) -> None:
+    """Both models require a positive ordered range and 2–101 samples."""
+    if sensitivity.get("parameter_scaling") not in {"hold_alpha", "hold_beta"}:
+        raise ValueError(f"{label} alpha/beta sensitivity must hold alpha or beta constant.")
+    try:
+        minimum = float(sensitivity["minimum_alpha_beta_gy"])
+        maximum = float(sensitivity["maximum_alpha_beta_gy"])
+        points = int(sensitivity["sample_count"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"{label} alpha/beta sensitivity range and sample count are required.") from exc
+    if not math.isfinite(minimum) or minimum <= 0 or not math.isfinite(maximum) or maximum <= minimum:
+        raise ValueError(f"{label} alpha/beta sensitivity requires 0 < minimum < maximum.")
+    if points < 2 or points > 101:
+        raise ValueError(f"{label} alpha/beta sensitivity sample count must be between 2 and 101.")

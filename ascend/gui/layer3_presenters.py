@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from ascend.models.status import COMPLETED_STATES
 from ascend.gui.theme import canonical_state, public_text
 from ascend.gui.workstation_widgets import compact_table, set_table as _set_table
 from ascend.core.nonlocal_parameters import resolved_parameters
@@ -133,11 +134,11 @@ def refresh_layer32(self, case: ASCENDCase) -> None:
         self.layer32_viewer_status.setText("Non-local biological modelling is disabled; the biological field viewer is unavailable.")
         return
     dependencies_current = (
-        case.layer1.calculation_status in {"completed", "completed_with_warnings"}
-        and case.layer2_2.calculation_status in {"completed", "completed_with_warnings"}
-        and case.layer3_1.calculation_status in {"completed", "completed_with_warnings"}
+        case.layer1.calculation_status in COMPLETED_STATES
+        and case.layer2_2.calculation_status in COMPLETED_STATES
+        and case.layer3_1.calculation_status in COMPLETED_STATES
     )
-    current = record.calculation_status in {"completed", "completed_with_warnings"} and dependencies_current
+    current = record.calculation_status in COMPLETED_STATES and dependencies_current
     result = (record.result or {}) if current else {}
     self.layer32_status_pill.set_status(record.calculation_status)
     self.layer32_interpretation_pill.set_status(record.interpretation_status)

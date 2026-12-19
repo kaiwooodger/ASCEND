@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import math
 from pathlib import Path
 import shutil
@@ -13,6 +12,7 @@ import numpy as np
 from scipy import ndimage
 
 from ascend import __version__
+from ascend.core.artifacts import write_json
 from ascend.dicom.roi import identity_key
 from ascend.dicom.stored_geometry import decode_native_geometry
 from ascend.layer3.layer1_handoff import load_masks
@@ -777,7 +777,7 @@ def _verify_frozen_inputs(case, basis, masks):
 def _publish_nonlocal_result(temporary, destination, payload) -> None:
     """Publish completed evidence atomically without replacing an earlier run."""
     result_path = temporary / "layer3_2_result.json"
-    result_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    write_json(result_path, payload)
     if destination.exists():
         raise ValueError(f"Layer 3.2 run destination already exists: {destination}")
     temporary.rename(destination)
