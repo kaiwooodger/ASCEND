@@ -1,31 +1,7 @@
 name: Documentation site
 
 on:
-  push:
-    branches: [main, "release/**", "refactor/**"]
-    paths:
-      - "docs/**"
-      - "mkdocs.yml"
-      - "pyproject.toml"
-      - "tools/check_documentation.py"
-      - "requirements-docs.txt"
-      - "tools/build_documentation_pdfs.py"
-      - "README.md"
-      - "*.md"
-      - "validation/**/*.md"
-      - ".github/workflows/documentation.yml"
-  pull_request:
-    paths:
-      - "docs/**"
-      - "mkdocs.yml"
-      - "pyproject.toml"
-      - "tools/check_documentation.py"
-      - "requirements-docs.txt"
-      - "tools/build_documentation_pdfs.py"
-      - "README.md"
-      - "*.md"
-      - "validation/**/*.md"
-      - ".github/workflows/documentation.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -46,11 +22,6 @@ jobs:
       - run: python tools/build_documentation_pdfs.py
       - run: python tools/build_documentation_pdfs.py --check
       - run: git diff --exit-code -- docs/PDF_DOWNLOADS.md docs/records
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ASCEND-documentation
-          path: docs/pdf/
-          if-no-files-found: error
       - run: zensical build --strict
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5

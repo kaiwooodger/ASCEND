@@ -5,7 +5,7 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   QT_QPA_PLATFORM: offscreen
@@ -14,13 +14,19 @@ env:
   ASCEND_GIT_COMMIT: ${{ github.sha }}
 
 jobs:
-  windows-installer:
+  verification:
+    uses: ./.github/workflows/tests.yml
     permissions:
       contents: read
-    uses: ./.github/workflows/windows-installer.yml
+      pull-requests: read
+      pages: write
+      id-token: write
 
   release:
-    needs: windows-installer
+    needs: verification
+    if: needs.verification.result == 'success' && needs.verification.outputs.verified == 'true'
+    permissions:
+      contents: write
     name: Build verified research release
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -31,6 +37,9 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements-docs.txt
       - name: Install Linux headless runtime dependencies
         run: sudo apt-get update && sudo apt-get install --yes xvfb libgl1 libegl1
       - run: python -m pip install --upgrade pip && python -m pip install -e '.[test,quality]'
@@ -63,6 +72,8 @@ jobs:
           python tools/check_documentation.py
           python tools/build_documentation_pdfs.py
           python tools/build_documentation_pdfs.py --check
+          git diff --exit-code -- docs/PDF_DOWNLOADS.md docs/records
+          zensical build --strict
           python -m zipfile -c dist/ASCEND-documentation.zip docs/pdf
       - name: Create checksums
         run: |

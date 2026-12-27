@@ -34,16 +34,16 @@ Require these status checks:
 - `ASCEND cross-platform portability gate`
 - `Branch naming policy`
 - `PR source/base branch policy`
-- `Layer 1 formal validation`
-- `Layer 2.1 validation`
-- `Layer 2.2 validation`
-- `Layer 3.1 validation`
-- `Layer 3.1D TCP validation`
-- `Export schema`
-- `Provenance tests`
-- `Synthetic formal-validation commands`
 
-`ASCEND cross-platform portability gate` is the stable aggregate check. It covers static quality, dependency and source security, minimum Python compatibility, Ubuntu/Windows/macOS execution, numerical equivalence, and isolated package validation.
+The portability gate checks the work selected for the pull request. It rejects
+failed or cancelled jobs and unexpected skips. The former layer, export,
+provenance and synthetic checks run as named steps in the scientific validation
+job. Require the aggregate status instead of individual step names. The
+development push status cannot satisfy the pull request gate.
+
+Tagged releases require all three operating systems, both Python versions,
+numerical equivalence, formal validation, security checks, package and installer
+verification. Publication also checks the tag, live phantom and documentation.
 
 ## Public issues
 
