@@ -1,6 +1,6 @@
 # Contributing to ASCEND
 
-ASCEND 2.4.2 changes must preserve scientific traceability, the repository data
+Changes to ASCEND must preserve scientific traceability, the repository data
 boundary and cross-platform reproducibility. Contributions are accepted under the
 repository's [MIT Licence](LICENSE).
 
@@ -25,14 +25,8 @@ On Windows, activate the environment with `.venv\Scripts\activate`.
 
 ## Required verification
 
-```bash
-python -m pip check
-python -m compileall -q ascend tests tools
-python tools/audit_repository_boundary.py
-ruff check ascend tests tools
-mypy ascend/models/status.py ascend/treatment/models.py ascend/validation/provenance.py
-python -m pytest -q
-```
+Run the [local verification commands](docs/development/CONTRIBUTOR_WORKFLOW.md#local-verification).
+For documentation changes, [build and check the site and PDFs](docs/development/CONTRIBUTOR_WORKFLOW.md#build-the-documentation).
 
 Pull requests must state the scientific impact, verification performed, schema or parameter changes, invalidation behaviour, and confirmation that no patient or private operational data is included.
 

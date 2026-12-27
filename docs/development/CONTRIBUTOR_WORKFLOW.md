@@ -1,4 +1,4 @@
-# Contributor workflow policy
+# Contributing to ASCEND
 
 Applies to ASCEND 2.4.4 and subsequent changes until superseded by a reviewed
 policy update. Contributions are made under the repository's MIT Licence.
@@ -59,6 +59,7 @@ python -m compileall -q ascend tests tools
 python tools/audit_repository_boundary.py
 ruff check ascend tests tools
 mypy ascend/models/status.py ascend/treatment/models.py ascend/core/provenance.py ascend/core/hashing.py ascend/core/dvh_contracts.py
+python tools/check_architecture.py
 python -m pytest -q
 ```
 
@@ -83,3 +84,20 @@ Required checks and review controls are listed in [GITHUB_REPOSITORY_SETTINGS.md
 
 Usage questions, public defects and private security reports follow
 [SUPPORT.md](https://github.com/kaiwooodger/ASCEND/blob/main/SUPPORT.md).
+
+## Build the documentation
+
+From the repository root in a Python virtual environment, run the same checks as the documentation workflow.
+
+```bash
+python -m pip install -r requirements-docs.txt
+python tools/build_documentation_pdfs.py
+python tools/build_documentation_pdfs.py --check
+python tools/check_documentation.py
+zensical build --strict
+```
+
+Commit the Markdown sources and regenerated catalogues in `docs/PDF_DOWNLOADS.md`
+and `docs/records/`. CI generates the PDFs. Link supporting pages from their
+workflow and dated reports from the [historical archive](../releases/HISTORICAL_RECORDS.md).
+Keep the [AI assistance disclosure](../refactoring/AI_ASSISTANCE_RECORD.md) available to reviewers.

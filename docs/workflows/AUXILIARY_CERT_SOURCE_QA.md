@@ -1,4 +1,8 @@
-# Auxiliary cERT source QA
+# Combined treatment dose evaluation
+
+## Conventional radiotherapy dose verification
+
+Keep conventional radiotherapy (cERT) and lattice radiotherapy (LRT) fraction histories separate. Prefer matching dose grids. For differing grids, review [resampling limits and independent checks](AUXILIARY_DOSE_RESAMPLING.md) before accepting interpolation. ASCEND performs no registration.
 
 This workflow applies to ASCEND 2.4.4. It describes research QA and component
 provenance; it does not establish clinical dose accumulation.

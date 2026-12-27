@@ -1,4 +1,6 @@
-# ASCEND code documentation and interface map
+# Software architecture
+
+![ASCEND modules and dependencies](../figures/ascend-developer-architecture.png)
 
 ## Scope
 

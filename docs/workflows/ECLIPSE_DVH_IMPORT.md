@@ -1,4 +1,6 @@
-# Eclipse DVH reference import
+# Eclipse DVH comparison and diagnostics
+
+Import the dose-volume histogram (DVH) using the checklist below. For quantitative checks, use the [comparison protocol and tolerances](ECLIPSE_DVH_VALIDATION.md). Investigate discrepancies with the [structure-volume diagnostics](ECLIPSE_VOLUME_DIAGNOSTICS.md).
 
 [Download these DVH import instructions as PDF](../pdf/docs/workflows/ECLIPSE_DVH_IMPORT.pdf).
 

@@ -1,4 +1,4 @@
-# ASCEND Layer 3.1: radiobiological response modelling
+# Biological dose modelling with BED and EQD2
 
 This methods guide applies to ASCEND 2.4.4. Layer 3.1 contains three independent
 research formalisms. They are parallel consumers of validated physical dose and

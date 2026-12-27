@@ -1,4 +1,4 @@
-# Layer 2.1 supporting outputs v4
+# Dosimetric metrics
 
 ASCEND 2.4.4 retains the six locked Layer 2.1 harmonised metrics. The `v4`
 supporting-output schema adds physical-dose QA, geometry, provenance, FWHM and

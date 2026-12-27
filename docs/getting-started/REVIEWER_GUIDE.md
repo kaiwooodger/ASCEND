@@ -35,6 +35,10 @@ maintained in [VALIDATION_STATUS.md](../science/VALIDATION_STATUS.md).
 
 ## Installation and first execution
 
+Inspect the [workstation](EXAMPLE_CASES.md#run-a-synthetic-case) and use the
+[public phantom](EXAMPLE_CASES.md#phprolrt01-phantom-demo) to check import.
+The synthetic case below exercises all three modules.
+
 From a clean checkout:
 
 ```bash
@@ -87,12 +91,9 @@ python tools/check_architecture.py
 QT_QPA_PLATFORM=offscreen PYVISTA_OFF_SCREEN=true PYTHONHASHSEED=0 python -m pytest -q
 ```
 
-The architectural-refactoring comparison recorded 404 passing tests and 40
-passing subtests on macOS/Python 3.12, with exact equality for the selected
-physical/LQ/MLQ metrics, native geometry and non-local array hashes. Read the
-[scientific integrity report](../refactoring/SCIENTIFIC_INTEGRITY_REPORT.md) and
-[regression record](../refactoring/REGRESSION_VERIFICATION.md) before interpreting
-that result. It is bounded synthetic evidence, not clinical validation.
+Compare the outputs with the [verification evidence and limitations](../science/VALIDATION_STATUS.md).
+Use the [equation-to-code map](../science/SCIENTIFIC_KERNELS.md#equation-to-code-map)
+to identify the implementation and tests behind each result.
 
 ## Source and architecture review
 

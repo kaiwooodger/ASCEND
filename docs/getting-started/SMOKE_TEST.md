@@ -1,4 +1,6 @@
-# Installed-package smoke test
+# Testing and reproducibility
+
+## Installed-package smoke test
 
 This test checks that an ASCEND distribution installs in a new Python environment
 outside the source checkout, constructs the Qt workstation, and returns known
@@ -49,3 +51,16 @@ that checkout. A missing dependency, Qt initialization failure, failed numeric
 assertion, or unexpected distribution count causes a non-zero exit and no
 passing report. The full test suite and formal synthetic validation remain
 separate verification steps in the [reviewer guide](REVIEWER_GUIDE.md).
+
+## Reproduce research outputs
+
+After the package checks pass, [run the synthetic case](EXAMPLE_CASES.md#run-a-synthetic-case).
+Compare the physical metrics, spatial graph and biological results with the
+worked example. Record the exact source commit and environment alongside the
+[formal verification reports](REVIEWER_GUIDE.md#objective-synthetic-checks).
+
+[ASCEND CI](https://github.com/kaiwooodger/ASCEND/actions/workflows/tests.yml)
+publishes statement and branch coverage in the `coverage-linux-python311`
+artifact. Match the workflow run to the commit under review. Coverage measures
+test execution. See [verification and validation](../science/VALIDATION_STATUS.md)
+for numerical comparisons and their limits.

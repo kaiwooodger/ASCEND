@@ -1,4 +1,4 @@
-# Layer 2.2 spatial PVDR
+# Spatial peak-to-valley dose ratio
 
 Layer 2.2 uses the validated GTV and vertex masks on the native RTDOSE grid.
 It uses individual vertex structures when available. Otherwise, it splits
