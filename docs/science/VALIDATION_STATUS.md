@@ -1,4 +1,4 @@
-# Validation status and remaining evidence
+# Verification, validation and limitations
 
 Applies to ASCEND 2.4.4. Historical case and platform evidence is identified
 separately from current synthetic computational verification.

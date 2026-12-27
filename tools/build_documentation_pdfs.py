@@ -11,6 +11,7 @@ import hashlib
 import html
 import io
 import textwrap
+import tomllib
 from pathlib import Path
 
 import markdown
@@ -219,6 +220,7 @@ def catalog_pages(paths: list[Path]) -> dict[Path, bytes]:
     """Build the short PDF catalog and separate engineering and release indexes."""
     sections = {"Current guides": [], "Repository files": [], "Validation records": [],
                 "Engineering records": [], "Release records": []}
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     for path in paths:
         rel = path.relative_to(ROOT)
         pdf = Path("pdf") / rel.with_suffix(".pdf")
@@ -230,7 +232,11 @@ def catalog_pages(paths: list[Path]) -> dict[Path, bytes]:
             section = "Validation records"
         elif rel.parts[0] != "docs":
             section = "Repository files"
-        elif rel.name == "index.md" or rel.parts[1] in {"getting-started", "science", "workflows", "reference", "development"}:
+        elif rel.name == "GITHUB_REPOSITORY_SETTINGS.md":
+            section = "Repository files"
+        elif rel.name in {"index.md", "ARCHITECTURE_DECISIONS.md", f"RELEASE_{version}.md"} or rel.parts[1] in {
+            "getting-started", "science", "workflows", "reference", "development"
+        }:
             section = "Current guides"
         elif rel.name.startswith("RELEASE_"):
             section = "Release records"
@@ -238,15 +244,13 @@ def catalog_pages(paths: list[Path]) -> dict[Path, bytes]:
             section = "Engineering records"
         if section in {"Engineering records", "Release records"}:
             link = "../" + link
-        sections[section].append(f"- [{heading} (PDF)]({link}) - `{rel.as_posix()}`")
+        sections[section].append(f"- [{heading} (PDF)]({link})")
 
     intro = ["# Download documentation as PDF", "", "Each link downloads one complete document. PDFs are generated from repository Markdown files.", ""]
     main = intro.copy()
     for heading in ("Current guides", "Repository files", "Validation records"):
         main.extend([f"## {heading}", "", *sections[heading], ""])
-    main.extend(["## Historical records", "", "Engineering and release PDFs have separate indexes:", "",
-                 "- [Engineering records](records/engineering.md)",
-                 "- [Release records](records/releases.md)", ""])
+    main.extend(["## Historical records", "", "[Browse archived reports and releases](releases/HISTORICAL_RECORDS.md).", ""])
     overview = ["# Historical records", "", "These records document earlier engineering work and named releases. Use current guidance for the active ASCEND version.", "",
                 "- [Engineering records](engineering.md)", "- [Release records](releases.md)",
                 "- [Current documentation PDFs](../PDF_DOWNLOADS.md)", ""]

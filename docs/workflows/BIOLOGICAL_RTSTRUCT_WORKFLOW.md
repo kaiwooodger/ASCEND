@@ -1,4 +1,6 @@
-# Biological RTSTRUCT workflow
+# Biological dose visualisation and RTSTRUCT export
+
+First [inspect the biological dose distribution](LAYER31_SPATIAL_BIOLOGY_VIEWER.md) and check the selected endpoint, units and invalid regions. Use the export workflow below for threshold contours.
 
 Applies to ASCEND 2.4.4.
 

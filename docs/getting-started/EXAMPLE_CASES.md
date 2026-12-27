@@ -1,4 +1,6 @@
-# ASCEND example cases
+# Quick start and phantom demonstration
+
+[Install ASCEND](INSTALLATION.md) before starting either example.
 
 Use the [phantom demo](#phprolrt01-phantom-demo) to practise DICOM and DVH
 import. Use the [synthetic case](#run-a-synthetic-case) to run Modules 1–3
@@ -12,7 +14,7 @@ The source export's identifying metadata, staff and institution fields, private 
 
 ### Windows installer workflow
 
-Use the [Windows workstation installation checklist](MEDICAL_PHYSICIST_GUIDE.md#install-ascend-on-a-windows-workstation) to download, verify, and install ASCEND.
+Use the [Windows workstation installation checklist](INSTALLATION.md#windows-x64-installer) to download, verify, and install ASCEND.
 Open ASCEND from the Start menu, select **Import DICOM → Download phantom demo**,
 and choose a writable parent folder. ASCEND downloads and verifies the case,
 then fills the DICOM and Eclipse file paths in a fresh session. Select
@@ -21,7 +23,7 @@ then fills the DICOM and Eclipse file paths in a fresh session. Select
 ### 1. Install ASCEND from a Python wheel
 
 Install the wheel into a Python 3.11 or 3.12 virtual environment using the
-[installation guide](https://github.com/kaiwooodger/ASCEND#installation). Run the commands below from
+[installation guide](INSTALLATION.md#python-wheel). Run the commands below from
 a writable working directory with that environment active.
 
 ### 2. Download the phantom case

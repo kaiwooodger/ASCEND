@@ -1,4 +1,4 @@
-# Layer 3.1 Spatial Biology Viewer
+# Visualising biological dose distributions
 
 In ASCEND 2.4.4, the viewer is a read-only consumer of hash-verified Layer 3.1
 voxel fields. It never calculates BED, EQD2, MLQ survival, EUD, TCP or another

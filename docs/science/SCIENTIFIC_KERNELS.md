@@ -1,4 +1,6 @@
-# Scientific kernel reference
+# Mathematical methods and implementation
+
+Read the [verification evidence and limitations](VALIDATION_STATUS.md) alongside the equations. Start with [dosimetric metrics](LAYER21_SUPPORTING_OUTPUTS.md) and [spatial peak-to-valley dose ratio](LAYER22_SPATIAL_PVDR.md), then review [biological dose](LAYER31_LQ_BED_EQD2.md) and [non-local modelling](LAYER32_NONLOCAL_EFFECT.md).
 
 The four protected modules are in `ascend/scientific/legacy`. The source
 integrity test verifies their recorded SHA-256 hashes. This reference maps

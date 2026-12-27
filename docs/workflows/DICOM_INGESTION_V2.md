@@ -1,4 +1,6 @@
-# ASCEND DICOM ingestion v2
+# Importing and verifying DICOM-RT data
+
+Follow the [workstation guide](../getting-started/MEDICAL_PHYSICIST_GUIDE.md) to select a case. Check the relationships below before [matching the Eclipse reference](ECLIPSE_DVH_IMPORT.md).
 
 This contract applies to ASCEND 2.4.4. The `v2` suffix identifies the stored
 inventory schema, not an earlier ASCEND release.
